@@ -28,12 +28,12 @@
 
 ## Carry the useful parts forward
 
-**New in v0.4.2.** Factory Droid can record and recall project decisions. Cursor migration preserves custom hooks, and recall can surface current rules alongside rejected proposals in long documents. [Release notes](docs/releases/v0.4.2.md)
+**New in v0.4.3.** A short project catalog points agents to relevant notes. Document discovery covers attachment-heavy projects and continues across shallow notes when a branch runs too deep. Recall searches project documents by default and accepts a source selector for conversation history. [Release notes](docs/releases/v0.4.3.md)
 
 | Capability | How you use it |
 | --- | --- |
 | **Keep project knowledge** | Maintain conventions and conclusions in existing README, docs, spec, and research files; link the session from a journal. |
-| **Find the source** | `mem recall` searches documents and supported local conversations, returning excerpts, paths, and references. |
+| **Find the source** | `mem recall` returns excerpts and references from project documents. Use `--source history` for local conversations or `--source all` for both. |
 | **Organize past discussions** | `session-insight` turns selected conversations or text exports into existing project documents. |
 | **Update decisions** | Edit the current topic, retain the reasoning, and link old notes to their replacements. |
 | **Work across agents** | Different coding tools use the same project Markdown; the platform matrix lists native history support. |
