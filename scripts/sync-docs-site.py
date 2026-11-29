@@ -35,6 +35,32 @@ def page_url(name, lang):
     return ("/zh" if lang == "zh" else "") + f"/{slug}/"
 
 
+def rewrite_markdown_links(body, rewrite):
+    # Code spans may contain the same link syntax shown in the surrounding guide.
+    inline = re.compile(
+        r"(?<!`)(?P<ticks>`+)(?!`)(?:[^\n]|\n(?![ \t]*\n))*?(?<!`)(?P=ticks)(?!`)"
+        r"|\]\((?P<target>[^\s)]+)\)"
+    )
+    rendered = []
+    prose = []
+    fence = ""
+    for line in body.splitlines(keepends=True):
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+        if fence:
+            rendered.append(line)
+            if marker and marker[1].startswith(fence) and not marker[2].strip():
+                fence = ""
+        elif marker and (marker[1].startswith("~") or "`" not in marker[2]):
+            rendered.append(inline.sub(rewrite, "".join(prose)))
+            prose.clear()
+            rendered.append(line)
+            fence = marker[1]
+        else:
+            prose.append(line)
+    rendered.append(inline.sub(rewrite, "".join(prose)))
+    return "".join(rendered)
+
+
 def render_outputs(site):
     pages = [n for _, _, names in GROUPS for n in names]
     mapping = {
@@ -55,7 +81,9 @@ def render_outputs(site):
                 title = re.search(r"^# (.+)$", body, re.M).group(1)
 
                 def rewrite(match):
-                    target = match.group(1)
+                    target = match["target"]
+                    if target is None:
+                        return match.group(0)
                     parts = urlsplit(target)
                     if parts.scheme or parts.netloc or not parts.path or target.startswith("/"):
                         return match.group(0)
@@ -80,7 +108,7 @@ def render_outputs(site):
                         dest += "#" + parts.fragment
                     return "](" + dest + ")"
 
-                body = re.sub(r"\]\(([^\s)]+)\)", rewrite, body)
+                body = rewrite_markdown_links(body, rewrite)
                 slug = "docs" if name == "index" else name
                 dest = (Path("zh") if lang == "zh" else Path()) / f"{slug}.md"
                 meta = {
