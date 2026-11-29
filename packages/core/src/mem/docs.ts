@@ -263,6 +263,7 @@ interface ScanState {
   seen: Set<string>;
   warnings: MemWarning[];
   truncated: boolean;
+  depthLimited: boolean;
   entries: number;
   deadline: number;
   directories: Set<string>;
@@ -326,6 +327,7 @@ function hasSkippedMarkdown(
   state: ScanState,
   dir: string,
   bypassIgnore: boolean,
+  probed = new Set<string>(),
 ): boolean {
   let entries: fs.Dirent[];
   try {
@@ -337,14 +339,16 @@ function hasSkippedMarkdown(
       path.isAbsolute(relative)
     )
       return false;
-    if (state.directories.has(real)) return false;
-    state.directories.add(real);
+    if (state.directories.has(real) || probed.has(real)) return false;
+    // Probing a deep alias does not scan the documents at its shallow path.
+    probed.add(real);
     entries = fs.readdirSync(dir, { withFileTypes: true }).filter(isScanEntry);
   } catch {
     return true;
   }
   for (const entry of entries) {
     if (++state.entries > MAX_ENTRIES || Date.now() > state.deadline) {
+      state.truncated = true;
       return true;
     }
     const abs = path.join(dir, entry.name);
@@ -369,7 +373,7 @@ function hasSkippedMarkdown(
         if (entry.name.startsWith(".") && entry.name !== ".trellis") continue;
         const rel = relPosix(state.root, abs);
         if (!bypassIgnore && state.ignored(rel)) continue;
-        if (hasSkippedMarkdown(state, abs, bypassIgnore)) return true;
+        if (hasSkippedMarkdown(state, abs, bypassIgnore, probed)) return true;
         continue;
       }
     }
@@ -390,13 +394,9 @@ function walk(
   depth: number,
   bypassIgnore: boolean,
 ): void {
-  if (depth > MAX_SCAN_DEPTH || state.truncated) {
-    if (
-      depth > MAX_SCAN_DEPTH &&
-      hasSkippedMarkdown(state, dir, bypassIgnore)
-    ) {
-      state.truncated = true;
-    }
+  if (state.truncated) return;
+  if (depth > MAX_SCAN_DEPTH) {
+    state.depthLimited ||= hasSkippedMarkdown(state, dir, bypassIgnore);
     return;
   }
   let entries: fs.Dirent[];
@@ -514,6 +514,7 @@ export function discoverDocs(start: string): DocDiscovery {
     seen: new Set(),
     warnings,
     truncated: false,
+    depthLimited: false,
     entries: 0,
     deadline: Date.now() + MAX_SCAN_MS,
     directories: new Set(),
@@ -545,10 +546,10 @@ export function discoverDocs(start: string): DocDiscovery {
 
   expandLinks(state);
 
-  if (state.truncated) {
+  if (state.truncated || state.depthLimited) {
     state.warnings.push({
       code: "doc-search-incomplete",
-      message: `document discovery stopped at its limit under ${root}; results are partial`,
+      message: `document discovery reached a scan limit under ${root}; results are partial`,
     });
   }
 

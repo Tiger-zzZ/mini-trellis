@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.3
+
+- Adds a project knowledge catalog at session entry and preserves complete entries within the host's context budget.
+- Improves document discovery in attachment-heavy projects and keeps scanning accessible notes after a branch exceeds the depth limit.
+- Aligns scoring for Chinese phrases and mixed Chinese/English queries. `mem recall` defaults to project documents and supports `--source history` and `--source all`.
+
+See the [v0.4.3 release notes and upgrade steps](docs/releases/v0.4.3.md).
+
 ## v0.4.2
 
 - Adds Factory Droid project skills, SessionStart integration and native conversation history. Trellis migration preserves custom handlers and JSONC comments in the active hook configuration. Droid forks remain separately searchable sessions.

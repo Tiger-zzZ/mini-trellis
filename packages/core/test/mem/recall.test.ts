@@ -819,11 +819,16 @@ describe("discoverDocs", () => {
     expect(recalled.hits.length).toBeGreaterThan(0);
   });
 
-  it("reports a depth-limited scan instead of claiming deep documents do not exist", () => {
+  it("reports skipped deep documents and keeps finding notes in other knowledge areas", () => {
     write(`.trellis/spec/${"nested/".repeat(10)}decision.md`, "# Deep\nneedle\n");
+    write(".trellis/research/current.md", "# Research\nneedle\n");
+    write(".trellis/workspace/dev/journal-1.md", "# Journal\nneedle\n");
     const found = recallMem({ cwd: root, query: "needle" });
     expect(found.incomplete).toBe(true);
-    expect(found.hits).toEqual([]);
+    expect(found.warnings.map(w => w.code)).toContain("doc-search-incomplete");
+    expect(found.hits.map(hit => hit.path).sort()).toEqual([
+      ".trellis/research/current.md", ".trellis/workspace/dev/journal-1.md",
+    ]);
   });
 
   it("does not mark scan incomplete when deep directories beyond depth cap contain only non-Markdown data files", () => {
@@ -836,6 +841,15 @@ describe("discoverDocs", () => {
     expect(found.incomplete).toBe(false);
     expect(found.warnings).toEqual([]);
     expect(found.hits[0]?.path).toBe(".trellis/research/topic.md");
+  });
+
+  it("scans a shallow directory after probing a deep alias to it", () => {
+    const note = ".trellis/research/decision.md";
+    write(note, "# Decision\nneedle\n");
+    const parent = path.join(root, ".trellis/spec", "nested/".repeat(7));
+    fs.mkdirSync(parent, { recursive: true });
+    fs.symlinkSync(path.join(root, ".trellis/research"), path.join(parent, "alias"), "dir");
+    expect(discoverDocs(root).docs.map(doc => doc.relPath)).toContain(note);
   });
 
   it("reads trellis even when gitignored, plus docs and one link level", () => {

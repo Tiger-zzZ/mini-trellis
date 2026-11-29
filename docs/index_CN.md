@@ -1,6 +1,6 @@
 # 文档
 
-mini-trellis 将项目知识保存在 Markdown 中，并提供项目文档与本地编程 Agent 对话的统一检索。本文档对应 **v0.4.2**。
+mini-trellis 将项目知识保存在 Markdown 中，并可按需检索项目文档或本地编程 Agent 的对话。本文档对应 **v0.4.3**。
 
 ## 从这里开始
 
