@@ -363,6 +363,44 @@ describe.skipIf(!SQLITE_PY)("OpenCode sub-agent merging", () => {
     ]);
   });
 
+  it("readMemContext merges OpenCode children and grandchildren across linked worktrees", () => {
+    if (!SQLITE_PY) throw new Error("python unavailable");
+    const { execFileSync } =
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require("node:child_process") as typeof import("node:child_process");
+    const worktreeCwd = nodePath.join(fakeHome, "worktree-feature");
+    const script = `
+import sqlite3, json
+db = sqlite3.connect(${JSON.stringify(OPENCODE_DB)})
+wt = ${JSON.stringify(worktreeCwd)}
+main_cwd = ${JSON.stringify(projectCwd)}
+db.execute("INSERT INTO session VALUES ('ses_wt_child', 'ses_parent', 'wt-sub', ?, 1200, 1800)", (wt,))
+db.execute("INSERT INTO session VALUES ('ses_grandchild', 'ses_wt_child', 'gc-sub', ?, 1300, 1850)", (main_cwd,))
+db.execute("INSERT INTO message VALUES ('m_wt', 'ses_wt_child', 1200, ?)", (json.dumps({"role": "user"}),))
+db.execute("INSERT INTO message VALUES ('m_gc', 'ses_grandchild', 1300, ?)", (json.dumps({"role": "user"}),))
+db.execute("INSERT INTO part VALUES ('p3', 'm_wt', 'ses_wt_child', 1200, ?)", (json.dumps({"type": "text", "text": "worktree child checked citrus notes"}),))
+db.execute("INSERT INTO part VALUES ('p4', 'm_gc', 'ses_grandchild', 1300, ?)", (json.dumps({"type": "text", "text": "grandchild back in main checkout"}),))
+db.commit()
+db.close()
+`;
+    execFileSync(SQLITE_PY, ["-c", script], { stdio: "ignore" });
+    const merged = readMemContext({
+      sessionId: "ses_parent",
+      filter: { platform: "opencode", cwd: projectCwd },
+      includeChildren: true,
+      turns: 10,
+    });
+    expect(merged.mergedChildren).toBe(3);
+    expect(merged.turns.map((t) => t.text)).toEqual(
+      expect.arrayContaining([
+        "parent mentions orchards",
+        "child found the marmalade recipe",
+        "worktree child checked citrus notes",
+        "grandchild back in main checkout",
+      ]),
+    );
+  });
+
   it("extractMemDialogue warns but returns the full dialogue for --phase", () => {
     const result = extractMemDialogue({
       sessionId: "ses_parent",

@@ -4,9 +4,11 @@
  * top hits.
  */
 
+import { sessionInProject } from "./filter.js";
 import { excerptAround, windowAt } from "./lexical.js";
 import {
   buildChildIndex,
+  sessionKey,
   extractDialogue,
   findSessionById,
   listAll,
@@ -252,9 +254,19 @@ export function readMemContext(
   let turns: DialogueTurn[] = extractDialogue(s, warnings);
   let mergedChildren = 0;
   if (options.includeChildren === true) {
-    const all = listAll({ ...f, cwd: undefined, limit: WIDE_LIMIT }, warnings);
+    const all = listAll(
+      { ...f, cwd: undefined, platform: s.platform, limit: WIDE_LIMIT },
+      warnings,
+    );
     const childIndex = buildChildIndex(all);
-    const kids = childIndex.get(s.id) ?? [];
+    const rawKids = childIndex.get(sessionKey(s)) ?? [];
+    // Multi-workspace Antigravity parents can span unrelated workspaces; scope
+    // descendants to the requested project after walking the full chain, while
+    // keeping cross-worktree descendants visible for single-cwd hosts.
+    const kids =
+      f.cwd && s.platform === "antigravity"
+        ? rawKids.filter((c) => sessionInProject(c, f.cwd))
+        : rawKids;
     mergedChildren = kids.length;
     for (const c of kids) {
       turns = [...turns, ...extractDialogue(c, warnings)];
