@@ -3,6 +3,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import inquirer from "inquirer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { recallMem, readMemRefs } from "mini-trellis-core/mem";
 import { init } from "../../src/commands/init.js";
@@ -13,6 +14,7 @@ import {
   migrate,
   buildMigratePlan,
   legacyHostPlatforms,
+  needsTrellisMigration,
 } from "../../src/commands/migrate.js";
 import { getConfiguredPlatforms } from "../../src/configurators/index.js";
 import { resetResolvedPythonCommand } from "../../src/configurators/shared.js";
@@ -37,6 +39,23 @@ function write(relative: string, content: string): void {
 
 function read(relative: string): string {
   return fs.readFileSync(path.join(cwd, relative), "utf8");
+}
+
+function writeLegacyTemplates(files: Record<string, string>): void {
+  for (const [relative, content] of Object.entries(files))
+    write(relative, content);
+  write(
+    ".trellis/.template-hashes.json",
+    JSON.stringify({
+      __version: 2,
+      hashes: Object.fromEntries(
+        Object.entries(files).map(([relative, content]) => [
+          relative,
+          hashContent(content.replaceAll("\r\n", "\n")),
+        ]),
+      ),
+    }),
+  );
 }
 
 function hookEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
@@ -355,15 +374,26 @@ describe("Trae project integration", () => {
       "<!-- TRELLIS:START -->\nLegacy Trellis\n<!-- TRELLIS:END -->\n",
     );
     write(topic, "keep project rule\n");
-    for (const relative of [
-      ".trae/commands/trellis-start.md",
-      ".trae/agents/trellis-implement.md",
-      ".trae/skills/trellis-before-dev/SKILL.md",
-      ".trae/hooks/inject-workflow-state.py",
-      ".trae/hooks/inject-shell-session-context.py",
-    ])
-      write(relative, "legacy\n");
-    write(".trae/commands/user.md", "keep command\n");
+    const legacy = {
+      ".trae/commands/trellis-start.md": "legacy command\r\n",
+      ".trae/agents/trellis-implement.md": "legacy agent\n",
+      ".trae/skills/trellis-before-dev/SKILL.md": "legacy skill\n",
+      ".trae/skills/trellis-before-dev/references/guide.md": "legacy guide\n",
+      ".trae/hooks/inject-workflow-state.py": "legacy hook\n",
+      ".trae/hooks/inject-shell-session-context.py": "legacy shell hook\n",
+    };
+    writeLegacyTemplates(legacy);
+    const custom = {
+      ".trae/commands/user.md": "keep command\n",
+      ".trae/commands/trellis-team-review.md": "keep team command\n",
+      ".trae/skills/trellis-team-review/SKILL.md": "keep team skill\n",
+      ".trae/skills/trellis-team-review/references/checklist.md":
+        "keep checklist\n",
+      ".trae/skills/trellis-before-dev/references/team.md":
+        "keep added reference\n",
+    };
+    for (const [relative, content] of Object.entries(custom))
+      write(relative, content);
     write(
       config,
       JSON.stringify({
@@ -395,20 +425,122 @@ describe("Trae project integration", () => {
       }),
     );
     expect(legacyHostPlatforms(cwd)).toContain("trae");
-    expect(buildMigratePlan(cwd).reconfigure).toContain("trae");
+    const plan = buildMigratePlan(cwd);
+    expect(plan.reconfigure).toContain("trae");
+    expect(
+      plan.deletions.filter((relative) => relative.startsWith(".trae/")),
+    ).toEqual(Object.keys(legacy).sort());
+    await migrate({ dryRun: true });
+    expect(vi.mocked(console.log).mock.calls.flat().join("\n")).toContain(
+      ".trae/ files outside the deletion list",
+    );
+    for (const [relative, content] of Object.entries({ ...legacy, ...custom }))
+      expect(read(relative)).toBe(content);
     await migrate({ yes: true });
     expect(legacyHostPlatforms(cwd)).not.toContain("trae");
     expect(JSON.parse(read(config)).hooks.UserPromptSubmit[0].hooks).toEqual([
       { command: "echo user" },
     ]);
-    expect(
-      fs.existsSync(path.join(cwd, ".trae/commands/trellis-start.md")),
-    ).toBe(false);
-    expect(read(".trae/commands/user.md")).toBe("keep command\n");
+    for (const relative of Object.keys(legacy))
+      expect(fs.existsSync(path.join(cwd, relative))).toBe(false);
+    for (const [relative, content] of Object.entries(custom))
+      expect(read(relative)).toBe(content);
+    expect(needsTrellisMigration(cwd)).toBe(false);
     expect(read(topic)).toBe("keep project rule\n");
     expect(invoke().hookSpecificOutput.additionalContext).toContain(
       "mini-trellis",
     );
+  });
+
+  it("does not mistake same-prefix custom entries for a Trellis installation", async () => {
+    write(".trae/skills/trellis-team-review/SKILL.md", "team skill\n");
+    write(".trae/commands/trellis-team-review.md", "team command\n");
+    expect(needsTrellisMigration(cwd)).toBe(false);
+    expect(buildMigratePlan(cwd).deletions).toEqual([]);
+    await migrate({ dryRun: true });
+    expect(vi.mocked(console.log).mock.calls.flat().join("\n")).toContain(
+      ".trae/ files outside the deletion list",
+    );
+    await install();
+    expect(read(".trae/skills/trellis-team-review/SKILL.md")).toBe(
+      "team skill\n",
+    );
+    expect(read(".trae/commands/trellis-team-review.md")).toBe(
+      "team command\n",
+    );
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["invalid", "{invalid"],
+    ["unsupported", JSON.stringify({ __version: 1, hashes: {} })],
+  ])(
+    "keeps Trae assets with a %s Trellis manifest",
+    async (_name, manifest) => {
+      write(
+        "AGENTS.md",
+        "<!-- TRELLIS:START -->\nLegacy Trellis\n<!-- TRELLIS:END -->\n",
+      );
+      if (manifest !== undefined)
+        write(".trellis/.template-hashes.json", manifest);
+      const retained = [
+        ".trae/commands/trellis-start.md",
+        ".trae/skills/trellis-before-dev/SKILL.md",
+        ".trae/agents/trellis-implement.md",
+        ".trae/hooks/inject-workflow-state.py",
+      ];
+      for (const relative of retained) write(relative, "unverified content\n");
+      expect(
+        buildMigratePlan(cwd).deletions.some((relative) =>
+          relative.startsWith(".trae/"),
+        ),
+      ).toBe(false);
+      await migrate({ yes: true });
+      for (const relative of retained)
+        expect(read(relative)).toBe("unverified content\n");
+      expect(vi.mocked(console.log).mock.calls.flat().join("\n")).toContain(
+        ".trae/ files outside the deletion list",
+      );
+    },
+  );
+
+  it("keeps edited Trae templates even when their paths are recorded", async () => {
+    const originals = {
+      ".trae/commands/trellis-start.md": "original command\n",
+      ".trae/skills/trellis-before-dev/SKILL.md": "original skill\n",
+      ".trae/agents/trellis-implement.md": "original agent\n",
+      ".trae/hooks/inject-workflow-state.py": "original hook\n",
+    };
+    writeLegacyTemplates(originals);
+    for (const relative of Object.keys(originals))
+      write(relative, "edited content\n");
+    expect(legacyHostPlatforms(cwd)).toContain("trae");
+    expect(
+      buildMigratePlan(cwd).deletions.some((relative) =>
+        relative.startsWith(".trae/"),
+      ),
+    ).toBe(false);
+    await migrate({ yes: true });
+    for (const relative of Object.keys(originals))
+      expect(read(relative)).toBe("edited content\n");
+  });
+
+  it("stops if a Trae template changes while waiting for migration confirmation", async () => {
+    const command = ".trae/commands/trellis-start.md";
+    writeLegacyTemplates({ [command]: "original command\n" });
+    vi.spyOn(process, "stdin", "get").mockReturnValue({
+      isTTY: true,
+    } as typeof process.stdin);
+    vi.spyOn(inquirer, "prompt").mockImplementationOnce(async () => {
+      write(command, "edited while confirming\n");
+      return { proceed: true };
+    });
+    await expect(migrate()).rejects.toThrow("files changed after planning");
+    expect(read(command)).toBe("edited while confirming\n");
+    expect(
+      fs.existsSync(path.join(cwd, ".trellis/.template-hashes.json")),
+    ).toBe(true);
+    expect(fs.existsSync(path.join(cwd, hook))).toBe(false);
   });
 
   it.skipIf(process.platform === "win32")(
