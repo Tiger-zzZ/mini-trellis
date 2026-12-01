@@ -55,123 +55,28 @@ function isSafePrefix(prefix: string): boolean {
   return !!prefix.trim() && !/[;&|`<>]|\$\(|[\p{Cc}]/u.test(prefix);
 }
 
-const TOKEN_RE = /(?:[^\s"']+|"[^"]*"|'[^']*')+/g;
-const UV_RUN_VALUE_FLAGS = new Set([
-  "-C",
-  "-p",
-  "--directory",
-  "--project",
-  "--python",
-  "--with",
-  "--with-editable",
-  "--with-requirements",
-  "--from",
-  "--env-file",
-  "--extra",
-  "--group",
-  "--only-group",
-  "--no-group",
-  "--index",
-  "--default-index",
-  "--extra-index-url",
-  "--index-url",
-  "--find-links",
-  "--python-preference",
-  "--python-fetch",
-  "--cache-dir",
-  "--config-file",
-  "--color",
-]);
-const UV_RUN_BOOL_FLAGS = new Set([
-  "-q",
-  "--quiet",
-  "-v",
-  "--verbose",
-  "-n",
-  "--no-cache",
-  "--offline",
-  "--no-project",
-  "--no-sync",
-  "--isolated",
-  "--locked",
-  "--frozen",
-  "--active",
-  "--no-dev",
-  "--all-extras",
-  "--all-groups",
-  "--no-default-groups",
-  "--no-config",
-  "--managed-python",
-  "--no-managed-python",
-  "--no-python-downloads",
-  "--refresh",
-  "--native-tls",
-]);
-
-function stripQuotes(token: string): string {
-  return token.replace(/^(["'])(.*)\1$/s, "$2");
-}
-
-function tokenBasename(token: string): string {
-  return stripQuotes(token).replaceAll("\\", "/").split("/").pop() ?? "";
-}
-
-function unwrapLauncher(command: string): string {
-  const tokens = command.trim().match(TOKEN_RE) ?? [];
-  let index = 0;
-  if (
-    index + 1 < tokens.length &&
-    tokenBasename(tokens[index]) === "timeout" &&
-    /^\d+(?:\.\d+)?[smhd]?$/.test(stripQuotes(tokens[index + 1]))
-  ) {
-    index += 2;
-  }
-  if (
-    index < tokens.length &&
-    /^(?:\/usr\/bin\/|\/bin\/)?env$/.test(stripQuotes(tokens[index]))
-  ) {
-    index += 1;
-  }
-  if (
-    index + 1 < tokens.length &&
-    /^uv(?:\.exe)?$/i.test(tokenBasename(tokens[index])) &&
-    stripQuotes(tokens[index + 1]) === "run"
-  ) {
-    index += 2;
-    while (index < tokens.length) {
-      const flag = stripQuotes(tokens[index]);
-      if (flag === "--") {
-        index += 1;
-        break;
-      }
-      if (!flag.startsWith("-")) break;
-      const eq = flag.indexOf("=");
-      if (eq !== -1) {
-        if (!UV_RUN_VALUE_FLAGS.has(flag.slice(0, eq))) break;
-        index += 1;
-      } else if (UV_RUN_VALUE_FLAGS.has(flag)) {
-        if (index + 1 >= tokens.length) break;
-        index += 2;
-      } else if (UV_RUN_BOOL_FLAGS.has(flag)) {
-        index += 1;
-      } else {
-        break;
-      }
-    }
-  }
-  return tokens.slice(index).join(" ");
-}
-
 function isManagedCommand(
   command: unknown,
   manifest?: MiniTrellisManifest,
+  allowLegacyLauncher = false,
 ): boolean {
   if (typeof command !== "string" || !command.endsWith(START_ARGS))
     return false;
   const prefix = command.slice(0, -START_ARGS.length);
   if (!isSafePrefix(prefix)) return false;
   if (manifest?.antigravityCommandHash === hashContent(command)) return true;
-  if (commandMatchesDeletedPath(unwrapLauncher(command), [SCRIPT])) return true;
+  // Older installers tracked the hook even when a shared config had no template hash.
+  // Preserve their launcher, then record its identity when adding PreInvocation.
+  if (
+    allowLegacyLauncher &&
+    manifest?.antigravityCommandHash === undefined &&
+    manifest?.files[ANTIGRAVITY_SESSION_HOOK]
+  )
+    return true;
+  const unwrapped = command
+    .replace(/^timeout\s+\d+(?:\.\d+)?[smhd]?\s+/, "")
+    .replace(/^(?:\/usr\/bin\/|\/bin\/)?env\s+/, "");
+  if (commandMatchesDeletedPath(unwrapped, [SCRIPT])) return true;
 
   // Older installers recorded the canonical file hash, before launcher hashes existed.
   const fileHash = manifest?.files[ANTIGRAVITY_HOOKS_PATH];
@@ -184,6 +89,7 @@ function isManagedCommand(
 function isManagedHandler(
   handlers: unknown,
   manifest?: MiniTrellisManifest,
+  allowLegacyLauncher = false,
 ): boolean {
   if (!Array.isArray(handlers) || handlers.length !== 1) return false;
   const handler: unknown = handlers[0];
@@ -193,7 +99,7 @@ function isManagedHandler(
       ["type", "command", "timeout"].includes(key),
     ) &&
     (handler.type === undefined || handler.type === "command") &&
-    isManagedCommand(handler.command, manifest) &&
+    isManagedCommand(handler.command, manifest, allowLegacyLauncher) &&
     (handler.timeout === undefined ||
       (typeof handler.timeout === "number" &&
         Number.isInteger(handler.timeout) &&
@@ -213,7 +119,11 @@ function getRegistration(
       (key) => !["enabled", "SessionStart", "PreInvocation"].includes(key),
     ) ||
     (group.enabled !== undefined && typeof group.enabled !== "boolean") ||
-    !isManagedHandler(group.SessionStart, manifest) ||
+    !isManagedHandler(
+      group.SessionStart,
+      manifest,
+      group.PreInvocation === undefined,
+    ) ||
     (group.PreInvocation !== undefined &&
       !isManagedHandler(group.PreInvocation, manifest))
   ) {

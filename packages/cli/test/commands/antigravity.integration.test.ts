@@ -11,7 +11,11 @@ import { uninstall } from "../../src/commands/uninstall.js";
 import { getConfiguredPlatforms } from "../../src/configurators/index.js";
 import { resetResolvedPythonCommand } from "../../src/configurators/shared.js";
 import { setWriteMode } from "../../src/utils/file-writer.js";
-import { hashContent } from "../../src/utils/managed-manifest.js";
+import {
+  hashContent,
+  readManifest,
+  writeManifest,
+} from "../../src/utils/managed-manifest.js";
 
 const config = ".agents/hooks.json";
 const hook = ".agents/hooks/mini-trellis/session-start.py";
@@ -76,6 +80,106 @@ afterEach(() => {
 });
 
 describe("Antigravity project integration", () => {
+  it("updates the v0.4.3 lock dependency before adding Antigravity to a Codex project", async () => {
+    await init({ codex: true, user: "AGY Test", yes: true });
+    const relative = ".trellis/scripts/common/recording_lock.py";
+    const legacy = fs.readFileSync(
+      path.join(__dirname, "../fixtures/recording-lock-v0.4.3.py"),
+      "utf8",
+    );
+    write(relative, legacy);
+    const manifest = readManifest(cwd);
+    manifest.files[relative] = hashContent(legacy);
+    writeManifest(cwd, manifest);
+    write(".trellis/research/decision.md", "existing project rule\n");
+    const codexHook = read(".codex/hooks/session-start.py");
+
+    await init({ antigravity: true, yes: true });
+
+    expect(read(relative)).toContain(
+      'lock_name: str = "session-recording.lock"',
+    );
+    expect(readManifest(cwd).files[relative]).toBe(hashContent(read(relative)));
+    const payload = {
+      cwd,
+      workspacePaths: [cwd],
+      conversationId: "incremental-setup",
+    };
+    expect(JSON.parse(invoke(payload)).injectSteps).toHaveLength(1);
+    const transcriptPath = path.join(temporary, "incremental.jsonl");
+    fs.writeFileSync(transcriptPath, '{"type":"CHECKPOINT","step_index":1}\n');
+    const compact = JSON.parse(
+      invoke({ ...payload, transcriptPath, hookEventName: "PreInvocation" }),
+    );
+    expect(compact.injectSteps[0].systemMessage.systemMessage).toContain(
+      "This invocation follows compact.",
+    );
+    expect(read(".codex/hooks/session-start.py")).toBe(codexHook);
+    expect(read(".trellis/research/decision.md")).toBe(
+      "existing project rule\n",
+    );
+  });
+
+  it.each(["edited", "untracked"])(
+    "reports an %s lock dependency before installing Antigravity",
+    async (state) => {
+      await init({ codex: true, user: "AGY Test", yes: true });
+      const relative = ".trellis/scripts/common/recording_lock.py";
+      const custom = read(relative) + "\n# local change\n";
+      write(relative, custom);
+      if (state === "untracked") {
+        const ownership = readManifest(cwd);
+        ownership.files = Object.fromEntries(
+          Object.entries(ownership.files).filter(([file]) => file !== relative),
+        );
+        writeManifest(cwd, ownership);
+      }
+      const manifest = read(".trellis/.mini-trellis-manifest.json");
+      const userHooks = JSON.stringify({
+        lint: { Stop: [{ command: "./lint.sh" }] },
+      });
+      write(config, userHooks);
+
+      await expect(init({ antigravity: true, yes: true })).rejects.toThrow(
+        relative,
+      );
+
+      expect(read(relative)).toBe(custom);
+      expect(read(config)).toBe(userHooks);
+      expect(read(".trellis/.mini-trellis-manifest.json")).toBe(manifest);
+      expect(exists(hook)).toBe(false);
+    },
+  );
+
+  it("restores a missing lock dependency when adding Antigravity", async () => {
+    await init({ codex: true, user: "AGY Test", yes: true });
+    fs.unlinkSync(path.join(cwd, ".trellis/scripts/common/recording_lock.py"));
+
+    await init({ antigravity: true, yes: true });
+
+    expect(
+      JSON.parse(invoke({ cwd, workspacePaths: [cwd] })).injectSteps,
+    ).toHaveLength(1);
+  });
+
+  it("rejects a lock dependency symlink outside the project before installing hooks", async () => {
+    await init({ codex: true, user: "AGY Test", yes: true });
+    const relative = ".trellis/scripts/common/recording_lock.py";
+    const outside = path.join(temporary, "outside-lock.py");
+    const original = read(relative);
+    fs.writeFileSync(outside, original);
+    fs.unlinkSync(path.join(cwd, relative));
+    fs.symlinkSync(outside, path.join(cwd, relative));
+
+    await expect(init({ antigravity: true, yes: true })).rejects.toThrow(
+      relative,
+    );
+
+    expect(fs.readFileSync(outside, "utf8")).toBe(original);
+    expect(exists(hook)).toBe(false);
+    expect(exists(config)).toBe(false);
+  });
+
   it("shares skills and owns only its named hook across init, refresh and uninstall", async () => {
     await init({ codex: true, user: "AGY Test", yes: true });
     const shared = read(skill);
@@ -245,7 +349,11 @@ describe("Antigravity project integration", () => {
       [{ command: "./mine" }],
       [{ command: "echo -X utf8 ./hooks/mini-trellis/session-start.py" }],
       [{ command: "/usr/bin/env python3 -X utf8 ./hooks/user.py" }],
-      [{ command: "uv run bash -X utf8 ./hooks/mini-trellis/session-start.py" }],
+      [
+        {
+          command: "uv run bash -X utf8 ./hooks/mini-trellis/session-start.py",
+        },
+      ],
       [
         {
           command:
@@ -350,6 +458,9 @@ describe("Antigravity project integration", () => {
     "uv run python",
     "uv run --quiet --python 3.12 python3",
     "/opt/bin/uv run --no-project -- python3",
+    "uv run -p3.9 python3",
+    "uv --quiet run python3",
+    '"/opt/custom python/bin/launcher"',
   ])(
     "preserves legacy %s launcher when hooks.json contains another group",
     async (launcher) => {
@@ -369,7 +480,9 @@ describe("Antigravity project integration", () => {
       const manifestPath = ".trellis/.mini-trellis-manifest.json";
       const manifest = JSON.parse(read(manifestPath));
       delete manifest.antigravityCommandHash;
-      manifest.files[config] = hashContent(JSON.stringify(legacyHooks));
+      manifest.files = Object.fromEntries(
+        Object.entries(manifest.files).filter(([file]) => file !== config),
+      );
       write(manifestPath, JSON.stringify(manifest));
       write(config, JSON.stringify(legacyHooks, null, 2) + "\n");
 
@@ -385,6 +498,9 @@ describe("Antigravity project integration", () => {
         [group]: { ...entry, PreInvocation: entry.SessionStart },
         user: other,
       });
+      expect(readManifest(cwd).antigravityCommandHash).toBe(
+        hashContent(entry.SessionStart[0].command),
+      );
       expect(buildDoctorReport(cwd).checks).toContainEqual(
         expect.objectContaining({
           name: "antigravity-config",
@@ -398,6 +514,29 @@ describe("Antigravity project integration", () => {
       expect(JSON.parse(read(config))).toEqual({ user: other });
     },
   );
+
+  it("keeps a legacy custom launcher without ownership evidence intact", async () => {
+    await install();
+    const hooks = JSON.parse(read(config));
+    delete hooks[group].PreInvocation;
+    hooks[group].SessionStart[0].command =
+      '"/opt/custom python/bin/launcher" -X utf8 ./hooks/mini-trellis/session-start.py';
+    const content = JSON.stringify(hooks);
+    write(config, content);
+    const manifest = readManifest(cwd);
+    delete manifest.antigravityCommandHash;
+    manifest.files = Object.fromEntries(
+      Object.entries(manifest.files).filter(
+        ([file]) => file !== config && file !== hook,
+      ),
+    );
+    writeManifest(cwd, manifest);
+
+    expect(runRefresh({ cwd, antigravity: true }).ok).toBe(false);
+    expect(read(config)).toBe(content);
+    await expect(uninstall({ yes: true })).rejects.toThrow(config);
+    expect(read(config)).toBe(content);
+  });
 
   it("delivers a multi-block checkpoint once across concurrent invocations while journal lock is held", async () => {
     await install();
@@ -483,7 +622,9 @@ describe("Antigravity project integration", () => {
       );
     } finally {
       holder.stdin.end();
-      await new Promise<void>((resolve) => holder.once("close", () => resolve()));
+      await new Promise<void>((resolve) =>
+        holder.once("close", () => resolve()),
+      );
     }
     const results = outputs.map((output) => JSON.parse(output));
     expect(results.filter((r) => r.injectSteps)).toHaveLength(1);

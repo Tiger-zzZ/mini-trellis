@@ -221,7 +221,7 @@ mini-trellis doctor
 
 现行版本使用 `.agents/` 并支持 `SessionStart`。CLI 从 1.5.4 起提供 `cwd`，早期输入则根据挂载目录定位同一个已初始化项目。只识别 `.agent/skills` 或没有 `SessionStart` 的旧版，可以打开项目根目录，让 Agent 读取 `AGENTS.md` 或按文件路径使用共享技能。参见官方[技能](https://antigravity.google/docs/skills)与 [Hook](https://antigravity.google/docs/hooks) 说明。
 
-对话压缩后，`PreInvocation` 提供一次交接提示。运行 `mini-trellis mem context <conversationId> --platform antigravity` 可读取压缩前的对话。历史读取器依次检查 `ANTIGRAVITY_APP_DATA_DIR` 和 `~/.gemini/` 下的 `antigravity-cli`、`antigravity`、`antigravity-ide`。多工作区会话在每个所属工作区都可查到。为 search 或 context 加上 `--include-children` 可包含子会话。
+对话压缩后，`PreInvocation` 提供一次交接提示，要求 Hook 输入包含 `hookEventName`，CLI 从 1.5.4 起提供该字段。运行 `mini-trellis mem context <conversationId> --platform antigravity` 可读取压缩前的对话。历史读取器依次检查 `ANTIGRAVITY_APP_DATA_DIR` 和 `~/.gemini/` 下的 `antigravity-cli`、`antigravity`、`antigravity-ide`。多工作区会话在每个所属工作区都可查到。为 search 或 context 加上 `--include-children` 可包含子会话。
 
 仅注册了 SessionStart 的旧版可通过 `mini-trellis refresh --antigravity` 升级，添加 `--dry-run` 可预览。刷新保留已有 Hook 组和启用状态。旧自定义目录已有同名技能时，先移动或改名，再启用共享技能。
 

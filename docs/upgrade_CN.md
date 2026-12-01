@@ -37,6 +37,8 @@ mini-trellis init --antigravity -y
 mini-trellis doctor
 ```
 
+在已有项目加装 Antigravity 时，会同时更新其 Hook 依赖的受管锁和会话识别模块。需要更新的模块有本地修改或缺少受管记录时，安装报告冲突，可通过 `mini-trellis refresh` 审查更新。
+
 审查新集成的项目与 Hook 信任提示。仅刷新某个平台时，可使用对应参数，例如 `mini-trellis refresh --codex --dry-run`。
 
 ## 切换 OpenCode 协议
