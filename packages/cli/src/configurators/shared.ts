@@ -6,6 +6,13 @@
  */
 
 import { existsSync, realpathSync } from "node:fs";
+import { PATHS } from "../constants/paths.js";
+import { writeFileAtomic } from "../utils/atomic-write.js";
+import {
+  hashContent,
+  hashFile,
+  readManifest,
+} from "../utils/managed-manifest.js";
 import {
   assertSafeManagedPath,
   ManagedAssetConflict,
@@ -536,6 +543,7 @@ export function assertProjectTemplatePaths(
       relative.startsWith(".kiro/") ||
       relative.startsWith(".omp/") ||
       relative.startsWith(".factory/") ||
+      relative.startsWith(`${PATHS.SCRIPTS}/`) ||
       (antigravity &&
         (relative === ANTIGRAVITY_HOOKS_PATH ||
           relative === ANTIGRAVITY_SESSION_HOOK)) ||
@@ -599,6 +607,24 @@ export async function writeTemplateMap(
   files: Map<string, string>,
 ): Promise<void> {
   assertProjectTemplatePaths(cwd, files);
+  const rendered = renderTemplateMap(files);
+  const manifest = readManifest(cwd);
+  // Incremental init must update the shared dependencies its new hooks call.
+  for (const [relative, content] of rendered) {
+    if (!relative.startsWith(`${PATHS.SCRIPTS}/`)) continue;
+    const filePath = path.join(cwd, ...relative.split("/"));
+    if (!existsSync(filePath)) continue;
+    const actual = hashFile(filePath);
+    if (
+      actual !== hashContent(content) &&
+      (actual === null || actual !== manifest.files[relative])
+    ) {
+      throw new ManagedAssetConflict(
+        relative,
+        "required hook dependency has local changes or is not managed. Run mini-trellis refresh to review the update",
+      );
+    }
+  }
   const zcodeConfig = path.join(cwd, ".zcode/config.json");
   if (files.has(".zcode/config.json") && existsSync(zcodeConfig)) {
     const issue = readZCodeConfigIssue(zcodeConfig);
@@ -631,9 +657,13 @@ export async function writeTemplateMap(
     ".zcode/config.json",
     ".opencode/package.json",
   ]);
-  for (const [relPath, content] of renderTemplateMap(files)) {
+  for (const [relPath, content] of rendered) {
     const absPath = path.join(cwd, ...relPath.split("/"));
     ensureDir(path.dirname(absPath));
+    if (relPath.startsWith(`${PATHS.SCRIPTS}/`)) {
+      writeFileAtomic(absPath, content);
+      continue;
+    }
     if (relPath === ANTIGRAVITY_HOOKS_PATH) {
       writeAntigravityHooks(absPath, content);
       continue;

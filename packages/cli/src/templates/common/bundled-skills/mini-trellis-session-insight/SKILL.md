@@ -9,7 +9,7 @@ How to call `mini-trellis mem` and when that is the right move. Capability, not 
 
 ## What it is
 
-Open the relevant entry in `.trellis/index.md` when the current context needs project knowledge. By default `mem recall` searches project Markdown locally. Use `--source history` for original wording, rejected alternatives or an undocumented discussion, and `--source all` when both documents and dialogue matter. It reads native conversation logs from Claude Code, Codex, OpenCode V1, Pi, and Factory Droid. For Antigravity, OpenCode V2, CodeBuddy, Cursor, DeepSeek Harness, ZCode, Kiro, and OMP, use `mini-trellis mem recall` to find saved project knowledge. To review a specific conversation from one of these hosts, read a Markdown or plain-text export supplied by the user.
+Open the relevant entry in `.trellis/index.md` when the current context needs project knowledge. By default `mem recall` searches project Markdown locally. Use `--source history` for original wording, rejected alternatives or an undocumented discussion, and `--source all` when both documents and dialogue matter. It reads native conversation logs from Claude Code, Codex, OpenCode V1, Pi, Factory Droid, and Antigravity. For OpenCode V2, CodeBuddy, Cursor, DeepSeek Harness, ZCode, Kiro, and OMP, use `mini-trellis mem recall` to find saved project knowledge. To review a specific conversation from one of these hosts, read a Markdown or plain-text export supplied by the user.
 
 ```bash
 mini-trellis mem recall "<topic or path>"
