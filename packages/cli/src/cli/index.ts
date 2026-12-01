@@ -36,6 +36,7 @@ program
   .option("--omp", "Include Oh My Pi extension, prompts and skills")
   .option("--dsh", "Include DeepSeek Harness skills")
   .option("--cursor", "Include Cursor skills and local sessionStart")
+  .option("--trae", "Include Trae IDE skills and project SessionStart")
   .option(
     "--antigravity",
     "Include Google Antigravity skills and project SessionStart",
@@ -216,6 +217,7 @@ program
   .option("--omp", "Refresh Oh My Pi extension, prompts and skills")
   .option("--dsh", "Refresh DeepSeek Harness skills")
   .option("--cursor", "Refresh Cursor skills and local sessionStart")
+  .option("--trae", "Refresh Trae IDE skills and project SessionStart")
   .option("--codebuddy", "Refresh CodeBuddy CLI / IDE assets")
   .option("--zcode", "Refresh Z.ai ZCode project assets")
   .option("--kiro", "Refresh Kiro project skills and SessionStart hook")
@@ -232,6 +234,7 @@ program
       omp: options.omp as boolean,
       dsh: options.dsh as boolean,
       cursor: options.cursor as boolean,
+      trae: options.trae as boolean,
       codebuddy: options.codebuddy as boolean,
       zcode: options.zcode as boolean,
       kiro: options.kiro as boolean,

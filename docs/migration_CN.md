@@ -15,6 +15,7 @@ mini-trellis migrate             # 确认迁移，默认 no
 
 宿主配置按字段合并：
 
+- Trae 迁移移除 `.trae/` 下 Trellis 的工作流命令、技能、Agent 和两项注入脚本，在 `.trae/hooks.json` 中换成一个 mini-trellis SessionStart。用户的 Hook、命令、技能与设置保留。Hook 配置无效时，在修改前停止迁移。
 - `.claude/settings.json` 和 `.codex/hooks.json` 会先去掉指向 `inject-*.py`、`statusline.py` 和旧 `session-start.py` 的 Trellis hook，再写入 mini-trellis 的 SessionStart。用户自己的 hook、`env` 和其他字段保留。
 - Cursor 迁移会清理 `.cursor/` 下 Trellis 自带的命令、技能、子代理和注入脚本。`.cursor/hooks.json` 中对应的旧注入注册会移除，指向 `.cursor/hooks/session-start.py` 的条目统一替换为一条 mini-trellis `sessionStart`。其他 Hook 和配置保留。Hook 配置无效时，迁移会在修改文件前停止。
 - 0.3.5 同样合并 `.codebuddy/settings.json`。已识别的 Trellis 阶段 hook 即使脚本已丢失也会清理，同事件下的用户 hook 保留。配置无效时在修改文件前停止迁移。

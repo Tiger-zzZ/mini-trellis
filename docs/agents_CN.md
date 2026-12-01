@@ -1,6 +1,6 @@
 # Agent 配置
 
-以下集成都可以使用项目 Markdown。启动入口、原始对话读取和 compact 恢复因平台而异。本页对应 v0.4.3。
+以下集成都可以使用项目 Markdown。启动入口、原始对话读取和 compact 恢复因平台而异。本页对应当前源码。
 
 <a id="capabilities"></a>
 ## 平台能力
@@ -10,6 +10,7 @@
 | Claude Code | `--claude` | SessionStart | 支持 | 当前会话与压缩边界 |
 | Codex | `--codex` | 信任后的项目 Hook | 支持 | 当前会话与压缩边界 |
 | Cursor | `--cursor` | 本地 sessionStart 与技能 | — | 已保存的项目文档 |
+| Trae IDE | `--trae` | 新会话 SessionStart 与技能 | — | 已保存的项目文档 |
 | OpenCode V1 | `--opencode --opencode-version 1` | 插件 | 支持 | 手动选择会话 |
 | OpenCode V2 | `--opencode` | 每次模型请求 | — | 已保存的项目文档 |
 | Pi | `--pi` | 扩展与命令 | 支持 | 手动选择会话 |
@@ -55,6 +56,8 @@ mini-trellis init -u 你的名字 --cursor -y
 
 init 会写入 `AGENTS.md` 里的托管说明、`.cursor/skills/` 下的三个技能，以及只注册 `sessionStart` 的 `.cursor/hooks.json`。记录用技能 `mini-trellis-remember`。找回用 `mini-trellis mem recall`，摘录缺条件时再 `mem read`。
 
+启动上下文从当前 Cursor 项目读取，即使启动环境还带有其他 Agent 的项目路径。
+
 Cursor 本地 `sessionStart` 短入口已在 3.27.22 验证。确认整体使用效果时，新开会话并让 Agent 找回一条已保存的规则。短入口不可用时，也可以使用 `AGENTS.md` 和 `mem recall`。Cursor 托管云端不运行 `sessionStart`，自托管机器仍未验证。不解析 Cursor 对话历史。
 
 第一次这样走：
@@ -73,6 +76,22 @@ Cursor 本地 `sessionStart` 短入口已在 3.27.22 验证。确认整体使用
 | hook 成功了，模型却没有 recall 说明 | 根据 `AGENTS.md` 的项目入口，在新会话中明确要求执行 `mini-trellis mem recall`。 |
 | `cursor-config` 警告 | 按详情处理：先修正 JSON 或 hook 结构错误；缺少注册时运行 `init --cursor` 补回。用户 hook 会保留。 |
 | Cursor 托管云端 Agent | 不跑 `sessionStart`。仓库里的笔记还在，需要时自己 recall。 |
+
+<a id="trae"></a>
+## Trae IDE
+
+```bash
+mini-trellis init -u 你的名字 --trae
+mini-trellis doctor
+```
+
+在 Trae 中打开项目，将目录设为可信，在「设置 → Hooks → 项目」启用「已配置的 Hooks」。审查 SessionStart 命令后开启新对话并发送第一条消息，再运行 `mini-trellis doctor` 检查 Hook 执行情况。初始化安装 `.trae/skills/` 下的三个项目技能，在 `.trae/hooks.json` 注册一个 SessionStart。使用 `/mini-trellis-remember` 保存确认的知识，在后续会话中通过 `mem recall`、`mem read` 找回项目文档。
+
+Trae 当前文档中的 SessionStart 只对应新建会话（`source: startup`）。不解析 Trae 原始对话和压缩边界；跨会话复用依靠已保存的 Markdown。Trae 自带的项目记忆与已更新文档冲突时，按文档中的最新确认和更正记录核对当前规则。
+
+重复 init 和 refresh 保留用户 Hook 与设置。Hook JSON 或结构无效时，在写入资产前停止更新。旧项目加装 Trae 时会更新所需的受管会话与锁模块；这些模块有本地修改时，需通过 refresh 审查更新。卸载移除 mini-trellis 的注册和技能，保留用户 Hook 与技能。
+
+接入依据为 [Trae IDE Hook 合同](https://docs.trae.cn/ide_hook-configuration-reference)和[项目技能发现规则](https://docs.trae.cn/ide_skills)。
 
 <a id="opencode"></a>
 ## OpenCode V1 与 V2

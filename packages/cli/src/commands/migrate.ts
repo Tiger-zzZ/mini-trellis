@@ -121,6 +121,19 @@ export interface MigratePlan {
  * ships and imports that module, despite the Trellis name.
  */
 const SCAN_RULES: { dir: string; match: (name: string) => boolean }[] = [
+  { dir: ".trae/skills", match: (n) => n.startsWith("trellis-") },
+  { dir: ".trae/commands", match: (n) => /^trellis-.*\.md$/.test(n) },
+  {
+    dir: ".trae/agents",
+    match: (n) => /^trellis-(implement|check|research)\.md$/.test(n),
+  },
+  {
+    dir: ".trae/hooks",
+    match: (n) =>
+      ["inject-workflow-state.py", "inject-shell-session-context.py"].includes(
+        n,
+      ),
+  },
   { dir: ".kiro/skills", match: (n) => n.startsWith("trellis-") },
   {
     dir: ".kiro/agents",
@@ -338,6 +351,11 @@ const CODEX_LEGACY_HOOKS = [
 const CODEBUDDY_LEGACY_HOOKS = CLAUDE_LEGACY_HOOKS.map((relative) =>
   relative.replace(".claude/", ".codebuddy/"),
 );
+const TRAE_LEGACY_HOOKS = [
+  ".trae/hooks/session-start.py",
+  ".trae/hooks/inject-workflow-state.py",
+  ".trae/hooks/inject-shell-session-context.py",
+];
 const ZCODE_LEGACY_HOOKS = CLAUDE_LEGACY_HOOKS.map((relative) =>
   relative.replace(".claude/", ".zcode/"),
 );
@@ -390,10 +408,14 @@ export function legacyHostPlatforms(cwd: string): AITool[] {
   }
   const codexHooks = readText(path.join(cwd, ".codex/hooks.json"));
   if (codexHooks && /inject-/.test(codexHooks)) ids.add("codex");
-  const codebuddy = readText(path.join(cwd, ".codebuddy/settings.json"));
-  if (codebuddy) {
+  for (const [platform, config, legacyHooks] of [
+    ["codebuddy", ".codebuddy/settings.json", CODEBUDDY_LEGACY_HOOKS],
+    ["trae", ".trae/hooks.json", TRAE_LEGACY_HOOKS],
+  ] as const) {
+    const content = readText(path.join(cwd, config));
+    if (!content) continue;
     try {
-      const value = JSON.parse(codebuddy) as {
+      const value = JSON.parse(content) as {
         hooks?: Record<string, { hooks?: { command?: unknown }[] }[]>;
       };
       if (
@@ -408,13 +430,13 @@ export function legacyHostPlatforms(cwd: string): AITool[] {
                     typeof hook?.command === "string" &&
                     commandMatchesDeletedPath(
                       hook.command,
-                      CODEBUDDY_LEGACY_HOOKS.slice(1),
+                      legacyHooks.slice(1),
                     ),
                 ),
             ),
         )
       )
-        ids.add("codebuddy");
+        ids.add(platform);
     } catch {
       /* Invalid config is diagnosed before installation. */
     }
@@ -556,6 +578,17 @@ function scrubLegacyHostConfig(
   }
 
   if (platforms.includes("droid")) migrateDroidHooks(cwd);
+
+  if (platforms.includes("trae")) {
+    const abs = path.join(cwd, ".trae/hooks.json");
+    const before = readText(abs);
+    if (before !== null)
+      rewriteScrubbed(
+        abs,
+        scrubHooksJson(before, TRAE_LEGACY_HOOKS, "nested"),
+        before,
+      );
+  }
 
   let codexUserToml = "";
   if (platforms.includes("codex")) {
@@ -864,6 +897,7 @@ export async function migrate(options: MigrateOptions = {}): Promise<void> {
   for (const relative of plan.deletions) {
     if (
       relative.startsWith(".codebuddy/") ||
+      relative.startsWith(".trae/") ||
       relative.startsWith(".cursor/") ||
       relative.startsWith(".opencode/") ||
       relative.startsWith(".zcode/") ||

@@ -7,6 +7,7 @@ delete process.env.TRELLIS_CONTEXT_ID;
 // to it, so a dev running the suite inside a Claude Code session would write
 // test fixture keys into their own real shell setup file.
 delete process.env.CLAUDE_ENV_FILE;
+delete process.env.TRAE_ENV_FILE;
 
 // Strip *_PROJECT_DIR vars: shared-hooks/session-start.py prefers them over
 // JSON cwd / process cwd, so a dev running tests inside a Claude Code /
@@ -20,3 +21,4 @@ delete process.env.CURSOR_PROJECT_DIR;
 delete process.env.GEMINI_PROJECT_DIR;
 delete process.env.KIRO_PROJECT_DIR;
 delete process.env.COPILOT_PROJECT_DIR;
+delete process.env.TRAE_PROJECT_DIR;

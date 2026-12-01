@@ -15,6 +15,7 @@ It rewrites the detected host surfaces with mini-trellis's versions, deletes the
 
 Host configuration is merged by field:
 
+- Trae migration removes Trellis workflow commands, skills, agents and its two injector scripts under `.trae/`. It replaces their registrations in `.trae/hooks.json` with one mini-trellis SessionStart entry, preserving user handlers, commands, skills and settings. Invalid hook configuration stops migration before any writes.
 - `.claude/settings.json` and `.codex/hooks.json` lose Trellis hooks that point at `inject-*.py`, `statusline.py`, or an old `session-start.py`, then receive mini-trellis's SessionStart entry. User hooks, `env`, and other fields stay.
 - Cursor migration removes Trellis's known commands, skills, agents and injector scripts under `.cursor/`. In `.cursor/hooks.json`, it removes the retired injector registrations and replaces the entries for `.cursor/hooks/session-start.py` with one mini-trellis `sessionStart`. Other hooks and settings stay. An invalid hook configuration stops migration before any files change.
 - `.codebuddy/settings.json` is merged the same way in 0.3.5. Known Trellis stage hooks are removed even if their scripts are already missing; user hooks in the same event remain. Invalid settings stop migration before file changes.

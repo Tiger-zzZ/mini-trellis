@@ -17,6 +17,8 @@ import { collectCodexTemplates, configureCodex } from "./codex.js";
 import { collectPiTemplates, collectOmpTemplates } from "./pi.js";
 import { collectDshTemplates } from "./dsh.js";
 import { collectCursorTemplates } from "./cursor.js";
+import { collectTraeTemplates } from "./trae.js";
+import { readTraeHooksIssue } from "../utils/trae-hooks.js";
 import { collectCodeBuddyTemplates } from "./codebuddy.js";
 import { collectKiroTemplates } from "./kiro.js";
 import { collectZCodeTemplates } from "./zcode.js";
@@ -77,6 +79,7 @@ const PLATFORM_FUNCTIONS: Record<AITool, PlatformFunctions> = {
   omp: fromTemplates(collectOmpTemplates),
   dsh: fromTemplates(collectDshTemplates),
   cursor: fromTemplates(collectCursorTemplates),
+  trae: fromTemplates(collectTraeTemplates),
   codebuddy: fromTemplates(collectCodeBuddyTemplates),
   zcode: fromTemplates(collectZCodeTemplates),
   kiro: fromTemplates(collectKiroTemplates),
@@ -124,6 +127,10 @@ const DETECT_FILES: Record<AITool, string[]> = {
   ],
   dsh: [".dsh/skills/mini-trellis-remember/SKILL.md"],
   cursor: [".cursor/hooks.json", ".cursor/hooks/session-start.py"],
+  trae: [
+    ".trae/hooks/session-start.py",
+    ".trae/skills/mini-trellis-remember/SKILL.md",
+  ],
   codebuddy: [
     ".codebuddy/settings.json",
     ".codebuddy/hooks/session-start.py",
@@ -221,6 +228,12 @@ export function resolvePlatformOptions(
     const config = path.join(cwd, ".zcode/config.json");
     const issue = fs.existsSync(config) ? readZCodeConfigIssue(config) : null;
     if (issue) throw new ManagedAssetConflict(".zcode/config.json", issue);
+  }
+  if (platforms.includes("trae")) {
+    assertProjectTemplatePaths(cwd, collectTraeTemplates());
+    const config = path.join(cwd, ".trae/hooks.json");
+    const issue = fs.existsSync(config) ? readTraeHooksIssue(config) : null;
+    if (issue) throw new ManagedAssetConflict(".trae/hooks.json", issue);
   }
   if (platforms.includes("kiro")) {
     assertProjectTemplatePaths(cwd, collectKiroTemplates());
