@@ -54,14 +54,14 @@ Use `1` to return to V1. A switch requires the replaced plugin assets to be unch
 
 ## Uninstall from a project
 
-**Uninstall deletes all of `.trellis/`, including spec, research, and journals, along with managed integration files.** Save the knowledge and custom configuration you want to keep before continuing.
+**Uninstall deletes all of `.trellis/`, including spec, research, journals, and native plans under `.trellis/work/`, along with managed integration files.** Save the knowledge and custom configuration you want to keep before continuing.
 
 ```bash
 mini-trellis uninstall --dry-run
 mini-trellis uninstall
 ```
 
-The interactive command asks for confirmation; `-y` skips that prompt. Removing the global npm package alone does not remove project files:
+Uninstall checks for uncommitted and ignored project material, including Markdown plans elsewhere under `.trellis/`. Clearing a session selection preserves this protection. The interactive command asks for confirmation. A scripted `-y` run stops when it finds unprotected data. Removing the global npm package alone does not remove project files:
 
 ```bash
 npm uninstall -g mini-trellis

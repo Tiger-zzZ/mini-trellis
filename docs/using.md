@@ -59,6 +59,31 @@ Give the new session the development request directly. Check the actual implemen
 
 Then confirm a correction to 4 total attempts for idempotent transient failures, keeping the other cases at 1. Update the same topic, retain the earlier decision's journal link, and repeat the development request in a fresh session. Ordinary spelling fixes and unconfirmed ideas need no new knowledge entry.
 
+<a id="follow-a-plan"></a>
+## Plan and resume work across sessions
+
+In a project with Plan and Task installed, give the agent your goal and the scope of this request.
+
+```text
+Create a task with mini to plan payment callback acceptance for this project. Track it across sessions. For now, just plan.
+```
+
+`mini-trellis-plan` starts with the current context. When it needs background, it follows relevant entries in `.trellis/index.md`. If a gap remains, `mini-trellis mem recall` searches project documents. Use `mem read` when an excerpt omits a condition, or `--source history` to look up original wording or an undocumented decision. The agent checks the relevant implementation and tests and links the governing source to the work or acceptance check it affects. [Search and recall](recall.md)
+
+For example, project rules can establish which callbacks may be retried. Which teams to include in this batch is a business decision. Plan uses its bundled grilling method to explain the tradeoff and ask about open scope, then gives the deliverable, dependencies, check and next action for each segment. The example request authorizes planning only.
+
+An existing plan such as `docs/plans/payment.md` stays in place. A new complex task uses `.trellis/work/<slug>/task_plan.md` for the current plan and next action, `findings.md` for evidence and decisions, and `progress.md` for actual work and verification. The agent uses the host’s file tools. If setup stopped partway through, it reads the existing material and creates only the missing files.
+
+For example, when the user confirms “blue this batch, amber next month,” record that decision in the original plan. If they also ask to implement blue, the plan should already show the confirmed scope when the first code or test change lands. This decision only needs one entry. Add findings when new evidence changes the reasoning. Link existing rules, test reports and business receipts at their sources. Use progress for execution history worth handing off.
+
+In a fresh session ask “Continue `docs/plans/payment.md` using the current rule. Finish blue and leave amber until next month.” `mini-trellis-task` checks the actual artifacts and receipts, reuses valid results and revalidates the affected part. Status is read-only. Discussion follows the user's current question. A handoff includes verified state, remaining work and the original path. Completion requires the deliverable and its applicable checks. Unrelated small edits proceed directly.
+
+Before repeating a saved check, compare the code, inputs and acceptance it covered with the current work. Reuse results that still apply; validate changed behavior and new entry points, and complete required project checks. Other notes can link to the current plan instead of copying its status.
+
+In Claude Code and Codex, the session can remember an explicitly selected plan path when the host provides a reliable session ID. The SessionStart hook restores that location and can include complete current sections from the original file. When the preview is too large or the current sections cannot be identified reliably, it marks the omission and keeps a way to read the original. Large files remain selectable after the path and regular-file checks, with their contents left for the host to read. Use the original path if identity or hook context is unavailable. Select the same file again when moving to another host. A fresh session needs a target for a bare “continue”.
+
+In local tests, Codex CLI 0.159.2 app-server with `gpt-6.2-astra` delivered both the updated plan excerpt and the project knowledge catalog on the first turn after a real compact with a trusted project hook. In a bound session, Task can also look up the selected path. Claude Code 2.1.306 with `gemini-4-neon` delivered an updated excerpt after a real compact. For an ordinary Claude `--resume`, Task reads the selected file to pick up recent changes. On the same Claude Code version, `claude-fable-5-2` saved a scope confirmation to an existing plan and replied on the first request. The Claude installation imports the shared project instructions even when a project already has its own `CLAUDE.md`. For other hosts, installation and refresh were checked. Give the explicit path when trying continuity there.
+
 ## More guides
 
 <a id="opencode-v1-and-v2"></a>

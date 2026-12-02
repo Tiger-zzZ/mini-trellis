@@ -68,6 +68,8 @@ mini-trellis mem search "回调" --cwd /path/to/project
 | 技能 | 用途 |
 | --- | --- |
 | `mini-trellis-remember` | 更新主题，并记录带链接和验证结果的会话日志 |
+| `mini-trellis-plan` | 调查项目现状，澄清范围并形成有验收条件的计划。 |
+| `mini-trellis-task` | 明确跟进、接续或交接选定的计划。[示例](using_CN.md#follow-a-plan) |
 | `mini-trellis-update-spec` | 维护长期项目约定 |
 | `mini-trellis-session-insight` | 将选定对话或文本导出整理成项目文档 |
 

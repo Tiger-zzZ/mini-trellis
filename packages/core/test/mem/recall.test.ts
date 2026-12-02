@@ -859,7 +859,8 @@ describe("discoverDocs", () => {
       ".trellis/research/archive/old.md",
       "# Old\n\nEarlier cadence was weekly.\n",
     );
-    write("README.md", "# Proj\n\nSee [limits](docs/limits.md).\n");
+    write(".trellis/work/blue.md", "# Native progress only\n");
+    write("README.md", "# Proj\n\nSee [limits](docs/limits.md) and [plan](.trellis/work/blue.md).\n");
     write("docs/limits.md", "# Limits\n\nUpload limit is 25 MB.\n");
     write("docs/limits.md", "# Limits\n\nSee [extra](extra/detail.md).\n");
     write("docs/extra/detail.md", "# Detail\n\nThe default port is 8443.\n");
@@ -870,6 +871,7 @@ describe("discoverDocs", () => {
     const rels = found.docs.map((d) => d.relPath).sort();
 
     expect(rels).toContain(".trellis/spec/billing.md");
+    expect(rels).not.toContain(".trellis/work/blue.md");
     expect(rels).toContain("docs/extra/detail.md");
     expect(rels.some((r) => r.includes("node_modules"))).toBe(false);
     expect(rels.some((r) => r.endsWith(".env"))).toBe(false);

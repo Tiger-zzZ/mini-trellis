@@ -54,14 +54,14 @@ mini-trellis refresh --opencode --opencode-version 2
 
 ## 从项目卸载
 
-**卸载会删除整个 `.trellis/`，包含规范、调研、日志，以及受管集成文件。** 继续前先保存需要保留的知识和自定义配置。
+**卸载会删除整个 `.trellis/`，包含规范、调研、日志和 `.trellis/work/` 中的原生计划，以及受管集成文件。** 继续前先保存需要保留的知识和自定义配置。
 
 ```bash
 mini-trellis uninstall --dry-run
 mini-trellis uninstall
 ```
 
-交互命令会请求确认，`-y` 跳过该提示。单独卸载全局 npm 包不会清理项目文件：
+卸载前会检查未提交或被 Git 忽略的项目材料，包括放在 `.trellis/` 其他目录的 Markdown 计划。原位计划即使已解除会话关联，仍受这项检查保护。交互命令会请求确认，有未备份材料时脚本化的 `-y` 会停止。单独卸载全局 npm 包不会清理项目文件：
 
 ```bash
 npm uninstall -g mini-trellis

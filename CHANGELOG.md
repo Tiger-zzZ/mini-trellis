@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Adds optional Plan and Task entries. A selected plan records confirmed changes in place and remains the source for later sessions. Complex new plans can keep evidence and execution notes in companion files. See the [English](docs/using.md#follow-a-plan) and [Chinese](docs/using_CN.md#follow-a-plan) examples.
+- Preserves the path to a selected plan when its preview exceeds the SessionStart output budget. Codex and Claude Code have local compact delivery evidence. Other hosts retain their documented explicit entries.
+- Includes Antigravity local history and compact handoff support from the main branch, with compatibility for older project launchers.
+- Repairs missing memory scaffolding on incremental initialization and protects ignored in-place Markdown plans during uninstall.
+- Guides task continuation to reuse validation that still covers the current code, inputs and acceptance, while checking changed behavior and new entry points. Supporting notes link to the plan instead of copying task status.
+
 ## v0.4.3
 
 - Adds a project knowledge catalog at session entry and preserves complete entries within the host's context budget.

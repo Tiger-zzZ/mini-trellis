@@ -102,6 +102,75 @@ describe.skipIf(!canRun)("init memory-layer skeleton", () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
+  it.each([
+    { label: "default host", options: { yes: true }, host: ".claude" },
+    { label: "explicit host", options: { codex: true }, host: ".codex" },
+    { label: "developer only", options: { yes: true, user: "A B" }, host: null },
+  ])("completes a knowledge-only checkout for $label", async ({ options, host }) => {
+    const project = path.join(tmpDir, "partial");
+    vi.spyOn(process, "cwd").mockReturnValue(project);
+    const inputs = [
+      ".trellis/spec/guides/index.md",
+      ".trellis/config.yaml",
+      ".trellis/workspace/index.md",
+      ".trellis/work/selected/task_plan.md",
+    ];
+    for (const rel of inputs) {
+      const target = path.join(project, rel);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, `existing ${rel}\n`);
+    }
+    await init(options);
+    for (const rel of [".trellis/scripts/add_session.py", ".trellis/scripts/task_record.py", ".trellis/scripts/common/paths.py", ".trellis/research/README.md", "AGENTS.md"]) {
+      expect(exists(project, rel), rel).toBe(true);
+    }
+    if (host) expect(exists(project, host)).toBe(true);
+    else {
+      expect(exists(project, ".claude")).toBe(false);
+      expect(exists(project, ".codex")).toBe(false);
+      expect(exists(project, ".trellis/workspace/A B/index.md")).toBe(true);
+      expect(fs.readFileSync(path.join(project, ".trellis/.developer"), "utf8")).toContain("name=A B");
+    }
+
+    const custom = path.join(project, ".trellis/scripts/task_record.py");
+    fs.writeFileSync(custom, "# local script edit\n");
+    fs.unlinkSync(path.join(project, ".trellis/scripts/init_developer.py"));
+    await init(options);
+    expect(exists(project, ".trellis/scripts/init_developer.py")).toBe(true);
+    for (const rel of inputs) {
+      expect(fs.readFileSync(path.join(project, rel), "utf8")).toBe(`existing ${rel}\n`);
+    }
+    const refreshed = runRefresh({ cwd: project, dryRun: true, json: true });
+    expect(refreshed.items.find(item => item.path === ".trellis/scripts/task_record.py")?.action).toBe("conflict");
+    expect(fs.readFileSync(custom, "utf8")).toBe("# local script edit\n");
+  });
+
+  it("keeps an invalid identity file and reports a failed developer setup", async () => {
+    const project = path.join(tmpDir, "partial");
+    const identity = path.join(project, ".trellis/.developer");
+    fs.mkdirSync(path.dirname(identity), { recursive: true });
+    fs.writeFileSync(identity, "unrecognized identity\n");
+    vi.spyOn(process, "cwd").mockReturnValue(project);
+    await expect(init({ yes: true, user: "tester" })).rejects.toThrow(/no readable developer name/);
+    expect(fs.readFileSync(identity, "utf8")).toBe("unrecognized identity\n");
+    expect(exists(project, ".trellis/workspace/tester")).toBe(false);
+  });
+
+  it("stops incremental init at a redirected skeleton directory and can be retried", async () => {
+    const project = path.join(tmpDir, "partial");
+    const target = path.join(tmpDir, "private-scripts");
+    fs.mkdirSync(path.join(project, ".trellis"), { recursive: true });
+    fs.mkdirSync(target);
+    const scripts = path.join(project, ".trellis/scripts");
+    fs.symlinkSync(target, scripts, "junction");
+    vi.spyOn(process, "cwd").mockReturnValue(project);
+    await expect(init({ yes: true, codex: true })).rejects.toThrow(/escapes project root/);
+    expect(fs.readdirSync(target)).toEqual([]);
+    fs.unlinkSync(scripts);
+    await init({ yes: true, codex: true });
+    expect(exists(project, ".trellis/scripts/task_record.py")).toBe(true);
+  });
+
   it.each([false, true])(
     "restores local-state ignores on reinit without a host flag (identity=%s)",
     async (withIdentity) => {
@@ -205,7 +274,7 @@ describe.skipIf(!canRun)("init memory-layer skeleton", () => {
     );
     const codexSessionStart = codexHooks.hooks.SessionStart[0];
     expect(codexSessionStart.matcher).toBe("startup|resume|clear|compact");
-    expect(codexSessionStart.hooks[0].additionalContextLimit).toBe(2500);
+    expect(codexSessionStart.hooks[0].additionalContextLimit).toBe(4000);
 
     expect(exists(tmpDir, ".opencode/commands/mini-trellis/remember.md")).toBe(
       true,
@@ -246,6 +315,8 @@ describe.skipIf(!canRun)("init memory-layer skeleton", () => {
     expect(exists(tmpDir, ".trellis/scripts/task.py")).toBe(false);
     expect(exists(tmpDir, ".trellis/workflow.md")).toBe(false);
     expect(exists(tmpDir, ".trellis/tasks")).toBe(false);
+    expect(exists(tmpDir, ".trellis/work")).toBe(false);
+    expect(exists(tmpDir, ".trellis/scripts/task_record.py")).toBe(true);
 
     const files = walkFiles(tmpDir);
     const forbidden = files.filter((rel) => {
@@ -269,6 +340,61 @@ describe.skipIf(!canRun)("init memory-layer skeleton", () => {
     execFileSync("python3", [".trellis/scripts/add_session.py", "--title", "Synthetic confirmed decision"], { cwd: tmpDir, stdio: "pipe" });
     expect(count()).toBe(before);
     expect(fs.readFileSync(path.join(tmpDir, ".trellis/workspace/tester/journal-1.md"), "utf8")).toContain("Synthetic confirmed decision");
+  });
+
+  it("refreshes missing task assets for every installed host without changing a selected plan", async () => {
+    await init({
+      yes: true,
+      user: "tester",
+      droid: true,
+      dsh: true,
+      cursor: true,
+      codebuddy: true,
+      zcode: true,
+      kiro: true,
+      omp: true,
+      antigravity: true,
+    });
+    const files = new Set([".trellis/scripts/task_record.py", ".claude/rules/mini-trellis.md"]);
+    for (const host of PLATFORM_IDS) {
+      const assets = [...(collectPlatformTemplates(host)?.keys() ?? [])].filter(
+        (rel) => rel.includes("/mini-trellis-task/"),
+      );
+      expect(assets, host).toHaveLength(3);
+      const plan = [...(collectPlatformTemplates(host)?.keys() ?? [])].filter(
+        (rel) => rel.includes("/mini-trellis-plan/"),
+      );
+      expect(plan, host).toHaveLength(2);
+      for (const rel of [...assets, ...plan]) files.add(rel);
+    }
+    const kept = ["docs/payment.md", ".trellis/work/other.md", ...["task_plan.md","findings.md","progress.md"].map(name => ".trellis/work/native/" + name)];
+    for (const rel of kept) {
+      fs.mkdirSync(path.dirname(path.join(tmpDir, rel)), { recursive: true });
+      fs.writeFileSync(path.join(tmpDir, rel), "# Original plan\n");
+    }
+    const original = new Map(
+      [...files].map((rel) => [
+        rel,
+        fs.readFileSync(path.join(tmpDir, rel), "utf8"),
+      ]),
+    );
+    const manifest = readManifest(tmpDir);
+    for (const rel of files) {
+      fs.unlinkSync(path.join(tmpDir, rel));
+    }
+    manifest.files = Object.fromEntries(
+      Object.entries(manifest.files).filter(([rel]) => !files.has(rel)),
+    );
+    writeManifest(tmpDir, manifest);
+    expect(runRefresh({ cwd: tmpDir, dryRun: true, json: true }).ok).toBe(true);
+    expect([...files].every((rel) => !exists(tmpDir, rel))).toBe(true);
+    expect(runRefresh({ cwd: tmpDir, json: true }).ok).toBe(true);
+    for (const [rel, body] of original)
+      expect(fs.readFileSync(path.join(tmpDir, rel), "utf8")).toBe(body);
+    for (const rel of kept)
+      expect(fs.readFileSync(path.join(tmpDir, rel), "utf8")).toBe(
+        "# Original plan\n",
+      );
   });
 
   it("installs and refreshes the same history reference for every host without touching knowledge", async () => {

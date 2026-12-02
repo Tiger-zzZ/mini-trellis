@@ -43,6 +43,12 @@ function install(): Promise<void> {
   return init({ antigravity: true, user: "AGY Test", yes: true });
 }
 
+function uninstallFixture(): Promise<void> {
+  // The disposable non-Git project has a real developer journal.
+  vi.stubEnv("TRELLIS_ALLOW_DIRTY_UNINSTALL", "1");
+  return uninstall({ yes: true });
+}
+
 function invoke(
   payload: { hookEventName?: string; [key: string]: unknown },
   env: NodeJS.ProcessEnv = {},
@@ -73,6 +79,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   resetResolvedPythonCommand();
   setWriteMode("ask");
@@ -232,7 +239,7 @@ describe("Antigravity project integration", () => {
       ]),
     );
 
-    await uninstall({ yes: true });
+    await uninstallFixture();
     expect(JSON.parse(read(config))).toEqual(userHooks);
     expect(exists(hook)).toBe(false);
     expect(read(".agent/skills/custom/SKILL.md")).toBe("legacy user skill\n");
@@ -268,7 +275,7 @@ describe("Antigravity project integration", () => {
         [group]: { ...entry, PreInvocation: entry.SessionStart },
       });
       write(config, JSON.stringify(legacy));
-      await uninstall({ yes: true });
+      await uninstallFixture();
       expect(JSON.parse(read(config))).toEqual({ other: legacy.other });
     },
   );
@@ -337,6 +344,8 @@ describe("Antigravity project integration", () => {
       expect(doctor()).toContainEqual(
         expect.objectContaining({ name: "antigravity-config", level: "ok" }),
       );
+      // Let this child remove its disposable, untracked journal.
+      env.TRELLIS_ALLOW_DIRTY_UNINSTALL = "1";
       run("uninstall", "-y");
       expect(JSON.parse(read(config))).toEqual({ user: installed.user });
     },
@@ -510,7 +519,7 @@ describe("Antigravity project integration", () => {
           ),
         }),
       );
-      await uninstall({ yes: true });
+      await uninstallFixture();
       expect(JSON.parse(read(config))).toEqual({ user: other });
     },
   );

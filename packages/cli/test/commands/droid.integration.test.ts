@@ -81,6 +81,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   resetResolvedPythonCommand();
   setWriteMode("ask");
@@ -105,8 +106,10 @@ describe("Factory Droid project integration", () => {
     expect([...getConfiguredPlatforms(cwd)]).toEqual(["droid"]);
     expect(fs.readdirSync(path.join(cwd, ".factory/skills")).sort()).toEqual([
       "custom",
+      "mini-trellis-plan",
       "mini-trellis-remember",
       "mini-trellis-session-insight",
+      "mini-trellis-task",
       "mini-trellis-update-spec",
     ]);
     expect(read(skill)).toContain("remember");
@@ -137,6 +140,8 @@ describe("Factory Droid project integration", () => {
       true,
     );
 
+    // This disposable non-Git fixture contains unrecoverable user material.
+    vi.stubEnv("TRELLIS_ALLOW_DIRTY_UNINSTALL", "1");
     await uninstall({ yes: true });
     expect(JSON.parse(read(config))).toEqual(userHooks);
     expect(exists(hook)).toBe(false);

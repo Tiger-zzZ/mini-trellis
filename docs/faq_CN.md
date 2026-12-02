@@ -12,9 +12,9 @@
 
 记录能帮助后续开发的决定、调研和修复经验。没有新增可复用结论的普通修改，沿用日常开发方式即可。
 
-## 三个技能应该怎么选？
+## 技能应该怎么选？
 
-`remember` 用于更新主题并记录本次会话，`update-spec` 用于维护长期项目约定，`session-insight` 用于整理选定历史材料。详见[命令与技能](commands_CN.md#skills)。
+`remember` 用于更新主题并记录本次会话，`update-spec` 用于维护长期项目约定，`session-insight` 用于整理选定历史材料，`plan` 用于结合项目现状规划，`task` 用于跟进选定计划。详见[命令与技能](commands_CN.md#skills)。
 
 ## 需要把已有文档搬进 .trellis 吗？
 
@@ -63,4 +63,4 @@ CLI 读取本地文件。Markdown 可通过仓库共享，原始对话保留在 
 
 ## 卸载会保留笔记吗？
 
-**项目卸载会删除 `.trellis/`，包括笔记和日志。** 先备份需要保留的内容，再检查 `mini-trellis uninstall --dry-run`。详见[卸载步骤](upgrade_CN.md)。
+**项目卸载会删除 `.trellis/`，包括笔记、日志和原生任务计划。** 先备份需要保留的内容，再检查 `mini-trellis uninstall --dry-run`。详见[卸载步骤](upgrade_CN.md)。

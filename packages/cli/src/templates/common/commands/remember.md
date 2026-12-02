@@ -8,8 +8,7 @@ Save the confirmed decision or finding in the relevant topic, updating an existi
 - The user confirms or corrects a project rule: save it even without the word “remember,” unless they ask not to save. An agreed future policy is saved as agreed, not implemented. Questions, reviews and unconfirmed proposals remain read-only.
 - A confirmed decision, reusable finding, or verified fix should survive this session
 - A rejected approach or dead end should not be retried in a later session; label it rejected, not as a current rule
-- The session is about to end and has a useful handoff
-- The session was compacted, or context is about to be compacted
+- The session is ending or being compacted and reusable project knowledge needs a handoff. For a selected plan, keep task-only progress and scope in that plan.
 
 ## Write
 

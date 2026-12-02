@@ -33,6 +33,7 @@
 | 能力 | 用法 |
 | --- | --- |
 | **保存项目知识** | 在已有 README、docs、spec 和 research 中维护约定与结论，用日志链接本次工作。 |
+| **跨会话跟进计划** | 用 `mini-trellis-plan` 结合项目现状规划并确定验收，用 `mini-trellis-task` 维护或接续选定的原计划。[示例](docs/using_CN.md#follow-a-plan) |
 | **统一检索来源** | `mem recall` 默认查项目文档，返回摘录、路径与引用。用 `--source history` 查本地对话，或用 `--source all` 两者同查。 |
 | **整理历史讨论** | `session-insight` 将选定会话或文本导出整理到已有项目文档。 |
 | **持续更新决定** | 修改原主题，保留调研依据；整篇替换时记录新旧笔记的关系。 |

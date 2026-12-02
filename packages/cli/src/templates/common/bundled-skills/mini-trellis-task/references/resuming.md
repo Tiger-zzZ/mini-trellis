@@ -1,0 +1,21 @@
+# Resuming work
+
+The current request sets the permitted action. A progress request is read-only. When the user asks only for discussion, discuss the open choice. An explicit instruction to avoid running a command applies even to validation. When scope or acceptance needs redesign, use mini-trellis-plan to investigate and clarify the affected decision.
+
+Read the selected plan for the goal, scope and deferred work. Read the relevant original rule for the applicable version and the actual files or receipts for implementation and verification. An older handoff can point to these sources. A valid saved artifact can be reused when the earlier chat is unavailable. If a command is denied, check its supported invocation and permissions. Leave verification pending when it cannot run. A hand-written receipt cannot establish that the operation ran.
+
+| Evidence found | Next action |
+| --- | --- |
+| An interrupted operation already produced a valid result for this input | Reuse it and do the remaining authorized work. |
+| A plan says done but its result is missing | Check the actual operation or output. Report what is still unknown. |
+| The input, rule or implementation changed | Preserve the scope of the older result. Recheck the affected part against the current source. |
+| An effect may have occurred before the acknowledgment was lost | Look up the effect. Retry only when the operation itself is safe to repeat under the same request. Ask when a consequential outcome cannot be resolved safely. |
+| Implementation exists and validation is pending | Run the relevant check if authorized. Report the observed result and scope. |
+
+For a newly confirmed reusable business rule, update the document that owns it through the existing remember workflow. Link it where it changes the plan's scope or acceptance. A durable business receipt can serve as the execution record. Add a progress entry when a later session needs extra context to interpret it. If one write fails, report the actual files saved and resume the missing step. A different approach to the same goal stays in its plan. Preserve both goals and link them when the user asks to split the work.
+
+## Review, pause and completion
+
+An old plan can still be valid. Inspect its governing rule, input and actual deliverable. Only a concrete change such as cancellation, replacement or an invalidated assumption makes the affected work unusable. For a partial change keep the valid results and revise the affected segment. Link a replacement when one exists.
+
+Check the user's original requirements alongside the plan so an omitted requirement cannot disappear at completion. Verify at the normal entry point with the real artifacts or applicable receipts. Write what passed, what remains and the evidence location in the plan or linked progress record. A checked box alone establishes no result. When paused, record the blocker or resumption condition. A commit, archive or journal entry is required only if the project or the user requires it.

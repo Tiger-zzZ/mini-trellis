@@ -16,6 +16,9 @@ import re
 import shlex
 import subprocess
 import sys
+
+# Importing the installed plan reader during a hook must not create project bytecode.
+sys.dont_write_bytecode = True
 from datetime import datetime, timezone
 import tempfile
 from io import StringIO
@@ -564,6 +567,38 @@ def _session_id_from_hook(
     return None
 
 
+def _selected_plan_context(root: Path, platform: str | None, payload: dict) -> str:
+    if platform not in ("claude", "codex") or payload.get("source") == "clear":
+        return ""
+    session_id = _session_id_from_hook(payload)
+    if not session_id or not (root / ".trellis/scripts/task_record.py").is_file():
+        return ""
+    cwd = payload.get("cwd")
+    if isinstance(cwd, str) and _resolve_project_dir(Path(_normalize_windows_shell_path(cwd)).resolve()) != root:
+        return ""
+    # Never use the legacy global active task, a shell ticket, or the latest plan here.
+    try:
+        from task_record import RecordError, restore_plan  # type: ignore[import-not-found]
+    except ImportError:
+        # A partially refreshed checkout can still have the previous file helper.
+        return ""
+    from html import escape
+    try:
+        selected = restore_plan(root, platform, session_id)
+    except (RecordError, OSError):
+        return ""
+    if selected["status"] == "missing":
+        return f"\nPreviously selected plan is missing: {escape(selected['source'])}. Confirm its location."
+    if selected["status"] != "selected":
+        return ""
+    context = f"\nSelected plan: {escape(selected['source'])}"
+    if selected['excerpt']:
+        context += f"\nPlan excerpt (context only; follow the current request): {escape(selected['excerpt'])}"
+    if selected.get('excerpt_omitted'):
+        context += "\nPlan preview omitted in part or in full; open the selected source for current scope and conditions."
+    return context
+
+
 def _build_compact_current_state(
     trellis_dir: Path,
     spec_index_paths: list[str],
@@ -820,6 +855,11 @@ mini-trellis SessionStart context. Orient from journal, spec, and research.
 
 """)
 
+    # Keep the complete selected location ahead of optional catalog and migration context.
+    selected_context = _selected_plan_context(trellis_dir.parent, platform, hook_input)
+    output.write(selected_context)
+    output.write("\n\n")
+
     # Legacy migration warning
     legacy_warning = _check_legacy_spec(trellis_dir, is_mono, packages)
     if legacy_warning:
@@ -873,14 +913,20 @@ mini-trellis SessionStart context. Orient from journal, spec, and research.
     output.write("</guidelines>\n\n")
 
     output.write("""<ready>
-Context loaded. Use journal, spec, research, and `mini-trellis mem` on demand. Remember at session end or after compact.
+Context loaded. Use the project knowledge entries above when relevant.
 </ready>""")
 
     context_text = output.getvalue()
     if len(context_text) > MAX_CONTEXT_CHARS:
         tail = context_text[context_text.rindex("<ready>"):]
         marker = "\n[mini-trellis context truncated; open .trellis/index.md or .trellis/spec/]\n"
-        head = context_text[: MAX_CONTEXT_CHARS - len(marker) - len(tail)]
+        budget = MAX_CONTEXT_CHARS - len(marker) - len(tail)
+        if selected_context and context_text.index(selected_context) + len(selected_context) > budget:
+            # Extremely long paths still have a bounded, unambiguous retrieval command.
+            locator = (f"\nA plan is selected for this session. Recover its original path with "
+                       f"`python3 .trellis/scripts/task_record.py selected --host {platform}`.\n")
+            context_text = context_text.replace(selected_context, locator, 1)
+        head = context_text[:budget]
         context_text = head.rpartition("\n")[0].rstrip() + marker + tail
 
     content_hash = hashlib.sha256(context_text.encode("utf-8")).hexdigest()[:24]

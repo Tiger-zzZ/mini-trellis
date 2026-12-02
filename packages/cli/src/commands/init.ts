@@ -5,10 +5,7 @@ import readline from "node:readline";
 import chalk from "chalk";
 import figlet from "figlet";
 import inquirer from "inquirer";
-import {
-  createWorkflowStructure,
-  ensureTrellisGitignore,
-} from "../configurators/workflow.js";
+import { createWorkflowStructure } from "../configurators/workflow.js";
 import { needsTrellisMigration } from "./migrate.js";
 import {
   getInitToolChoices,
@@ -31,7 +28,14 @@ import { agentsMdContent } from "../templates/markdown/index.js";
 import { collectTrellisScriptTemplates } from "../templates/extract.js";
 import { setWriteMode, type WriteMode } from "../utils/file-writer.js";
 import { mergeManagedBlockFile } from "../utils/managed-merge.js";
-import { updateManifestForTemplates } from "../utils/managed-manifest.js";
+import {
+  assertSafeManagedPath,
+  lstatIfPresent,
+} from "../utils/managed-path-safety.js";
+import {
+  MANIFEST_PATH,
+  updateManifestForTemplates,
+} from "../utils/managed-manifest.js";
 import { parseOpenCodeVersion } from "../utils/opencode-version.js";
 import {
   isCwdHomedir,
@@ -268,20 +272,41 @@ async function createRootFiles(cwd: string): Promise<void> {
 }
 
 function initDeveloper(cwd: string, pythonCmd: string, name: string): void {
-  try {
-    const scriptPath = path.join(cwd, PATHS.SCRIPTS, "init_developer.py");
-    execSync(`${pythonCmd} "${scriptPath}" "${name}"`, {
-      cwd,
-      stdio: "pipe",
-    });
-  } catch {
-    console.log(
-      chalk.yellow("⚠ Could not initialize developer. Run manually:"),
-    );
-    console.log(
-      chalk.gray(`  ${pythonCmd} .trellis/scripts/init_developer.py ${name}`),
-    );
+  name = name.trim();
+  if (
+    !name ||
+    name === "." ||
+    name === ".." ||
+    path.win32.basename(name) !== name ||
+    /[\r\n]/.test(name) ||
+    name.includes("\0") ||
+    (process.platform === "win32" && /[<>:"|?*]/.test(name))
+  ) {
+    throw new Error("Developer name must be one workspace directory name.");
   }
+  const root = fs.realpathSync(cwd);
+  for (const relative of [
+    PATHS.DEVELOPER_FILE,
+    `${PATHS.WORKSPACE}/${name}/index.md`,
+    `${PATHS.WORKSPACE}/${name}/journal-1.md`,
+  ]) {
+    assertSafeManagedPath(root, relative, { followLeaf: true });
+  }
+  // Keep the configured Python launcher (including "py -3"); pass the name as data.
+  const arg =
+    process.platform === "win32"
+      ? '"%MINI_TRELLIS_INIT_NAME%"'
+      : '"$MINI_TRELLIS_INIT_NAME"';
+  const output = execSync(
+    `${pythonCmd} .trellis/scripts/init_developer.py ${arg}`,
+    {
+      cwd,
+      env: { ...process.env, MINI_TRELLIS_INIT_NAME: name },
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  console.log(output.trimEnd());
 }
 
 function updateManagedManifest(
@@ -311,7 +336,15 @@ function preparePlatforms(
     const id = resolveCliFlag(tool);
     return id ? [id] : [];
   });
-  return resolvePlatformOptions(cwd, platforms, options);
+  const context = resolvePlatformOptions(cwd, platforms, options);
+  const root = fs.realpathSync(cwd);
+  for (const id of platforms) {
+    for (const relative of collectPlatformTemplates(id, context)?.keys() ??
+      []) {
+      assertSafeManagedPath(root, relative, { followLeaf: true });
+    }
+  }
+  return context;
 }
 
 async function handleReinit(
@@ -335,18 +368,17 @@ async function handleReinit(
   let platformsToAdd: string[] = explicitTools;
   let context: PlatformConfigureOptions = {};
 
-  if (!doAddPlatforms && !doAddDeveloper) {
-    if (options.yes) {
-      ensureTrellisGitignore(cwd);
-      console.log(chalk.gray(`Already initialized with: ${configuredNames}`));
-      console.log(
-        chalk.gray(
-          "Use platform flags (e.g., --codex) or -u <name> to add platforms/developer.",
-        ),
-      );
-      return true;
-    }
-
+  if (
+    !doAddPlatforms &&
+    !doAddDeveloper &&
+    options.yes &&
+    configuredPlatforms.size === 0 &&
+    !fs.existsSync(path.join(cwd, MANIFEST_PATH))
+  ) {
+    // A project may already have knowledge files before installing any mini host.
+    return false;
+  }
+  if (!doAddPlatforms && !doAddDeveloper && !options.yes) {
     console.log(
       chalk.gray(`\n   Already initialized with: ${configuredNames}\n`),
     );
@@ -403,7 +435,10 @@ async function handleReinit(
     }
 
     context = preparePlatforms(cwd, platformsToAdd, options);
-    ensureTrellisGitignore(cwd);
+  }
+
+  await createWorkflowStructure(cwd, { missingOnly: true });
+  if (doAddPlatforms) {
     for (const tool of platformsToAdd) {
       const platformId = resolveCliFlag(tool as CliFlag);
       if (!platformId) continue;
@@ -427,7 +462,6 @@ async function handleReinit(
   }
 
   if (doAddDeveloper) {
-    if (!doAddPlatforms) ensureTrellisGitignore(cwd);
     let devName = developerName;
     if (!devName) {
       devName = await askInput("Your name: ");
@@ -437,7 +471,6 @@ async function handleReinit(
       }
     }
     initDeveloper(cwd, pythonCmd, devName);
-    console.log(chalk.green(`✓ Developer "${devName}" initialized`));
   }
 
   // Keep the shared instruction block in sync on an incremental init too.
@@ -475,6 +508,13 @@ export async function init(options: InitOptions): Promise<void> {
   }
 
   const cwd = process.cwd();
+  const root = fs.realpathSync(cwd);
+  if (lstatIfPresent(path.join(root, PATHS.WORKFLOW))?.isSymbolicLink()) {
+    throw new Error("The project .trellis directory must not be a symlink.");
+  }
+  for (const relative of [FILE_NAMES.AGENTS, MANIFEST_PATH]) {
+    assertSafeManagedPath(root, relative, { followLeaf: true });
+  }
   if (needsTrellisMigration(cwd)) {
     throw new Error(
       "Trellis workflow detected; run mini-trellis migrate --dry-run before initializing.",

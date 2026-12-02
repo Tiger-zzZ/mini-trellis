@@ -514,7 +514,10 @@ describe("migrate", () => {
   });
 
   it("converges task directories into research topics", async () => {
+    const native = ".trellis/work/01-old.md";
+    plant(tmpDir, native, "# Current original\n");
     await migrate({ yes: true });
+    expect(fs.readFileSync(path.join(tmpDir, native), "utf8")).toBe("# Current original\n");
 
     expect(exists(tmpDir, ".trellis/tasks")).toBe(false);
 
