@@ -28,7 +28,7 @@
 
 ## Carry the useful parts forward
 
-**New in v0.4.3.** A short project catalog points agents to relevant notes. Document discovery covers attachment-heavy projects and continues across shallow notes when a branch runs too deep. Recall searches project documents by default and accepts a source selector for conversation history. [Release notes](docs/releases/v0.4.3.md)
+**New in v0.4.4.** Adds Trae IDE skills and startup context, Antigravity local conversation recall and compact handoff, and a fix for Cursor reading an outer agent's project. Trellis-to-Trae migration keeps custom and edited files. [Release notes](docs/releases/v0.4.4.md)
 
 | Capability | How you use it |
 | --- | --- |

@@ -1,6 +1,6 @@
 {
   "name": "mini-trellis-core",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "mini-trellis core — mem primitives consumed by the CLI",
   "repository": {
     "type": "git",
