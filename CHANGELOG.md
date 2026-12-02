@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Adds Trae IDE project skills and a startup SessionStart entry, with `--trae` for init and refresh. Doctor checks registration and observed execution; uninstall preserves user hooks and skills.
+- Migrates unchanged Trellis Trae workflow files identified by the installation manifest and replaces legacy hook registrations. Keeps custom entries with the same prefix, edited templates, added skill attachments, project knowledge and user configuration.
+- Keeps Trae startup identity and workspace independent of an outer agent and delivers one entry when Trae and imported Claude startup hooks overlap.
+- Keeps Cursor startup context in its own project when the launch environment contains another agent's project path.
+
 ## v0.4.3
 
 - Adds a project knowledge catalog at session entry and preserves complete entries within the host's context budget.

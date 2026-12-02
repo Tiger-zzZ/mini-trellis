@@ -102,6 +102,7 @@ export function buildStructuredFileSpecs(
         ".claude/settings.json",
         ".codex/hooks.json",
         ".codebuddy/settings.json",
+        ".trae/hooks.json",
       ] as const
     ).map(
       (posixPath): StructuredFileSpec => ({

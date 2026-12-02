@@ -249,6 +249,10 @@ def _detect_platform(input_data: dict) -> str | None:
         return "antigravity"
     if isinstance(input_data.get("cursor_version"), str):
         return "cursor"
+    if ".trae" in Path(sys.argv[0]).parts or (
+        os.environ.get("TRAE_ENV_FILE") and os.environ.get("TRAE_PROJECT_DIR")
+    ):
+        return "trae"
     for env_name, platform in PROJECT_DIR_ENV.items():
         if os.environ.get(env_name):
             return platform
@@ -276,21 +280,20 @@ def _detect_platform(input_data: dict) -> str | None:
     return None
 
 
-def _resolve_context_key(trellis_dir: Path, input_data: dict) -> str | None:
+def _resolve_context_key(trellis_dir: Path, input_data: dict, platform: str | None) -> str | None:
     scripts_dir = trellis_dir / "scripts"
     if str(scripts_dir) not in sys.path:
         sys.path.insert(0, str(scripts_dir))
     from common.active_task import resolve_context_key  # type: ignore[import-not-found]
 
-    platform = _detect_platform(input_data)
-    return resolve_context_key(input_data, platform=platform, allow_environment_context=platform != "antigravity")
+    return resolve_context_key(input_data, platform=platform, allow_environment_context=platform not in {"antigravity", "trae"})
 
 
-def _persist_context_key_for_bash(context_key: str | None) -> None:
-    """Expose Trellis session identity to later Claude Code Bash commands.
+def _persist_context_key_for_bash(context_key: str | None, env_name: str = "CLAUDE_ENV_FILE") -> None:
+    """Expose Trellis session identity to later shell commands.
 
-    Claude Code SessionStart hooks can append exports to CLAUDE_ENV_FILE; those
-    variables are then available to Bash tools in the same conversation. Without
+    Claude Code and Trae SessionStart hooks can append exports to their native
+    env file; those variables reach shell tools in the same conversation. Without
     this bridge, `task.py start` has hook stdin during SessionStart but no
     session identity when the AI later runs it as a normal shell command.
 
@@ -304,7 +307,7 @@ def _persist_context_key_for_bash(context_key: str | None) -> None:
     """
     if not context_key:
         return
-    env_file = os.environ.get("CLAUDE_ENV_FILE")
+    env_file = os.environ.get(env_name)
     if not env_file:
         return
     export_line = f"export TRELLIS_CONTEXT_ID={shlex.quote(context_key)}"
@@ -640,7 +643,8 @@ def _main_impl():
     except (json.JSONDecodeError, ValueError):
         hook_input = {}
 
-    # Try platform-specific env vars, hook cwd, fallback to cwd
+    platform = _detect_platform(hook_input)
+    # Native host input must not select an inherited outer agent's workspace.
     if antigravity_dir is not None:
         project_dir = _antigravity_project_dir(antigravity_dir, hook_input)
         if project_dir is None:
@@ -648,7 +652,9 @@ def _main_impl():
             return
     else:
         project_dir = None
-        for var in PROJECT_DIR_ENV:
+        for var, env_platform in PROJECT_DIR_ENV.items():
+            if platform in {"cursor", "trae"} and env_platform != platform:
+                continue
             val = os.environ.get(var)
             if val:
                 project_dir = Path(_normalize_windows_shell_path(val)).resolve()
@@ -666,7 +672,6 @@ def _main_impl():
         return
     global _LAST_PROJECT_DIR
     _LAST_PROJECT_DIR = project_dir
-    platform = _detect_platform(hook_input)
     if platform == "antigravity":
         native_id = _session_id_from_hook(hook_input, ("conversationId", "conversation_id"))
         hook_input = {
@@ -674,7 +679,7 @@ def _main_impl():
             "transcriptPath": hook_input.get("transcriptPath"),
             "hookEventName": hook_input.get("hookEventName", "SessionStart"),
         }
-    context_key = _resolve_context_key(trellis_dir, hook_input)
+    context_key = _resolve_context_key(trellis_dir, hook_input, platform)
     # Missing identity fails open. compact/clear/resume always deliver again.
     context_dir = trellis_dir / ".runtime" / "context" / (platform or "unknown")
     status_path = None
@@ -683,7 +688,7 @@ def _main_impl():
         status_path = context_dir / f"{context_hash}.json"
     if status_path and not status_path.resolve().is_relative_to(trellis_dir):
         status_path = None
-    if platform == "antigravity":
+    if platform in {"antigravity", "trae"}:
         if hook_input.get("hookEventName") == "PreInvocation":
             if status_path is None or _pending_antigravity_checkpoint(
                 hook_input.get("transcriptPath"), _read_context_state(status_path)
@@ -694,7 +699,9 @@ def _main_impl():
         from common.recording_lock import recording_lock  # type: ignore[import-not-found]
         # Re-read state under a hook-scoped lock so overlapping invocations
         # deliver once without blocking on journal recording.
-        with recording_lock(project_dir, timeout=5.0, lock_name="antigravity-hook.lock"):
+        with recording_lock(project_dir, timeout=5.0, lock_name=f"{platform}-hook.lock"):
+            if platform == "trae":
+                _persist_context_key_for_bash(context_key, "TRAE_ENV_FILE")
             _deliver_context(trellis_dir, hook_input, platform, context_key, status_path)
     else:
         _persist_context_key_for_bash(context_key)
@@ -807,7 +814,7 @@ def _deliver_context(trellis_dir: Path, hook_input: dict, platform: str | None, 
     spec_index_paths = _collect_spec_index_paths(trellis_dir, allowed_pkgs)
     if platform in {"codex", "zcode"}:
         remember_command = "$mini-trellis-remember"
-    elif platform in {"kiro", "antigravity", "droid"}:
+    elif platform in {"kiro", "antigravity", "droid", "trae"}:
         remember_command = "/mini-trellis-remember"
     elif platform in {"cursor", "codebuddy"}:
         remember_command = "mini-trellis-remember"
@@ -838,7 +845,7 @@ mini-trellis SessionStart context. Orient from journal, spec, and research.
         f"On a confirmed or corrected rule, run `{remember_command}` unless asked not to save.\n"
     )
 
-    if source == "compact" and platform in {"cursor", "codebuddy", "zcode", "kiro"}:
+    if source == "compact" and platform in {"cursor", "codebuddy", "zcode", "kiro", "trae"}:
         output.write(
             f"This SessionStart follows compact. {platform.title()} conversation history is not read. "
             "Use `mini-trellis mem recall <query>` then `mini-trellis mem read <ref>` for project notes. "
@@ -917,7 +924,7 @@ Context loaded. Use journal, spec, research, and `mini-trellis mem` on demand. R
         # Codex's SessionStart contract accepts the nested shape above; leaving the
         # extra field out there avoids an ambiguous duplicate. ZCode already had
         # the same exception for its own parser.
-        if platform not in {"codex", "zcode", "codebuddy", "droid"}:
+        if platform not in {"codex", "zcode", "codebuddy", "droid", "trae"}:
             result["additional_context"] = context_text
         # Droid otherwise prints the whole injected context in the chat view at
         # every startup; the detailed transcript still keeps it.

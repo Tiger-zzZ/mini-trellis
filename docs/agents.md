@@ -1,6 +1,6 @@
 # Agent setup
 
-All listed integrations can use project Markdown. Startup delivery, raw conversation reading, and compact recovery depend on the platform. This page covers v0.4.3.
+All listed integrations can use project Markdown. Startup delivery, raw conversation reading, and compact recovery depend on the platform. This page describes the current source.
 
 ## Capabilities
 
@@ -9,6 +9,7 @@ All listed integrations can use project Markdown. Startup delivery, raw conversa
 | Claude Code | `--claude` | SessionStart | Yes | Current session / boundary |
 | Codex | `--codex` | Project hook, after trust | Yes | Current session / boundary |
 | Cursor | `--cursor` | Local sessionStart and skills | — | Saved project documents |
+| Trae IDE | `--trae` | Startup SessionStart and skills | — | Saved project documents |
 | OpenCode V1 | `--opencode --opencode-version 1` | Plugin | Yes | Select session manually |
 | OpenCode V2 | `--opencode` | Each outgoing request | — | Saved project documents |
 | Pi | `--pi` | Extension and command | Yes | Select session manually |
@@ -53,6 +54,8 @@ mini-trellis init -u your-name --cursor -y
 
 Init writes the managed block in `AGENTS.md`, three skills under `.cursor/skills/`, and a `.cursor/hooks.json` that registers only `sessionStart`. Record with the `mini-trellis-remember` skill. Recall with `mini-trellis mem recall`, then `mem read` when the excerpt is missing a condition.
 
+Startup context comes from the current Cursor project, even when the launch environment contains another agent's project path.
+
 The generated local `sessionStart` entry is verified on Cursor 3.27.22. To check the full setup, start a new chat and ask the agent to recall a saved rule. `AGENTS.md` plus `mem recall` also works when the short entry is unavailable. Cursor-managed cloud agents do not run `sessionStart`; self-hosted machines remain unverified. Cursor conversation history is not parsed.
 
 First loop:
@@ -71,6 +74,22 @@ First loop:
 | The hook succeeded and the model still has no recall instruction | Follow the project entry in `AGENTS.md` and ask for `mini-trellis mem recall` in a new chat. |
 | `cursor-config` warns | Follow the detail: fix invalid JSON or hooks structure first, or run `init --cursor` to restore a missing registration. User hooks are kept. |
 | Cursor-managed cloud agent | `sessionStart` does not run. Notes in the repo are still there; call `mem recall`. |
+
+<a id="trae"></a>
+## Trae IDE
+
+```bash
+mini-trellis init -u your-name --trae
+mini-trellis doctor
+```
+
+Open the project in Trae, trust its directory, and enable the configured hooks under Settings → Hooks → Project. Review the SessionStart command, then start a new conversation and send its first message. Run `mini-trellis doctor` again to check the observed hook execution. Init writes three project skills under `.trae/skills/` and one SessionStart registration in `.trae/hooks.json`. Use `/mini-trellis-remember` to save confirmed knowledge; `mem recall` and `mem read` find the project documents in later sessions.
+
+Trae currently documents SessionStart for new sessions (`source: startup`). Native conversation history and compression boundaries are not parsed; saved Markdown remains available across sessions. If Trae's built-in project memory conflicts with an updated document, check the document's latest confirmed rule and correction record.
+
+Repeated init and refresh preserve user hooks and settings. Invalid hook JSON or structure stops the update before writing assets. Adding Trae to an older project updates its managed session and lock helpers; local helper edits require review with refresh. Uninstall removes mini-trellis registrations and skills while preserving user hooks and skills.
+
+The integration follows the [Trae IDE hook contract](https://docs.trae.ai/ide/hook-configuration-reference?_lang=en) and [project skill discovery](https://docs.trae.ai/ide/skills?_lang=en).
 
 <a id="opencode"></a>
 ## OpenCode V1 and V2

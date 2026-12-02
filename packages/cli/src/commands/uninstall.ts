@@ -143,6 +143,7 @@ function collectOwnedPaths(cwd: string): Record<string, string> {
         if (
           id === "zcode" ||
           id === "kiro" ||
+          id === "trae" ||
           id === "antigravity" ||
           id === "droid"
         )

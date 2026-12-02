@@ -234,9 +234,16 @@ const TRELLIS_CONFIG = `${DIR_NAMES.WORKFLOW}/config.yaml`;
 /** Residue that survives the migration on purpose; printed after the run. */
 const PRESERVED = [`${PATHS.SPEC}/`, `${RESEARCH_REL}/`, `${PATHS.WORKSPACE}/`];
 
-/** Generic workflow names can also belong to the user. Match the Trellis hash. */
-function legacyAntigravityAssets(
+const LEGACY_ASSET_PATHS = {
+  antigravity:
+    /^\.agent\/(?:workflows\/(?:start|finish-work)\.md|skills\/trellis-[a-z0-9-]+\/SKILL\.md)$/,
+  trae: /^\.trae\/(?:commands\/trellis-[a-z0-9-]+\.md|skills\/trellis-[a-z0-9-]+\/.+|agents\/trellis-(?:implement|check|research)\.md|hooks\/inject-(?:workflow-state|shell-session-context)\.py)$/,
+};
+
+/** Names alone do not establish ownership. Remove only unchanged, recorded files. */
+function legacyTrellisAssets(
   cwd: string,
+  platform: keyof typeof LEGACY_ASSET_PATHS,
 ): { path: string; matches: boolean }[] {
   try {
     const root = fs.realpathSync(cwd);
@@ -256,9 +263,7 @@ function legacyAntigravityAssets(
     const assets: { path: string; matches: boolean }[] = [];
     for (const [relative, hash] of Object.entries(value.hashes)) {
       if (
-        !/^\.agent\/(?:workflows\/(?:start|finish-work)\.md|skills\/trellis-[a-z0-9-]+\/SKILL\.md)$/.test(
-          relative,
-        ) ||
+        !LEGACY_ASSET_PATHS[platform].test(relative) ||
         typeof hash !== "string" ||
         !/^[a-f0-9]{64}$/.test(hash)
       )
@@ -282,7 +287,8 @@ function legacyAntigravityAssets(
 }
 
 export function collectTrellisResidue(cwd: string): string[] {
-  const found = legacyAntigravityAssets(cwd)
+  const found = (["antigravity", "trae"] as const)
+    .flatMap((platform) => legacyTrellisAssets(cwd, platform))
     .filter((asset) => asset.matches)
     .map((asset) => asset.path);
 
@@ -338,6 +344,11 @@ const CODEX_LEGACY_HOOKS = [
 const CODEBUDDY_LEGACY_HOOKS = CLAUDE_LEGACY_HOOKS.map((relative) =>
   relative.replace(".claude/", ".codebuddy/"),
 );
+const TRAE_LEGACY_HOOKS = [
+  ".trae/hooks/session-start.py",
+  ".trae/hooks/inject-workflow-state.py",
+  ".trae/hooks/inject-shell-session-context.py",
+];
 const ZCODE_LEGACY_HOOKS = CLAUDE_LEGACY_HOOKS.map((relative) =>
   relative.replace(".claude/", ".zcode/"),
 );
@@ -357,7 +368,9 @@ function readText(abs: string): string | null {
  */
 export function legacyHostPlatforms(cwd: string): AITool[] {
   const ids = new Set<AITool>();
-  if (legacyAntigravityAssets(cwd).length > 0) ids.add("antigravity");
+  for (const platform of ["antigravity", "trae"] as const) {
+    if (legacyTrellisAssets(cwd, platform).length > 0) ids.add(platform);
+  }
   const cursor = readText(path.join(cwd, CURSOR_HOOKS_CONFIG));
   if (cursor && cursorHooksNeedMigration(cursor)) ids.add("cursor");
   const zcode = readText(path.join(cwd, ".zcode/config.json"));
@@ -390,10 +403,14 @@ export function legacyHostPlatforms(cwd: string): AITool[] {
   }
   const codexHooks = readText(path.join(cwd, ".codex/hooks.json"));
   if (codexHooks && /inject-/.test(codexHooks)) ids.add("codex");
-  const codebuddy = readText(path.join(cwd, ".codebuddy/settings.json"));
-  if (codebuddy) {
+  for (const [platform, config, legacyHooks] of [
+    ["codebuddy", ".codebuddy/settings.json", CODEBUDDY_LEGACY_HOOKS],
+    ["trae", ".trae/hooks.json", TRAE_LEGACY_HOOKS],
+  ] as const) {
+    const content = readText(path.join(cwd, config));
+    if (!content) continue;
     try {
-      const value = JSON.parse(codebuddy) as {
+      const value = JSON.parse(content) as {
         hooks?: Record<string, { hooks?: { command?: unknown }[] }[]>;
       };
       if (
@@ -408,13 +425,13 @@ export function legacyHostPlatforms(cwd: string): AITool[] {
                     typeof hook?.command === "string" &&
                     commandMatchesDeletedPath(
                       hook.command,
-                      CODEBUDDY_LEGACY_HOOKS.slice(1),
+                      legacyHooks.slice(1),
                     ),
                 ),
             ),
         )
       )
-        ids.add("codebuddy");
+        ids.add(platform);
     } catch {
       /* Invalid config is diagnosed before installation. */
     }
@@ -556,6 +573,17 @@ function scrubLegacyHostConfig(
   }
 
   if (platforms.includes("droid")) migrateDroidHooks(cwd);
+
+  if (platforms.includes("trae")) {
+    const abs = path.join(cwd, ".trae/hooks.json");
+    const before = readText(abs);
+    if (before !== null)
+      rewriteScrubbed(
+        abs,
+        scrubHooksJson(before, TRAE_LEGACY_HOOKS, "nested"),
+        before,
+      );
+  }
 
   let codexUserToml = "";
   if (platforms.includes("codex")) {
@@ -802,6 +830,14 @@ export async function migrate(options: MigrateOptions = {}): Promise<void> {
   const plan = buildMigratePlan(cwd);
   const converge = buildTasksConvergePlan(cwd);
 
+  if (fs.existsSync(path.join(cwd, ".trae")))
+    console.log(
+      chalk.gray(
+        "Keeping .trae/ files outside the deletion list: edited or missing matching Trellis template hashes. " +
+          "Review retained workflow instructions before use.",
+      ),
+    );
+
   // A converged project has no Trellis residue left, so the tasks tree on its
   // own still means there is something to do. `.trellis/.version` alone is not
   // enough to distinguish an old mini-trellis install from Trellis.
@@ -864,6 +900,7 @@ export async function migrate(options: MigrateOptions = {}): Promise<void> {
   for (const relative of plan.deletions) {
     if (
       relative.startsWith(".codebuddy/") ||
+      relative.startsWith(".trae/") ||
       relative.startsWith(".cursor/") ||
       relative.startsWith(".opencode/") ||
       relative.startsWith(".zcode/") ||
@@ -910,18 +947,22 @@ export async function migrate(options: MigrateOptions = {}): Promise<void> {
   }
 
   // A workflow may have changed while the migration plan was awaiting confirmation.
-  const legacyDeletions = plan.deletions.filter((relative) =>
-    relative.startsWith(".agent/"),
-  );
-  if (legacyDeletions.length > 0) {
+  for (const [platform, prefix] of [
+    ["antigravity", ".agent/"],
+    ["trae", ".trae/"],
+  ] as const) {
+    const legacyDeletions = plan.deletions.filter((relative) =>
+      relative.startsWith(prefix),
+    );
+    if (legacyDeletions.length === 0) continue;
     const matching = new Set(
-      legacyAntigravityAssets(cwd)
+      legacyTrellisAssets(cwd, platform)
         .filter((asset) => asset.matches)
         .map((asset) => asset.path),
     );
     if (legacyDeletions.some((relative) => !matching.has(relative)))
       throw new Error(
-        "Antigravity files changed after planning; review migrate --dry-run again",
+        `${AI_TOOLS[platform].name} files changed after planning; review migrate --dry-run again`,
       );
   }
   // Remove old registrations before the template merge adds new entries.

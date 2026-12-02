@@ -277,6 +277,7 @@ describe.skipIf(!canRun)("init memory-layer skeleton", () => {
       user: "tester",
       dsh: true,
       cursor: true,
+      trae: true,
       codebuddy: true,
       zcode: true,
       kiro: true,

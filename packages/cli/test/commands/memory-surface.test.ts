@@ -47,6 +47,7 @@ describe("host CLI surface", () => {
       "omp",
       "opencode",
       "pi",
+      "trae",
       "zcode",
     ]);
     expect(
@@ -65,6 +66,7 @@ describe("host CLI surface", () => {
       "omp",
       "opencode",
       "pi",
+      "trae",
       "zcode",
     ]);
   });
@@ -78,6 +80,7 @@ describe("host CLI surface", () => {
     expect(src).toMatch(/\.option\("--omp"/);
     expect(src).toMatch(/\.option\("--dsh"/);
     expect(src).toMatch(/\.option\("--cursor"/);
+    expect(src).toMatch(/\.option\("--trae"/);
     expect(src).toMatch(/\.option\("--antigravity"/);
     expect(src).toMatch(/\.option\("--droid"/);
     expect(src).not.toMatch(/--gemini|--kimi|--copilot/);

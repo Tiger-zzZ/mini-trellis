@@ -43,6 +43,7 @@ import {
 } from "../utils/managed-manifest.js";
 import { writeFileAtomic } from "../utils/atomic-write.js";
 import { readCursorHooksConfigIssue } from "../utils/cursor-hooks-config.js";
+import { mergeTraeHooks } from "../utils/trae-hooks.js";
 import {
   ANTIGRAVITY_HOOKS_PATH,
   mergeAntigravityHooks,
@@ -92,6 +93,7 @@ const JSON_PATHS = new Set([
   ".claude/settings.json",
   ".codex/hooks.json",
   ".cursor/hooks.json",
+  ".trae/hooks.json",
   ".pi/settings.json",
   ".codebuddy/settings.json",
   ".zcode/config.json",
@@ -126,9 +128,11 @@ function renderedJsonMerge(
     const merge =
       relative === ".codebuddy/settings.json"
         ? mergeCodeBuddySettings
-        : relative === ".zcode/config.json"
-          ? mergeZCodeConfig
-          : mergeJsonValues;
+        : relative === ".trae/hooks.json"
+          ? mergeTraeHooks
+          : relative === ".zcode/config.json"
+            ? mergeZCodeConfig
+            : mergeJsonValues;
     const merged = `${JSON.stringify(merge(existing, desired), null, 2)}\n`;
     return merged === current ? "unchanged" : "merge";
   } catch {
@@ -385,9 +389,11 @@ function applyRefresh(cwd: string, report: RefreshReport): void {
         content,
         item.path === ".codebuddy/settings.json"
           ? mergeCodeBuddySettings
-          : item.path === ".zcode/config.json"
-            ? mergeZCodeConfig
-            : undefined,
+          : item.path === ".trae/hooks.json"
+            ? mergeTraeHooks
+            : item.path === ".zcode/config.json"
+              ? mergeZCodeConfig
+              : undefined,
       );
       continue;
     }
