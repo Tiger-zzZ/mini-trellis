@@ -7,6 +7,7 @@
 - Includes Antigravity local history and compact handoff support from the main branch, with compatibility for older project launchers.
 - Repairs missing memory scaffolding on incremental initialization and protects ignored in-place Markdown plans during uninstall.
 - Guides task continuation to reuse validation that still covers the current code, inputs and acceptance, while checking changed behavior and new entry points. Supporting notes link to the plan instead of copying task status.
+- Updates the previous Codex startup context limit without duplicating its hook. Init and refresh preserve custom hook options and user handlers.
 
 ## v0.4.4 — 2026-12-02
 

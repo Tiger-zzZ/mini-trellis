@@ -342,6 +342,40 @@ describe.skipIf(!canRun)("init memory-layer skeleton", () => {
     expect(fs.readFileSync(path.join(tmpDir, ".trellis/workspace/tester/journal-1.md"), "utf8")).toContain("Synthetic confirmed decision");
   });
 
+  it.each([
+    ["refresh", "legacy"], ["refresh", "duplicated"], ["refresh", "custom"],
+    ["init", "legacy"], ["init", "duplicated"], ["init", "custom"],
+  ])("%s keeps one Codex startup hook from %s settings and preserves user handlers", async (operation, scenario) => {
+    const file = path.join(tmpDir, ".codex/hooks.json");
+    const config = JSON.parse(fs.readFileSync(file, "utf8"));
+    const current = config.hooks.SessionStart[0];
+    const managed = current.hooks[0];
+    const user = { type: "command", command: "echo user-start" };
+    const other = { matcher: "user-event", hooks: [{ type: "command", command: "echo user-event" }] };
+    config.customSetting = { keep: true };
+    config.hooks.SessionStart = [
+      { ...current, hooks: [{ ...managed, additionalContextLimit: scenario === "custom" ? 6000 : 2500 }, user] },
+      ...(scenario === "duplicated" ? [current] : []),
+      other,
+    ];
+    fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n");
+    const apply = async () => {
+      if (operation === "init") await init({ codex: true, yes: true });
+      else expect(runRefresh({ cwd: tmpDir, json: true }).ok).toBe(true);
+    };
+    await apply();
+    const saved = fs.readFileSync(file, "utf8");
+    const result = JSON.parse(saved);
+    const hooks = result.hooks.SessionStart.flatMap((group: { hooks: unknown[] }) => group.hooks);
+    const mini = hooks.filter((hook: { command?: string }) => hook.command === managed.command);
+    expect(mini).toEqual([{ ...managed, additionalContextLimit: scenario === "custom" ? 6000 : 4000 }]);
+    expect(hooks).toContainEqual(user);
+    expect(result.hooks.SessionStart).toContainEqual(other);
+    expect(result.customSetting).toEqual({ keep: true });
+    await apply();
+    expect(fs.readFileSync(file, "utf8")).toBe(saved);
+  });
+
   it("refreshes missing task assets for every installed host without changing a selected plan", async () => {
     await init({
       yes: true,
