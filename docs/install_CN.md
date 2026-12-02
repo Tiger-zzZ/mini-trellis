@@ -30,7 +30,7 @@ mini-trellis doctor
 mini-trellis init -u your-name --claude --codex
 ```
 
-v0.4.3 支持 `--claude`、`--codex`、`--cursor`、`--opencode`、`--pi`、`--omp`、`--kiro`、`--dsh`、`--codebuddy`、`--zcode`、`--antigravity` 和 `--droid`。信任设置及平台差异见 [Agent 配置](agents_CN.md)。
+平台参数包括 `--claude`、`--codex`、`--cursor`、`--trae`、`--opencode`、`--pi`、`--omp`、`--kiro`、`--dsh`、`--codebuddy`、`--zcode`、`--antigravity` 和 `--droid`。信任设置及平台差异见 [Agent 配置](agents_CN.md)。
 
 初始化创建 `.trellis/`、受管说明块和所选 Agent 的集成文件，保留已有项目知识。若 `.trellis/` 下已有计划或资料，增量安装会补齐缺失的脚本和基础文件；已有内容原位保留。可用 `refresh --dry-run` 查看已安装资源的更新。开发日志位于 `.trellis/workspace/<name>/`。初始化完成后，按项目惯例检查并提交文件变更。
 

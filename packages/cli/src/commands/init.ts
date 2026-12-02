@@ -227,6 +227,7 @@ export interface InitOptions {
   omp?: boolean;
   dsh?: boolean;
   cursor?: boolean;
+  trae?: boolean;
   codebuddy?: boolean;
   zcode?: boolean;
   kiro?: boolean;
@@ -478,7 +479,16 @@ async function handleReinit(
   updateManagedManifest(cwd, platformsToAdd, context);
   await createRootFiles(cwd);
   if (platformsToAdd.includes("antigravity")) printAntigravityHint();
+  if (platformsToAdd.includes("trae")) printTraeHint();
   return true;
+}
+
+function printTraeHint(): void {
+  console.log(
+    chalk.gray(
+      "  Trae: trust this project, enable its project hooks in Settings > Hooks, then start a new session. Record with /mini-trellis-remember.",
+    ),
+  );
 }
 
 function printAntigravityHint(): void {
@@ -653,6 +663,7 @@ export async function init(options: InitOptions): Promise<void> {
 
   console.log(chalk.green("\n✓ mini-trellis initialized."));
   if (tools.includes("antigravity")) printAntigravityHint();
+  if (tools.includes("trae")) printTraeHint();
   const recordCommands: string[] = [];
   if (tools.includes("claude") || tools.includes("opencode")) {
     recordCommands.push("/mini-trellis:remember");

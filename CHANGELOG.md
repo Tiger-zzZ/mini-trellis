@@ -8,6 +8,19 @@
 - Repairs missing memory scaffolding on incremental initialization and protects ignored in-place Markdown plans during uninstall.
 - Guides task continuation to reuse validation that still covers the current code, inputs and acceptance, while checking changed behavior and new entry points. Supporting notes link to the plan instead of copying task status.
 
+## v0.4.4 — 2026-12-02
+
+- Adds Trae IDE project skills and a startup SessionStart entry, with `--trae` for init and refresh. Doctor checks registration and observed execution; uninstall preserves user hooks and skills.
+- Migrates unchanged Trellis Trae workflow files identified by the installation manifest and replaces legacy hook registrations. Keeps custom entries with the same prefix, edited templates, added skill attachments, project knowledge and user configuration.
+- Keeps Trae startup identity and workspace independent of an outer agent and delivers one entry when Trae and imported Claude startup hooks overlap.
+- Keeps Cursor startup context in its own project when the launch environment contains another agent's project path.
+
+- Adds Antigravity local conversation search, read and context retrieval, including child sessions and multi-workspace conversations.
+- Delivers one Antigravity handoff after each new compression checkpoint without waiting on journal recording; uses its native conversation ID when launched from another agent.
+- Updates shared helpers when adding Antigravity to an older project and preserves legacy launcher configuration during refresh and uninstall.
+
+See the [v0.4.4 release notes and upgrade steps](docs/releases/v0.4.4.md).
+
 ## v0.4.3
 
 - Adds a project knowledge catalog at session entry and preserves complete entries within the host's context budget.

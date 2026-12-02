@@ -15,6 +15,7 @@ export type AITool =
   | "omp"
   | "dsh"
   | "cursor"
+  | "trae"
   | "codebuddy"
   | "zcode"
   | "kiro"
@@ -31,6 +32,7 @@ export type CliFlag =
   | "omp"
   | "dsh"
   | "cursor"
+  | "trae"
   | "codebuddy"
   | "zcode"
   | "kiro"
@@ -180,6 +182,22 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
       agentCapable: true,
       hasHooks: true,
       cliFlag: "cursor",
+    },
+  },
+  trae: {
+    name: "Trae IDE",
+    templateDirs: ["common"],
+    configDir: ".trae",
+    cliFlag: "trae",
+    defaultChecked: false,
+    hasPythonHooks: true,
+    templateContext: {
+      cmdRefPrefix: "/mini-trellis-",
+      executorAI: "Bash scripts or tool calls",
+      userActionLabel: "Skills",
+      agentCapable: true,
+      hasHooks: true,
+      cliFlag: "trae",
     },
   },
   codebuddy: {

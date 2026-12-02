@@ -15,6 +15,7 @@ import { AI_TOOLS, type AITool } from "../types/ai-tools.js";
 import { getConfiguredPlatforms } from "../configurators/index.js";
 import { needsTrellisMigration } from "./migrate.js";
 import { readCursorHooksConfigIssue } from "../utils/cursor-hooks-config.js";
+import { readTraeHooksIssue, TRAE_SESSION_START } from "../utils/trae-hooks.js";
 import { readCodeBuddySettingsIssue } from "../utils/codebuddy-settings.js";
 import {
   readZCodeConfigIssue,
@@ -126,6 +127,13 @@ const PLATFORM_CHECKS: Record<AITool, string[]> = {
     ".dsh/skills/mini-trellis-remember/SKILL.md",
   ],
   cursor: [".cursor/hooks/session-start.py", ".cursor/hooks.json"],
+  trae: [
+    TRAE_SESSION_START,
+    ".trae/hooks.json",
+    ".trae/skills/mini-trellis-remember/SKILL.md",
+    ".trae/skills/mini-trellis-session-insight/SKILL.md",
+    ".trae/skills/mini-trellis-update-spec/SKILL.md",
+  ],
   codebuddy: [
     ".codebuddy/hooks/session-start.py",
     ".codebuddy/settings.json",
@@ -161,6 +169,7 @@ const TRIGGER_MARKERS: Record<AITool, [string, string]> = {
     "no project SessionStart",
   ],
   cursor: [".cursor/hooks/session-start.py", "additional_context"],
+  trae: [TRAE_SESSION_START, "additionalContext"],
   codebuddy: [".codebuddy/hooks/session-start.py", "additionalContext"],
   zcode: [".zcode/hooks/session-start.py", "additionalContext"],
   kiro: [".kiro/hooks/session-start.py", "print(context_text"],
@@ -336,6 +345,14 @@ export function buildDoctorReport(cwd: string): DoctorReport {
           detail: issue,
         });
     }
+    if (platform === "trae" && exists(".trae/hooks.json")) {
+      const issue = readTraeHooksIssue(
+        path.join(cwd, ".trae/hooks.json"),
+        true,
+      );
+      if (issue)
+        checks.push({ name: "trae-config", level: "error", detail: issue });
+    }
     if (platform === "zcode") {
       if (exists(".zcode/config.json")) {
         const file = path.join(cwd, ".zcode/config.json");
@@ -425,13 +442,15 @@ export function buildDoctorReport(cwd: string): DoctorReport {
               ? "no real hook execution observed; ensure Codex trusts this project, then use /hooks to review/trust the project hook and start a new session"
               : platform === "cursor"
                 ? "no real local hook execution observed; Cursor-managed cloud agents do not run sessionStart"
-                : platform === "zcode"
-                  ? "no hook execution observed; review/trust the project hook in ZCode, then start a new session. Config presence does not prove trust or model delivery"
-                  : platform === "antigravity"
-                    ? "no hook execution observed; check /hooks in agy or Customizations in the desktop host, then start a new session"
-                    : platform === "droid"
-                      ? "no hook execution observed; start droid from the project root, check /hooks, then start a new session"
-                      : "no real hook execution observed; run one host session",
+                : platform === "trae"
+                  ? "no hook execution observed; trust the project and enable its hooks in Trae Settings > Hooks, then start a new session"
+                  : platform === "zcode"
+                    ? "no hook execution observed; review/trust the project hook in ZCode, then start a new session. Config presence does not prove trust or model delivery"
+                    : platform === "antigravity"
+                      ? "no hook execution observed; check /hooks in agy or Customizations in the desktop host, then start a new session"
+                      : platform === "droid"
+                        ? "no hook execution observed; start droid from the project root, check /hooks, then start a new session"
+                        : "no real hook execution observed; run one host session",
         });
       } else if (
         runtime.last_status === "ok" ||

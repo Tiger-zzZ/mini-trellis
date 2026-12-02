@@ -14,7 +14,7 @@ Run project commands from the repository root. `mini-trellis --help`, `<command>
 | `platforms` | List configured agents | `--json` |
 | `uninstall` | Remove the project's integration and all of `.trellis/` | `--dry-run`, `-y` |
 
-Init and refresh accept `--claude`, `--codex`, `--cursor`, `--opencode`, `--pi`, `--omp`, `--kiro`, `--dsh`, `--codebuddy`, `--zcode`, `--antigravity`, and `--droid`. OpenCode also accepts `--opencode-version 1|2`.
+Init and refresh accept `--claude`, `--codex`, `--cursor`, `--trae`, `--opencode`, `--pi`, `--omp`, `--kiro`, `--dsh`, `--codebuddy`, `--zcode`, `--antigravity`, and `--droid`. OpenCode also accepts `--opencode-version 1|2`.
 
 For init, `-y` accepts defaults, `-s` skips existing files, and `-f` overwrites existing files. Prefer ordinary init and review its prompts when adding an integration. Refresh applies normal managed updates directly; replacements requiring confirmation are listed in one `[y/N]` prompt. See [upgrade and refresh](upgrade.md).
 
@@ -77,7 +77,7 @@ These are instructions used inside the coding agent, rather than additional `min
 | --- | --- |
 | Claude Code / OpenCode | `/mini-trellis:remember` |
 | Codex / ZCode | `$mini-trellis-remember` or the named skill |
-| Pi / OMP / Kiro / Antigravity / Droid | `/mini-trellis-remember` |
+| Pi / OMP / Kiro / Antigravity / Droid / Trae | `/mini-trellis-remember` |
 | Cursor / DeepSeek Harness | `mini-trellis-remember` skill |
 | CodeBuddy | Named skill; CLI also supports `/mini-trellis:remember` |
 

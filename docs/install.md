@@ -30,7 +30,7 @@ You can combine flags:
 mini-trellis init -u your-name --claude --codex
 ```
 
-v0.4.3 supports `--claude`, `--codex`, `--cursor`, `--opencode`, `--pi`, `--omp`, `--kiro`, `--dsh`, `--codebuddy`, `--zcode`, `--antigravity`, and `--droid`. See [Agent setup](agents.md) for trust prompts and platform differences.
+Agent flags include `--claude`, `--codex`, `--cursor`, `--trae`, `--opencode`, `--pi`, `--omp`, `--kiro`, `--dsh`, `--codebuddy`, `--zcode`, `--antigravity`, and `--droid`. See [Agent setup](agents.md) for trust prompts and platform differences.
 
 Initialization creates `.trellis/`, the managed instruction block, and the selected agent's integration files. If the project already contains plans or knowledge under `.trellis/`, incremental setup fills in the missing scripts and starter files and keeps the existing material. Use `refresh --dry-run` to inspect changes to installed assets. A developer journal lives under `.trellis/workspace/<name>/`. Initialization writes files; review and commit the changes with your usual Git workflow.
 

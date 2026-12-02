@@ -136,7 +136,12 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
       cwd: tmpDir,
       encoding: "utf8",
       env: { ...env, ...projectEnv },
-      input: JSON.stringify({ cwd: tmpDir, source, session_id: sessionId }),
+      input: JSON.stringify({
+        cwd: tmpDir,
+        source,
+        session_id: sessionId,
+        ...(host === "cursor" ? { cursor_version: "3.28.7" } : {}),
+      }),
     });
     expect(result.status, result.stderr).toBe(0);
     const data = JSON.parse(result.stdout);
@@ -349,13 +354,39 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
     assertMemoryPayload(text);
   });
 
-  it("keeps Cursor's project state when a Claude workspace alias is inherited", () => {
+  it.each(["ZCODE_PROJECT_DIR", "CODEX_PROJECT_DIR", "CLAUDE_PROJECT_DIR"])(
+    "keeps Cursor's project state when %s is inherited",
+    (outerProjectEnv) => {
+      const other = path.join(tmpDir, "other");
+      stampMemorySkeleton(other);
+      fs.writeFileSync(
+        path.join(other, ".trellis/.developer"),
+        "name=other-project\n",
+      );
+      fs.writeFileSync(
+        path.join(tmpDir, ".trellis/.developer"),
+        "name=cursor-project\n",
+      );
+      const { text } = hook("cursor", "cursor-workspace", "startup", {
+        CURSOR_PROJECT_DIR: tmpDir,
+        [outerProjectEnv]: other,
+      });
+      expect(text).toContain("Developer: cursor-project");
+      expect(
+        fs.existsSync(path.join(tmpDir, ".trellis/.runtime/hooks/cursor.json")),
+      ).toBe(true);
+      expect(fs.existsSync(path.join(other, ".trellis/.runtime"))).toBe(false);
+    },
+  );
+
+  it("uses Cursor's payload cwd when its project variable is absent", () => {
     const other = path.join(tmpDir, "other");
     stampMemorySkeleton(other);
     fs.writeFileSync(path.join(other, ".trellis/.developer"), "name=other-project\n");
     fs.writeFileSync(path.join(tmpDir, ".trellis/.developer"), "name=cursor-project\n");
     const { text } = hook("cursor", "cursor-workspace", "startup", {
-      CURSOR_PROJECT_DIR: tmpDir,
+      ZCODE_PROJECT_DIR: other,
+      CODEX_PROJECT_DIR: other,
       CLAUDE_PROJECT_DIR: other,
     });
     expect(text).toContain("Developer: cursor-project");

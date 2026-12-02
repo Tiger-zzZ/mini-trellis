@@ -16,7 +16,7 @@ When moving from a release that searched documents and conversations together, a
 
 `refresh` preserves your project's `.trellis/spec/guides/mini-memory.md`. If its Recall row says conversations are searched by default, update just that row to say “Project Markdown by default, `--source history` for original turns” and keep your other edits.
 
-The default tag follows the installed release channel (`latest`, `beta`, or `rc`); `--tag 0.4.3` selects a version explicitly. `--dry-run` previews the steps.
+The default tag follows the installed release channel (`latest`, `beta`, or `rc`); `--tag 0.4.4` selects a version explicitly. `--dry-run` previews the steps.
 
 After `npm install -g mini-trellis@latest`, or an `upgrade` started by 0.3.7 or earlier, refresh the project once:
 
@@ -37,7 +37,7 @@ mini-trellis init --antigravity -y
 mini-trellis doctor
 ```
 
-Adding Antigravity to an existing project also updates the managed lock and session identity modules its hook requires. When a module needs an update, local edits or a missing ownership record produce a conflict for review with `mini-trellis refresh`.
+Adding Antigravity or Trae to an existing project also updates the managed lock and session identity modules its hook requires. When a module needs an update, local edits or a missing ownership record produce a conflict for review with `mini-trellis refresh`.
 
 Review the new integration's project/hook trust prompts. To refresh only one integration, use its flag, such as `mini-trellis refresh --codex --dry-run`.
 

@@ -28,7 +28,7 @@
 
 ## 为下一次开发留下依据
 
-**v0.4.3 更新。** 项目短目录帮助 Agent 找到相关笔记。文档扫描支持附件较多的项目，遇到过深的目录仍继续查找浅层笔记。`mem recall` 默认查项目文档，查对话原话可指定历史来源。[版本说明](docs/releases/v0.4.3.md)
+**v0.4.4 更新。** 新增 Trae IDE 技能与启动上下文，补齐 Antigravity 本地对话检索和压缩续接，修复 Cursor 读取外层 Agent 项目的问题。Trellis 迁入 Trae 时保留自定义和已修改的文件。[版本说明](docs/releases/v0.4.4.md)
 
 | 能力 | 用法 |
 | --- | --- |
@@ -82,7 +82,7 @@ mini-trellis mem read "<ref-from-recall>"
 
 ## 支持的工具
 
-Claude Code · Codex · Cursor · OpenCode V1/V2 · Pi · OMP · Kiro · DeepSeek Harness · CodeBuddy · ZCode · Antigravity · Factory Droid
+Claude Code · Codex · Cursor · Trae · OpenCode V1/V2 · Pi · OMP · Kiro · DeepSeek Harness · CodeBuddy · ZCode · Antigravity · Factory Droid
 
 可以组合初始化参数，例如 `--claude --codex`。原始对话读取支持 Claude Code、Codex、OpenCode V1、Pi、Factory Droid 和 Antigravity；全部平台的知识入口、记录命令和配置步骤见 [Agent 配置](https://mini-trellis.github.io/zh/agents/)。
 

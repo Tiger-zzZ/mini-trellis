@@ -16,7 +16,7 @@ mini-trellis doctor
 
 `refresh` 会保留项目自有的 `.trellis/spec/guides/mini-memory.md`。如果其中 Recall 一行还写着默认也查对话，只把这一行改为“默认查项目 Markdown，查对话原话用 `--source history`”，保留其他自定义内容。
 
-默认标签沿用当前版本通道（`latest`、`beta` 或 `rc`）；可用 `--tag 0.4.3` 明确选择版本。`--dry-run` 预览将执行的步骤。
+默认标签沿用当前版本通道（`latest`、`beta` 或 `rc`）；可用 `--tag 0.4.4` 明确选择版本。`--dry-run` 预览将执行的步骤。
 
 通过 `npm install -g mini-trellis@latest`，或从 0.3.7 及更早版本执行 `upgrade` 时，随后刷新一次项目：
 
@@ -37,7 +37,7 @@ mini-trellis init --antigravity -y
 mini-trellis doctor
 ```
 
-在已有项目加装 Antigravity 时，会同时更新其 Hook 依赖的受管锁和会话识别模块。需要更新的模块有本地修改或缺少受管记录时，安装报告冲突，可通过 `mini-trellis refresh` 审查更新。
+在已有项目加装 Antigravity 或 Trae 时，会同时更新其 Hook 依赖的受管锁和会话识别模块。需要更新的模块有本地修改或缺少受管记录时，安装报告冲突，可通过 `mini-trellis refresh` 审查更新。
 
 审查新集成的项目与 Hook 信任提示。仅刷新某个平台时，可使用对应参数，例如 `mini-trellis refresh --codex --dry-run`。
 

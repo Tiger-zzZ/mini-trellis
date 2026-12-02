@@ -25,6 +25,7 @@ import {
   writeAntigravityHooks,
 } from "../utils/antigravity-hooks.js";
 import { readCursorHooksConfigIssue } from "../utils/cursor-hooks-config.js";
+import { readTraeHooksIssue, mergeTraeHooks } from "../utils/trae-hooks.js";
 import {
   type DroidConfigPath,
   isDroidConfigPath,
@@ -538,6 +539,7 @@ export function assertProjectTemplatePaths(
   const paths = [...files.keys()].filter(
     (relative) =>
       relative.startsWith(".codebuddy/") ||
+      relative.startsWith(".trae/") ||
       relative.startsWith(".opencode/") ||
       relative.startsWith(".zcode/") ||
       relative.startsWith(".kiro/") ||
@@ -626,6 +628,11 @@ export async function writeTemplateMap(
     }
   }
   const zcodeConfig = path.join(cwd, ".zcode/config.json");
+  const traeConfig = path.join(cwd, ".trae/hooks.json");
+  if (files.has(".trae/hooks.json") && existsSync(traeConfig)) {
+    const issue = readTraeHooksIssue(traeConfig);
+    if (issue) throw new ManagedAssetConflict(".trae/hooks.json", issue);
+  }
   if (files.has(".zcode/config.json") && existsSync(zcodeConfig)) {
     const issue = readZCodeConfigIssue(zcodeConfig);
     if (issue) throw new ManagedAssetConflict(".zcode/config.json", issue);
@@ -652,6 +659,7 @@ export async function writeTemplateMap(
     ".claude/settings.json",
     ".codex/hooks.json",
     ".cursor/hooks.json",
+    ".trae/hooks.json",
     ".pi/settings.json",
     ".codebuddy/settings.json",
     ".zcode/config.json",
@@ -685,9 +693,11 @@ export async function writeTemplateMap(
         content,
         relPath === ".codebuddy/settings.json"
           ? mergeCodeBuddySettings
-          : relPath === ".zcode/config.json"
-            ? mergeZCodeConfig
-            : undefined,
+          : relPath === ".trae/hooks.json"
+            ? mergeTraeHooks
+            : relPath === ".zcode/config.json"
+              ? mergeZCodeConfig
+              : undefined,
       );
       if (result === "invalid") {
         console.warn(`  ⚠ Skipped ${relPath}: existing file is not valid JSON`);
