@@ -16,7 +16,7 @@ When moving from a release that searched documents and conversations together, a
 
 `refresh` preserves your project's `.trellis/spec/guides/mini-memory.md`. If its Recall row says conversations are searched by default, update just that row to say “Project Markdown by default, `--source history` for original turns” and keep your other edits.
 
-The default tag follows the installed release channel (`latest`, `beta`, or `rc`); `--tag 0.4.3` selects a version explicitly. `--dry-run` previews the steps.
+The default tag follows the installed release channel (`latest`, `beta`, or `rc`); `--tag 0.4.4` selects a version explicitly. `--dry-run` previews the steps.
 
 After `npm install -g mini-trellis@latest`, or an `upgrade` started by 0.3.7 or earlier, refresh the project once:
 
