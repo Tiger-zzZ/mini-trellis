@@ -16,6 +16,8 @@ For a newly confirmed reusable business rule, update the document that owns it t
 
 ## Review, pause and completion
 
+For example, an independent trial can show that a candidate failed. For a one-off adoption assessment, deliver the verdict and supporting evidence. For a continuing improvement goal, retain the first result and try the next eligible independent input within the agreed scope. If the approved calls are exhausted, finish any feasible offline checks, report the remaining gap and the decision needed. On a status-only request, describe the same evidence without running the next check.
+
 An old plan can still be valid. Inspect its governing rule, input and actual deliverable. Only a concrete change such as cancellation, replacement or an invalidated assumption makes the affected work unusable. For a partial change keep the valid results and revise the affected segment. Link a replacement when one exists.
 
 Check the user's original requirements alongside the plan so an omitted requirement cannot disappear at completion. Verify at the normal entry point with the real artifacts or applicable receipts. Write what passed, what remains and the evidence location in the plan or linked progress record. A checked box alone establishes no result. When paused, record the blocker or resumption condition. A commit, archive or journal entry is required only if the project or the user requires it.
