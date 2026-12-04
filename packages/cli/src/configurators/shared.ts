@@ -270,7 +270,7 @@ export function resolvePlaceholdersNeutral(
 /** Skill description registry — maps template name to auto-trigger description. */
 const SKILL_DESCRIPTIONS: Record<string, string> = {
   remember:
-    "Save confirmed decisions, rejected approaches worth not retrying, and reusable findings. Update an existing README, docs page, or spec instead of copying it, and link that file from the journal. Use when asked to remember, to update the project description from current code, when a decision is confirmed, for a useful session/compact handoff, or to save knowledge from selected history via session-insight.",
+    "Save confirmed decisions, rejected approaches worth not retrying, and reusable findings. Update an existing README, docs page, or spec in place. Keep a dated journal only on request or for a useful milestone or handoff. Use when asked to remember, to update the project description from current code, when a decision is confirmed, for a useful session/compact handoff, or to save knowledge from selected history via session-insight.",
   "update-spec":
     "Captures durable contracts into .trellis/spec/ as short markdown, or updates the README or docs section that already states them. Use when a boundary should still hold next session, or when asked to refresh the project description from current code without turning plans into implemented features, or to consolidate selected history with source attribution.",
 };
@@ -300,7 +300,7 @@ export function wrapWithSkillFrontmatter(
  */
 const COMMAND_DESCRIPTIONS: Record<string, string> = {
   remember:
-    "Save confirmed decisions or rejected approaches, update the existing project description or topic, and record a linked journal entry.",
+    "Save confirmed decisions or rejected approaches, update the existing project description or topic, and optionally record a dated handoff.",
 };
 
 /** Wrap resolved command content with YAML frontmatter (name + description). */

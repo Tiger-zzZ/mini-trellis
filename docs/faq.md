@@ -50,7 +50,7 @@ The CLI reads local files. Markdown can be shared through your repository; raw t
 
 ## Does recording create a Git commit?
 
-New installations set `session_auto_commit: false`. Review this setting in older projects. The session-insight flow writes its journal with `--no-commit`. Details are in [configuration](configuration.md).
+New installations set `session_auto_commit: false`. Review this setting in older projects. The session-insight flow uses an optional journal with `--no-commit`. Details are in [configuration](configuration.md).
 
 <a id="what-is-the-relationship-to-trellis"></a>
 ## Can I keep my knowledge when moving from Trellis?

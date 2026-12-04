@@ -8,7 +8,7 @@ mini-trellis connects project documents, agent skills, and local conversation hi
 | --- | --- | --- |
 | Conventions | `.trellis/spec/` | A callback requires an idempotency key. |
 | Research | `.trellis/research/` | Why a retry policy was chosen, with sources and alternatives. |
-| Journals | `.trellis/workspace/<name>/` | What changed, what was checked, and links to the topic. |
+| Journals | `.trellis/workspace/<name>/` | A dated milestone or handoff, with a link when relevant. |
 | Existing documentation | Root README files, `docs/`, `doc/` | Current architecture and user guides. |
 | Conversation evidence | The agent's local session store | The original discussion behind a decision. |
 

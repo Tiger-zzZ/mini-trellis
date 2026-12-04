@@ -16,7 +16,7 @@ Ask the agent to inspect the current README, architecture guide, and relevant co
 
 ## Preserve a bug fix
 
-After fixing duplicate callback handling, save the idempotency rule in the callback spec. Keep the failed alternative and its reason in research, and record the regression test result in the journal. In a later session, recall `callback idempotency` before changing retries.
+After fixing duplicate callback handling, save the idempotency rule in the callback spec. Keep the failed alternative and its reason in research, and record the regression test result in the original plan or report. In a later session, recall `callback idempotency` before changing retries.
 
 **Check:** the returned source preserves the condition that made the fix correct.
 

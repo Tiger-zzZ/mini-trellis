@@ -236,6 +236,18 @@ describe.skipIf(!canRun)("init memory-layer skeleton", () => {
     expect(agents).not.toMatch(/\{\{/);
     expect(memoryGuide).not.toMatch(/\{\{/);
     expect(agents).toMatch(/\/mini-trellis:remember/);
+    expect(agents).toContain("A journal entry is optional");
+    expect(memoryGuide).toContain("Write a journal only on explicit request");
+    for (const relativePath of [
+      ".claude/commands/mini-trellis/remember.md",
+      ".agents/skills/mini-trellis-remember/SKILL.md",
+      ".opencode/commands/mini-trellis/remember.md",
+      ".pi/prompts/mini-trellis-remember.md",
+    ]) {
+      const remember = fs.readFileSync(path.join(tmpDir, relativePath), "utf8");
+      expect(remember).toContain("A verified topic completes a normal remember request");
+      expect(remember).toContain("For ordinary work status, update the existing plan or report and finish");
+    }
 
     // init never writes .trellis/.version: nothing in mini-trellis reads it,
     // and its presence only re-arms the Trellis CLI's update prompt.

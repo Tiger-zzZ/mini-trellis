@@ -84,7 +84,7 @@ The user explicitly wants to look back at recent work — not as a forced step, 
 
 Reach: summarize from the current conversation first. If older turns are needed, use `mini-trellis mem recall "<work topic>" --source history` and read only the refs that fill a gap. Include source or file:line citations where useful.
 
-For an explicit recording request or a confirmed reusable decision, follow the host's remember guidance: update an existing spec/research topic, check the saved content, and link it from a brief journal entry. Summarizing alone does not turn unconfirmed ideas into decisions. Respect requests not to record; ordinary edits need no automatic note.
+For an explicit recording request or a confirmed reusable decision, follow the host's remember guidance: update an existing spec/research topic, check the saved content, and add a brief journal link only for an explicit request or an independently useful dated handoff or milestone. Summarizing alone does not turn unconfirmed ideas into decisions. Respect requests not to record; ordinary edits need no automatic note.
 
 ## Organize selected history into project knowledge
 
