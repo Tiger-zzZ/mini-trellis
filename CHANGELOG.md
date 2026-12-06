@@ -3,7 +3,7 @@
 ## v0.4.5 — 2026-12-04
 
 - Remember updates the owning topic. Journal entries are optional for explicit requests, milestones and handoffs.
-- Research follows recurring questions across tasks. Plans and reports hold execution details.
+- Repeated handoffs reuse their entry. Research updates the topic for the same question and keeps source evidence when a rule changes.
 
 [Release notes and upgrade steps](docs/releases/v0.4.5.md).
 

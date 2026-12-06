@@ -1,6 +1,6 @@
 # Research
 
-Use a stable topic name for a question another task will ask, such as callback retry conditions. Update the same topic as evidence changes. Keep the current conclusion, scope or version, reasons, sources and open questions together.
+Start a topic when you can name the future decision it informs, cite evidence and find no existing home. Compare the question and scope with nearby topics. Two upstream tests may refine the same retry topic, while manual resend approval answers a separate question. Keep the current conclusion, scope or version, reasons, sources and open questions together.
 
 - Use `.trellis/research/<topic>.md` or a `<topic>/` directory for notes with supporting files. Date individual experiment batches when helpful. Trellis migration can place former task material here.
 - Keep work status, test runs and next steps in the original plan or report. Link to them when they support a reusable conclusion.

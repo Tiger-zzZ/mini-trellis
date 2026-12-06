@@ -23,7 +23,7 @@
 
 When the user confirms or corrects a project rule, use remember even without an explicit “remember” request, unless they ask not to save. Record future policy as agreed, not implemented. Finish the authorized update in one turn: update the document that already owns the rule, compare the saved section once and link the updated file in the reply. Reuse returned contents while unchanged. Existing README/docs/research/spec topics are valid homes; confirmation alone does not require a second copy in spec.
 
-Keep ordinary progress and tests in the existing plan or report. Write a journal only on explicit request or for a milestone or handoff worth finding by date.
+Keep ordinary progress and tests in the existing plan or report. Write a journal only on explicit request or for a milestone or handoff worth finding by date. Reuse the original entry for the same event and outcome.
 
 Keep conditions with their rules: “when X, do not Y” must not become “never Y.” Unconfirmed scope, exceptions, and implementation choices stay open or are labeled as inference, not added to the contract.
 
