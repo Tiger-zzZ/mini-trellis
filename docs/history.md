@@ -1,6 +1,6 @@
 # Organize selected conversations
 
-Use the `mini-trellis-session-insight` skill to turn a selected conversation or text export into project knowledge. Available since v0.3.6, it updates existing documents and links the result from a journal.
+Use the `mini-trellis-session-insight` skill to turn a selected conversation or text export into project knowledge. Available since v0.3.6, it updates existing documents and can link them from an optional dated entry.
 
 ## Choose the source
 
@@ -38,10 +38,10 @@ The agent reads the selected material in portions, checks current documentation 
 - The existing topic contains the useful conclusion, with its conditions and sources.
 - Corrections and rejected proposals are represented accurately.
 - The original document language is preserved.
-- The journal links to the updated files.
+- An optional dated journal links to the updated files.
 - Unread material, unclear speakers, missing sources, and unresolved conflicts are identified.
 
-The skill uses `--no-commit` for its journal entry. Repeating the same request without new knowledge produces no additional note or journal. On a partial failure, complete the missing part after checking the files already written.
+The skill uses `--no-commit` if a journal entry is requested or useful for dated handoff. Repeating the same request without new knowledge produces no additional note or journal. On a partial failure, complete the missing part after checking the files already written.
 
 ## Use the result in another session
 

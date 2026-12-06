@@ -41,13 +41,12 @@ Open a new agent session. For this example, assume your team has agreed on the f
 ```text
 Record this project rule: every callback carries an idempotency key;
 repeated callbacks return the first result. Update the existing spec for
-callbacks, or create a short spec if none exists. Then use
-mini-trellis-remember to link this decision from the session journal.
+callbacks, or create a short spec if none exists. Use mini-trellis-remember to save the rule.
 ```
 
 In Claude Code, the recording command is `/mini-trellis:remember`. The [command reference](commands.md#skills) lists each agent's entry point.
 
-Check that the topic contains the rule and that the journal links to it. Example projects can use `.trellis/spec/backend/callbacks.md`; an existing README or docs page is also a valid home.
+Check that the topic contains the rule and its conditions. Example projects can use `.trellis/spec/backend/callbacks.md`; an existing README or docs page is also a valid home.
 
 ## Find it in a new session
 

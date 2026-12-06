@@ -1,6 +1,6 @@
 # Agent 配置
 
-以下集成都可以使用项目 Markdown。启动入口、原始对话读取和 compact 恢复因平台而异。本页对应 v0.4.4。
+以下集成都可以使用项目 Markdown。启动入口、原始对话读取和 compact 恢复因平台而异。本页对应 v0.4.5。
 
 <a id="capabilities"></a>
 ## 平台能力
@@ -64,7 +64,7 @@ Cursor 本地 `sessionStart` 短入口已在 3.27.22 验证。确认整体使用
 
 1. 在项目根执行上面的 init。
 2. 新开一个本地 Agent 对话。`mini-trellis doctor` 里 `cursor` 和 `cursor-trigger` 应为 ok。hook 还没在磁盘留下记录时，`cursor-runtime` 是 unknown。
-3. 确认一条规则。让 Agent 更新已有主题；没有合适文件时再写一篇短 spec，然后使用 `mini-trellis-remember`。核对主题正文、journal 链接和 index。
+3. 确认一条规则。让 Agent 更新已有主题；没有合适文件时再写一篇短 spec，然后使用 `mini-trellis-remember`。核对主题正文和知识目录条目。
 4. 再开一个对话，对这条规则执行 `mem recall`。摘录里要还在条件和来源。
 
 再次 init 或 refresh 会保留 `.cursor/hooks.json` 里不相干的 hook，也会保留用户写的 `version`。文件不是合法 JSON 或 hook 结构无效时，init 打印 `Skipped .cursor/hooks.json` 并留下原文件，refresh 停在 conflict。`doctor` 会对这些错误以及缺失的 mini-trellis `sessionStart` 注册报告 `cursor-config`。
@@ -168,7 +168,7 @@ zcode hooks trust status --workspace . --json
 mini-trellis doctor
 ```
 
-使用 `$mini-trellis-remember` 或同名技能记录已确认的决定。已有主题沿用原语言，journal 链接指向更新后的文件。`mini-trellis-session-insight` 通过 `mem recall`/`mem read` 找回项目知识，也可将提供的 Markdown/文本整理为项目文档。
+使用 `$mini-trellis-remember` 或同名技能记录已确认的决定。已有主题沿用原语言，如需按日期记录，journal 链接指向更新后的文件。`mini-trellis-session-insight` 通过 `mem recall`/`mem read` 找回项目知识，也可将提供的 Markdown/文本整理为项目文档。
 
 compact 后，`AGENTS.md` 引导 Agent 继续读取同一份已保存知识与技能。ZCode 桌面 3.17.2 / core 0.17.1 在新会话启动时执行入口，compact 后沿用宿主提供的项目指引。
 
@@ -206,7 +206,7 @@ Pi 按宿主提示确认项目信任，安装或刷新后新开宿主会话。�
 /mini-trellis-remember 仅幂等回调自动重试，最多 3 次，首次延迟 427ms；非幂等回调需手动处理。
 ```
 
-Agent 更新已有主题并回读核对，再写入带主题链接的 journal。下次会话直接询问“项目的回调重试规则是什么”，或在终端运行 `mini-trellis mem recall "回调重试"`。需要整理 Markdown/text 对话导出时，在对话中要求使用 `mini-trellis-session-insight`；维护长期约定时要求使用 `mini-trellis-update-spec`。
+Agent 更新已有主题并回读核对，返回主题链接。下次会话直接询问“项目的回调重试规则是什么”，或在终端运行 `mini-trellis mem recall "回调重试"`。需要整理 Markdown/text 对话导出时，在对话中要求使用 `mini-trellis-session-insight`；维护长期约定时要求使用 `mini-trellis-update-spec`。
 
 Pi 支持检索本地原始会话；OMP 的召回读取已保存的项目 Markdown，整理 OMP 对话时提供 Markdown/text 导出。宿主机制参考官方 [Pi 提示模板](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/prompt-templates.md)与 [OMP 资源发现](https://github.com/can1357/oh-my-pi/blob/v18.18.3/docs/extension-loading.md)。
 

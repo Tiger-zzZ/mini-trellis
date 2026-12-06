@@ -9,11 +9,12 @@ Start with the document that already explains the topic. Write the decision, its
 | Project purpose, modules, implemented behavior | Existing README or architecture guide |
 | A rule future changes should follow | `.trellis/spec/` |
 | An investigation, alternatives, or rejected approach | `.trellis/research/` |
-| A session summary with links and verification | `.trellis/workspace/<name>/journal-*.md` |
+| Status, test runs and next steps | Existing plan or report |
+| Dated milestone or handoff | `.trellis/workspace/<name>/journal-*.md` |
 
 Project documents under README, `docs/`, and `doc/` participate in recall. The [source reference](recall.md#sources) describes discovery in detail.
 
-Create `.trellis/index.md` on the first topic write. Give each selected topic one line, for example `- .trellis/spec/backend/callbacks.md — changing delivery retries`. Update the line when the topic moves or its purpose changes. Keep the current rule, exceptions, date and status in the owning document. Record a correction next to the current value with its previous value, date and reason.
+Create `.trellis/index.md` on the first topic write. Give each selected topic one line, for example `- .trellis/spec/backend/callbacks.md — changing delivery retries`. Update the line when the topic moves or its purpose changes. Keep the current rule, exceptions, date and status in the owning document. When a value changes, update the affected version and keep other active versions explicit. Link the earlier decision or test. If this note is the only source for an old value or its rationale, preserve that evidence here.
 
 Hand-written entries can also use `- path.md - when to read` or `- [when to read](path.md)`. Use paths relative to the project root. An entry may point to a README or a document under `docs/` or `doc/` in a nested Git checkout or a package with a `package.json`. This adds a navigation link without expanding recall’s search roots. The startup message gives the number of invalid entries and up to three source line numbers. If no entry is usable, it lists the existing spec indexes.
 
@@ -51,11 +52,14 @@ Sources: link the provider documentation and the relevant code or test.
 
 This is an illustrative note; replace the policy and sources with those confirmed for your project. Retain the conditions, rejected alternatives, and corrections that explain the decision.
 
-## A journal entry
+<a id="a-journal-entry"></a>
+## Topics, plans and optional journals
 
-Use `mini-trellis-remember` after updating the topic. A useful journal names the changed files, the verification performed and its result, and links to the spec or research note. Routine formatting edits need no knowledge entry.
+Use remember when a rule is confirmed or corrected. Update the original section, preserve conditions, source and applicable version, verify it and return the topic link. Update affected descriptions as code changes. Keep status, next steps and test runs in the existing plan or report. A task module is optional.
 
-A confirmed or corrected project rule triggers this flow unless you ask not to save it. Keep one current rule in its existing document, with its conditions intact: “when X, do not Y” must not become “never Y.” Verify the saved section once, then finish the journal entry in the same turn. For a memory-only request, the reply is one short sentence with the actual topic and journal links. When code is implemented, update affected descriptions and stale implementation status as part of that change.
+Start a research topic when evidence can inform a specific future decision and no existing document answers the question. Compare the question, subject and scope. Experiments on two upstream services can both refine the same retry topic. Manual resend approval belongs to a separate topic. Keep conclusions, reasoning, evidence links and open questions there. Link detailed runs in the original report. Once a spec or docs page owns the rule, keep the rationale in research and link to the current rule.
+
+Write a short journal only on explicit request or when a milestone or handoff is worth finding by date. For a lookup or a restatement of the same handoff, link to the original entry as written. Record a later occurrence, a new milestone or an explicitly requested separate entry even if the title matches. A journal can carry a handoff without a plan. During cleanup, recover unique decisions and corrections from older journals into their topics before reducing visibility. Repair incoming links when moving evidence.
 
 Test bullets retain the supplied outcome, including failures or tests not run. No commit evidence means only that there are no associated commits. A successful recorder exit verifies the journal and index, not the topic's meaning or the completion of development.
 

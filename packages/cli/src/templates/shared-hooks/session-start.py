@@ -880,7 +880,7 @@ mini-trellis SessionStart context. Orient from journal, spec, and research.
     output.write("</guidelines>\n\n")
 
     output.write("""<ready>
-Context loaded. Use journal, spec, research, and `mini-trellis mem` on demand. Remember at session end or after compact.
+Context loaded. Use journal, spec, research, and `mini-trellis mem` on demand. Save confirmed reusable knowledge in its topic. Journal entries are optional.
 </ready>""")
 
     context_text = output.getvalue()

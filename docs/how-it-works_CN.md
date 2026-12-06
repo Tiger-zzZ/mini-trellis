@@ -8,7 +8,7 @@ mini-trellis 连接项目文档、Agent 技能和本地对话历史。Markdown �
 | --- | --- | --- |
 | 项目约定 | `.trellis/spec/` | 回调必须携带幂等键。 |
 | 调研依据 | `.trellis/research/` | 重试策略的选择原因、来源和备选方案。 |
-| 开发日志 | `.trellis/workspace/<name>/` | 修改内容、验证结果和主题链接。 |
+| 开发日志 | `.trellis/workspace/<name>/` | 值得按日期查找的重要变化、交接及相关链接。 |
 | 已有文档 | 根目录 README、`docs/`、`doc/` | 当前架构与使用说明。 |
 | 对话依据 | Agent 本机会话目录 | 当时讨论某项决定的原文。 |
 

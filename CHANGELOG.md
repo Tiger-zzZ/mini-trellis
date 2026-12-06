@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.5 — 2026-12-06
+
+- Remember updates the owning topic. Journal entries are optional for explicit requests, milestones and handoffs.
+- Repeated handoffs reuse their entry. Research updates the topic for the same question and keeps source evidence when a rule changes.
+
+[Release notes and upgrade steps](docs/releases/v0.4.5.md).
+
 ## v0.4.4 — 2026-12-02
 
 - Adds Trae IDE project skills and a startup SessionStart entry, with `--trae` for init and refresh. Doctor checks registration and observed execution; uninstall preserves user hooks and skills.
