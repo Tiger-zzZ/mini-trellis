@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.4.5 — 2026-12-04
+## v0.4.5 — 2026-12-06
 
 - Remember updates the owning topic. Journal entries are optional for explicit requests, milestones and handoffs.
 - Repeated handoffs reuse their entry. Research updates the topic for the same question and keeps source evidence when a rule changes.
