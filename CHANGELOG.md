@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Plan now reads a bundled grilling workflow and keeps outcome acceptance distinct from work packages. Task checks remaining required outcomes before ending and continues feasible authorized work. The local candidate is `0.5.0-local.5`.
 - Integrates the v0.4.5 knowledge-writing rules with task selection and startup recovery. New managed tasks use a month-day directory prefix; existing tasks keep their paths.
 - Adds optional Plan and Task entries. A selected plan records confirmed changes in place and remains the source for later sessions. Complex new plans can keep evidence and execution notes in companion files. See the [English](docs/using.md#follow-a-plan) and [Chinese](docs/using_CN.md#follow-a-plan) examples.
 - Preserves the path to a selected plan when its preview exceeds the SessionStart output budget. Codex and Claude Code have local compact delivery evidence. Other hosts retain their documented explicit entries.

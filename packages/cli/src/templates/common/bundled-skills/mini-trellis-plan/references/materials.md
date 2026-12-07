@@ -8,6 +8,10 @@ Use native file tools at the selected project root. Reserve a new directory with
 
 If a project already allows testing on a copy of a dataset, use that decision. Suppose a successful repair might either produce a review report or change the live records. Explain the consequences and ask which outcome the user wants. If the user chooses the report, drop questions about write permissions and rollout timing. Record the agreed outcome and the evidence required in the plan. If the evidence already settles both scope and authority, plan the work directly.
 
+## Keep acceptance distinct from activities
+
+Make the outcome, acceptance and current next action easy to find near the start of the plan. Adapt headings to the project and keep old paths and valid material. Each required outcome needs a check or source of evidence and an honest current state. Work packages describe how to get there; finishing a package does not by itself pass the outcome's acceptance. Keep findings as reasons and progress as history, rather than duplicating this current state.
+
 ## Example: resume an interrupted import
 
 **task_plan.md**
@@ -17,12 +21,19 @@ If a project already allows testing on a copy of a dataset, use that decision. S
 
 Preserve accepted rows when the operator resumes the same input. A different input starts independently. See [why receipts are scoped to input](findings.md).
 
-## Work and acceptance
-1. Change the import entry point to reuse matching receipts. Interrupt a two-row import after the first receipt, resume and verify that only the remaining row is applied.
-2. Run the same rows under another input ID and verify both are applied.
+## Outcome and acceptance
+
+| Required result | Evidence/check | Current state |
+| --- | --- | --- |
+| Resuming the same input does not apply accepted rows again | Interrupt a two-row import after its first receipt, resume through the normal entry and inspect the applied rows | Unverified |
+| Another input is handled independently | Run the same rows under another input ID and verify both are applied | Unverified |
 
 ## Current state and next action
-The scope is agreed. Implementation and both checks are pending. Start at the receipt lookup in the import entry point.
+The scope is agreed. Implementation and both checks are pending. Start at the receipt lookup in the import entry point. A successful first check leaves the second required result open.
+
+## Work
+
+Update receipt lookup, exercise interruption and resume, then verify input isolation. Fix failures within this scope and rerun the affected check. Finish when both results are evidenced. If a required environment is unavailable, record the specific gap and the condition needed to resume.
 ```
 
 **findings.md**

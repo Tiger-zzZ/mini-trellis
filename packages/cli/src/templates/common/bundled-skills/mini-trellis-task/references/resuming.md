@@ -16,7 +16,7 @@ For a newly confirmed reusable business rule, update the document that owns it t
 
 ## Review, pause and completion
 
-For example, an independent trial can show that a candidate failed. For a one-off adoption assessment, deliver the verdict and supporting evidence. For a continuing improvement goal, retain the first result and try the next eligible independent input within the agreed scope. If the approved calls are exhausted, finish any feasible offline checks, report the remaining gap and the decision needed. On a status-only request, describe the same evidence without running the next check.
+For example, the plan calls for more accurate extraction with less maintenance. A trial and its report are finished, but the candidate fails on new inputs. Keep the trial complete and the improvement criteria open. Locate the failure, revise the approach where supported, check affected behavior and use eligible independent inputs within the agreed scope. Updating the next-step text alone is not execution. If the approved calls are exhausted, finish feasible offline checks and report the remaining gap and the decision needed. A request only to assess that route can end with a supported negative verdict. On a status-only request, describe the evidence without running the next check.
 
 An old plan can still be valid. Inspect its governing rule, input and actual deliverable. Only a concrete change such as cancellation, replacement or an invalidated assumption makes the affected work unusable. For a partial change keep the valid results and revise the affected segment. Link a replacement when one exists.
 

@@ -411,7 +411,7 @@ describe.skipIf(!canRun)("init memory-layer skeleton", () => {
       const plan = [...(collectPlatformTemplates(host)?.keys() ?? [])].filter(
         (rel) => rel.includes("/mini-trellis-plan/"),
       );
-      expect(plan, host).toHaveLength(2);
+      expect(plan, host).toHaveLength(3);
       for (const rel of [...assets, ...plan]) files.add(rel);
     }
     const kept = ["docs/payment.md", ".trellis/work/other.md", ...["task_plan.md","findings.md","progress.md"].map(name => ".trellis/work/native/" + name)];
