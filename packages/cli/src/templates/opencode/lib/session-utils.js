@@ -267,7 +267,7 @@ mini-trellis SessionStart context. Orient from journal, spec, and research.
   parts.push("</guidelines>")
 
   parts.push(`<ready>
-Context loaded. Use journal, spec, research, and \`mini-trellis mem\` on demand. Remember at session end or after compact.
+Context loaded. Use journal, spec, research, and \`mini-trellis mem\` on demand. Save confirmed reusable knowledge in its topic. Journal entries are optional.
 </ready>`)
 
   const context = parts.join("\n\n")

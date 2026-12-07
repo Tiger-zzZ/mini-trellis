@@ -11,7 +11,7 @@ Use mini-trellis when previous decisions matter, and record conclusions that wil
 | Existing conversations | Select the sessions or text exports to [organize](history.md); preserve corrections and source links. |
 | Trellis or another tool | Follow [migration](migration.md) where applicable; continue maintaining the original knowledge files. |
 
-After saving, follow the actual topic and journal links. Recording confirms that notes were saved; development and test outcomes still come from the work described in them. Existing documents keep their language; new notes follow the discussion or requested language.
+After saving, follow the link to the updated topic. Recording confirms that notes were saved; development and test outcomes still come from the work described in them. Existing documents keep their language; new notes follow the discussion or requested language.
 
 ## Look up the existing rule
 
@@ -36,17 +36,16 @@ Implement the fix with your usual tools. Keep the test result and any new conclu
 ```text
 Update the existing callback spec with the confirmed idempotency rule.
 Add the rejected approach and its reason to the research note.
-Use mini-trellis-remember to record the changed files, verification result,
-and links to these topics.
+Use mini-trellis-remember to save these conclusions and link the evidence.
 ```
 
-Check the actual topic and journal. The topic holds the current explanation; the journal records this session's changes and verification. New installations leave Git commits to you.
+Check the updated topic. Keep test runs in the plan or report. Write a journal if a milestone or handoff is worth finding by date. New installations leave Git commits to you.
 
 ## Keep the project description current
 
 Update the relevant section of the existing README, docs page, or spec. Check implemented behavior against current code or tests. Put agreed future work in a clearly identified section. Keep the file's original language, and update paths or symbol names affected by a rename.
 
-A formatting change or rename can be handled as a normal documentation edit. Use a journal entry when the work adds knowledge worth finding later. See [writing and updating knowledge](writing-notes.md).
+A formatting change or rename can be handled as a normal documentation edit. Save reusable conclusions in their owning topic. See [writing and updating knowledge](writing-notes.md).
 
 ## Reuse it in the next session
 
@@ -57,7 +56,7 @@ returning the total number of callback attempts. Add basic tests.
 
 Give the new session the development request directly. Check the actual implementation: for the README example, idempotent transient failures allow 2 attempts, all other cases 1. If the agent misses the condition, inspect the source and retrieval before changing the rule.
 
-Then confirm a correction to 4 total attempts for idempotent transient failures, keeping the other cases at 1. Update the same topic, retain the earlier decision's journal link, and repeat the development request in a fresh session. Ordinary spelling fixes and unconfirmed ideas need no new knowledge entry.
+Then confirm a correction to 4 total attempts for idempotent transient failures, keeping the other cases at 1. Update the same topic, retain the source of the earlier decision, and repeat the development request in a fresh session. Ordinary spelling fixes and unconfirmed ideas need no new knowledge entry.
 
 <a id="follow-a-plan"></a>
 ## Plan and resume work across sessions
@@ -72,13 +71,13 @@ Create a task with mini to plan payment callback acceptance for this project. Tr
 
 For example, project rules can establish which callbacks may be retried. Which teams to include in this batch is a business decision. Plan uses its bundled grilling method to explain the tradeoff and ask about open scope, then gives the deliverable, dependencies, check and next action for each segment. The example request authorizes planning only.
 
-Mini creates `.trellis/work/payment-callbacks/task_plan.md`, using an existing `docs/plans/payment.md` as a source. A matching mini task, including an older `.trellis/work/<slug>.md`, is revised in place. Distinct goals have separate paths. If the name is ambiguous the agent shows the goals and paths before acting. Complex tasks also keep `findings.md` for evidence and `progress.md` for execution history.
+Mini creates `.trellis/work/12-07-payment-callbacks/task_plan.md`, using an existing `docs/plans/payment.md` as a source. A matching mini task, including an older `.trellis/work/<slug>.md`, is revised in place. Distinct goals have separate paths. If the name is ambiguous the agent shows the goals and paths before acting. Complex tasks also keep `findings.md` for evidence and `progress.md` for execution history. New task directories use the month and day of creation. Continuing the same task preserves its path.
 
 Plan itself asks about choices that change delivery or authorization. For continuing work, Task uses the stage result to begin the next feasible authorized check. A one-off evaluation can finish with a negative verdict. If the agreed budget is exhausted, it reports the remaining gap.
 
 For example, when the user confirms “blue this batch, amber next month,” record that decision in the original plan. If they also ask to implement blue, the plan should already show the confirmed scope when the first code or test change lands. This decision only needs one entry. Add findings when new evidence changes the reasoning. Link existing rules, test reports and business receipts at their sources. Use progress for execution history worth handing off.
 
-In a fresh session ask “Continue `.trellis/work/payment-callbacks/task_plan.md` using the current rule. Finish blue and leave amber until next month.” `mini-trellis-task` checks the actual artifacts and receipts, reuses valid results and revalidates the affected part. Status is read-only. Discussion follows the user's current question. A handoff includes verified state, remaining work and the original path. Completion requires the deliverable and its applicable checks. Unrelated small edits proceed directly.
+In a fresh session ask “Continue `.trellis/work/12-07-payment-callbacks/task_plan.md` using the current rule. Finish blue and leave amber until next month.” `mini-trellis-task` checks the actual artifacts and receipts, reuses valid results and revalidates the affected part. Status is read-only. Discussion follows the user's current question. A handoff includes verified state, remaining work and the original path. Completion requires the deliverable and its applicable checks. Unrelated small edits proceed directly.
 
 Before repeating a saved check, compare the code, inputs and acceptance it covered with the current work. Reuse results that still apply; validate changed behavior and new entry points, and complete required project checks. Other notes can link to the current plan instead of copying its status.
 

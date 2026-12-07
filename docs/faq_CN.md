@@ -50,7 +50,7 @@ CLI 读取本地文件。Markdown 可通过仓库共享，原始对话保留在 
 
 ## 记录会自动创建 Git 提交吗？
 
-新安装使用 `session_auto_commit: false`。旧项目需要检查该设置。session-insight 整理流程使用 `--no-commit` 写日志。详见[配置说明](configuration_CN.md)。
+新安装使用 `session_auto_commit: false`。旧项目需要检查该设置。session-insight 整理流程需要写日志时使用 `--no-commit`。详见[配置说明](configuration_CN.md)。
 
 <a id="mini-trellis-与-trellis-是什么关系"></a>
 ## 从 Trellis 迁移时，原有项目知识会保留吗？

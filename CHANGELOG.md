@@ -2,12 +2,20 @@
 
 ## Unreleased
 
+- Integrates the v0.4.5 knowledge-writing rules with task selection and startup recovery. New managed tasks use a month-day directory prefix; existing tasks keep their paths.
 - Adds optional Plan and Task entries. A selected plan records confirmed changes in place and remains the source for later sessions. Complex new plans can keep evidence and execution notes in companion files. See the [English](docs/using.md#follow-a-plan) and [Chinese](docs/using_CN.md#follow-a-plan) examples.
 - Preserves the path to a selected plan when its preview exceeds the SessionStart output budget. Codex and Claude Code have local compact delivery evidence. Other hosts retain their documented explicit entries.
 - Includes Antigravity local history and compact handoff support from the main branch, with compatibility for older project launchers.
 - Repairs missing memory scaffolding on incremental initialization and protects ignored in-place Markdown plans during uninstall.
 - Guides task continuation to reuse validation that still covers the current code, inputs and acceptance, while checking changed behavior and new entry points. Supporting notes link to the plan instead of copying task status.
 - Updates the previous Codex startup context limit without duplicating its hook. Init and refresh preserve custom hook options and user handlers.
+
+## v0.4.5 — 2026-12-06
+
+- Remember updates the owning topic. Journal entries are optional for explicit requests, milestones and handoffs.
+- Repeated handoffs reuse their entry. Research updates the topic for the same question and keeps source evidence when a rule changes.
+
+[Release notes and upgrade steps](docs/releases/v0.4.5.md).
 
 ## v0.4.4 — 2026-12-02
 

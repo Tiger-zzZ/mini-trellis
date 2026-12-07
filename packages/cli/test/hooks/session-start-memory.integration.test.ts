@@ -667,9 +667,9 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
       path.join(tmpDir, "first.md"),
       "# One\n## Next step\nFresh receipt code 493",
     );
-    expect(hook("codex", "a", "compact").text).toContain(
-      "Fresh receipt code 493",
-    );
+    const restored = hook("codex", "a", "compact").text;
+    expect(restored).toContain("Fresh receipt code 493");
+    expect(restored).toContain("Journal entries are optional.");
     expect(hook("codex", "b", "resume").text).toContain("Other scope");
     expect(hook("codex", "new", "startup").text).not.toContain(
       "Selected plan:",

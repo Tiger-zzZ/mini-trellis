@@ -41,12 +41,12 @@ mini-trellis init -u your-name --claude --codex
 ```text
 记录这条项目约定：每个回调携带幂等键，重复回调返回第一次的结果。
 更新已有的回调规范；没有合适的文件时创建一篇短 spec。
-然后使用 mini-trellis-remember，在本次开发日志中链接这条决定。
+使用 mini-trellis-remember 保存这条约定。
 ```
 
 Claude Code 的记录命令是 `/mini-trellis:remember`。其他工具的入口见[命令参考](commands_CN.md#skills)。
 
-检查主题正文是否包含约定，以及日志是否链接到该文件。示例项目可以使用 `.trellis/spec/backend/callbacks.md`；已有 README 或 docs 页面同样可以承载知识。
+检查主题正文是否包含约定及其适用条件。示例项目可以使用 `.trellis/spec/backend/callbacks.md`；已有 README 或 docs 页面同样可以承载知识。
 
 ## 在新会话中找回
 

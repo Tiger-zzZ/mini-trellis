@@ -28,11 +28,11 @@
 
 ## 为下一次开发留下依据
 
-**v0.4.4 更新。** 新增 Trae IDE 技能与启动上下文，补齐 Antigravity 本地对话检索和压缩续接，修复 Cursor 读取外层 Agent 项目的问题。Trellis 迁入 Trae 时保留自定义和已修改的文件。[版本说明](docs/releases/v0.4.4.md)
+**v0.4.5 更新。** 确认的知识直接更新所属主题。日志按需记录重要变化和交接，日常进度留在原计划。[版本说明](docs/releases/v0.4.5.md)
 
 | 能力 | 用法 |
 | --- | --- |
-| **保存项目知识** | 在已有 README、docs、spec 和 research 中维护约定与结论，用日志链接本次工作。 |
+| **保存项目知识** | 在已有 README、docs、spec 和 research 中维护约定与结论，按需记录里程碑和交接。 |
 | **跨会话跟进计划** | 用 `mini-trellis-plan` 结合项目现状规划并确定验收，用 `mini-trellis-task` 维护或接续选定的原计划。[示例](docs/using_CN.md#follow-a-plan) |
 | **统一检索来源** | `mem recall` 默认查项目文档，返回摘录、路径与引用。用 `--source history` 查本地对话，或用 `--source all` 两者同查。 |
 | **整理历史讨论** | `session-insight` 将选定会话或文本导出整理到已有项目文档。 |
@@ -56,11 +56,10 @@ mini-trellis doctor
 ```text
 确认：只有上游保证幂等时，transient 回调失败总共最多尝试 2 次（含首次）。
 未保证幂等，或 permanent 失败，只允许 1 次，禁止自动重试。
-把这条已确认但尚未实现的约定保存到已有项目文档，
-再用 mini-trellis-remember 记录主题链接。
+用 mini-trellis-remember 将这条已确认、待实现的约定保存到已有项目文档。
 ```
 
-沿 Agent 返回的链接检查实际主题和日志。新开会话，直接提出开发需求：
+沿 Agent 返回的链接检查更新后的主题。新开会话，直接提出开发需求：
 
 ```text
 在 policy.py 实现 attempt_limit(failure_kind, upstream_idempotent)，

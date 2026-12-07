@@ -28,11 +28,11 @@
 
 ## Carry the useful parts forward
 
-**New in v0.4.4.** Adds Trae IDE skills and startup context, Antigravity local conversation recall and compact handoff, and a fix for Cursor reading an outer agent's project. Trellis-to-Trae migration keeps custom and edited files. [Release notes](docs/releases/v0.4.4.md)
+**New in v0.4.5.** Save confirmed knowledge in its existing topic. Use journals for dated milestones and handoffs, and keep routine progress in the original plan. [Release notes](docs/releases/v0.4.5.md)
 
 | Capability | How you use it |
 | --- | --- |
-| **Keep project knowledge** | Maintain conventions and conclusions in existing README, docs, spec, and research files; link the session from a journal. |
+| **Keep project knowledge** | Maintain conventions and conclusions in existing README, docs, spec, and research files. Use a journal for dated milestones or handoffs. |
 | **Find the source** | `mem recall` returns excerpts and references from project documents. Use `--source history` for local conversations or `--source all` for both. |
 | **Organize past discussions** | `session-insight` turns selected conversations or text exports into existing project documents. |
 | **Update decisions** | Edit the current topic, retain the reasoning, and link old notes to their replacements. |
@@ -57,11 +57,10 @@ Open a new agent session and save a confirmed decision:
 Confirmed: transient callback failures allow at most 2 total attempts,
 including the first, only when upstream idempotency is guaranteed.
 Otherwise, and for permanent failures, allow 1 attempt and never retry.
-Save this agreed future policy in the existing project document and use
-mini-trellis-remember to record its link. It is not implemented yet.
+Use mini-trellis-remember to save this agreed future policy in the existing project document. It is not implemented yet.
 ```
 
-Follow the agent's links to the updated topic and journal. In a new session,
+Follow the agent's link to the updated topic. In a new session,
 give it a normal development request:
 
 ```text
