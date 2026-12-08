@@ -20,7 +20,12 @@ import inquirer from "inquirer";
 
 import { buildDoctorReport } from "../../src/commands/doctor.js";
 import { init, type InitOptions } from "../../src/commands/init.js";
-import { migrate, collectTrellisResidue, buildMigratePlan } from "../../src/commands/migrate.js";
+import {
+  migrate,
+  collectTrellisResidue,
+  buildMigratePlan,
+  legacyHostPlatforms,
+} from "../../src/commands/migrate.js";
 import { buildTasksConvergePlan } from "../../src/commands/migrate-tasks.js";
 import { setWriteMode } from "../../src/utils/file-writer.js";
 import { resetResolvedPythonCommand } from "../../src/configurators/shared.js";
@@ -511,6 +516,280 @@ describe("migrate", () => {
     );
     expect(codex).not.toContain("inject-");
     expect(codex.match(/session-start\.py/g)).toHaveLength(1);
+  });
+
+  it.each(["present on disk", "already missing"])(
+    "scrubs non-allowlisted Claude inject-spec-context.py hooks when script is %s",
+    async (scriptState) => {
+      removeAll(tmpDir);
+      fs.rmSync(path.join(tmpDir, ".trellis/tasks"), {
+        recursive: true,
+        force: true,
+      });
+      if (scriptState === "present on disk") {
+        plant(
+          tmpDir,
+          ".claude/hooks/inject-spec-context.py",
+          "# spec context injector\n",
+        );
+      }
+      fs.writeFileSync(
+        path.join(tmpDir, ".claude/settings.json"),
+        JSON.stringify(
+          {
+            model: "user-model",
+            env: {
+              CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1",
+              USER_KEEP: "1",
+            },
+            hooks: {
+              SessionStart: [
+                {
+                  matcher: "startup",
+                  hooks: [
+                    {
+                      type: "command",
+                      command: "python .claude/hooks/session-start.py",
+                      timeout: 30,
+                    },
+                  ],
+                },
+                {
+                  matcher: "clear",
+                  hooks: [
+                    {
+                      type: "command",
+                      command: "python .claude/hooks/inject-spec-context.py",
+                    },
+                  ],
+                },
+                {
+                  matcher: "compact",
+                  hooks: [
+                    {
+                      type: "command",
+                      command: "python .claude/hooks/inject-spec-context.py",
+                    },
+                  ],
+                },
+              ],
+              PostToolUse: [
+                {
+                  matcher: "Read|Edit|Write|MultiEdit",
+                  hooks: [
+                    {
+                      type: "command",
+                      command: "python .claude/hooks/inject-spec-context.py",
+                    },
+                    {
+                      type: "command",
+                      command: "echo keep-post-tool",
+                    },
+                  ],
+                },
+              ],
+              UserPromptSubmit: [
+                {
+                  hooks: [{ type: "command", command: "echo keep-prompt" }],
+                },
+              ],
+            },
+          },
+          null,
+          2,
+        ) + "\n",
+      );
+
+      expect(legacyHostPlatforms(tmpDir)).toContain("claude-code");
+      await migrate({ yes: true });
+
+      expect(exists(tmpDir, ".claude/hooks/inject-spec-context.py")).toBe(false);
+      const claudeText = fs.readFileSync(
+        path.join(tmpDir, ".claude/settings.json"),
+        "utf-8",
+      );
+      expect(claudeText).not.toContain("inject-spec-context.py");
+      expect(claudeText.match(/session-start\.py/g)).toHaveLength(3);
+
+      const parsed = JSON.parse(claudeText) as {
+        model: string;
+        env: Record<string, string>;
+        hooks: {
+          SessionStart: { matcher: string }[];
+          PostToolUse: { matcher: string; hooks: { command: string }[] }[];
+          UserPromptSubmit: { hooks: { command: string }[] }[];
+        };
+      };
+      expect(parsed.model).toBe("user-model");
+      expect(parsed.env.USER_KEEP).toBe("1");
+      expect(parsed.hooks.SessionStart.map((g) => g.matcher)).toEqual([
+        "startup",
+        "clear",
+        "compact",
+      ]);
+      expect(parsed.hooks.PostToolUse).toEqual([
+        {
+          matcher: "Read|Edit|Write|MultiEdit",
+          hooks: [{ type: "command", command: "echo keep-post-tool" }],
+        },
+      ]);
+      expect(parsed.hooks.UserPromptSubmit).toEqual([
+        { hooks: [{ type: "command", command: "echo keep-prompt" }] },
+      ]);
+      expect(legacyHostPlatforms(tmpDir)).not.toContain("claude-code");
+      expect(buildDoctorReport(tmpDir).ok).toBe(true);
+
+      const after = snapshot(tmpDir);
+      await migrate({ yes: true });
+      expect(snapshot(tmpDir)).toEqual(after);
+    },
+  );
+
+  it.each(["present on disk", "already missing"])(
+    "scrubs non-allowlisted Codex inject-spec-context.py hooks when script is %s",
+    async (scriptState) => {
+      removeAll(tmpDir);
+      fs.rmSync(path.join(tmpDir, ".trellis/tasks"), {
+        recursive: true,
+        force: true,
+      });
+      if (scriptState === "present on disk") {
+        plant(
+          tmpDir,
+          ".codex/hooks/inject-spec-context.py",
+          "# spec context injector\n",
+        );
+      }
+      fs.writeFileSync(
+        path.join(tmpDir, ".codex/hooks.json"),
+        JSON.stringify(
+          {
+            hooks: {
+              PostToolUse: [
+                {
+                  matcher: "Read|Edit|Write|MultiEdit",
+                  hooks: [
+                    {
+                      type: "command",
+                      command:
+                        "python3 -X utf8 .codex/hooks/inject-spec-context.py",
+                    },
+                    { type: "command", command: "echo keep-codex" },
+                  ],
+                },
+              ],
+            },
+          },
+          null,
+          2,
+        ) + "\n",
+      );
+
+      expect(legacyHostPlatforms(tmpDir)).toContain("codex");
+      await migrate({ yes: true });
+
+      expect(exists(tmpDir, ".codex/hooks/inject-spec-context.py")).toBe(false);
+      const codexText = fs.readFileSync(
+        path.join(tmpDir, ".codex/hooks.json"),
+        "utf-8",
+      );
+      expect(codexText).not.toContain("inject-spec-context.py");
+      expect(codexText).toContain("echo keep-codex");
+      expect(codexText.match(/session-start\.py/g)).toHaveLength(1);
+      expect(legacyHostPlatforms(tmpDir)).not.toContain("codex");
+      expect(buildDoctorReport(tmpDir).ok).toBe(true);
+    },
+  );
+
+  it("repairs standalone Claude statusLine when statusline.py is already missing", async () => {
+    removeAll(tmpDir);
+    fs.rmSync(path.join(tmpDir, ".trellis/tasks"), {
+      recursive: true,
+      force: true,
+    });
+    fs.writeFileSync(
+      path.join(tmpDir, ".claude/settings.json"),
+      JSON.stringify(
+        {
+          env: { USER_KEEP: "1" },
+          statusLine: {
+            type: "command",
+            command: "python3 .claude/hooks/statusline.py",
+          },
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+
+    expect(legacyHostPlatforms(tmpDir)).toContain("claude-code");
+    await migrate({ yes: true });
+
+    const claude = JSON.parse(
+      fs.readFileSync(path.join(tmpDir, ".claude/settings.json"), "utf-8"),
+    ) as { env: Record<string, string>; statusLine?: unknown };
+    expect(claude.env.USER_KEEP).toBe("1");
+    expect(claude.statusLine).toBeUndefined();
+    expect(legacyHostPlatforms(tmpDir)).not.toContain("claude-code");
+    expect(buildDoctorReport(tmpDir).ok).toBe(true);
+  });
+
+  it("does not trigger false-positive migration on non-invoked inject mentions", async () => {
+    removeAll(tmpDir);
+    fs.rmSync(path.join(tmpDir, ".trellis/tasks"), {
+      recursive: true,
+      force: true,
+    });
+    const claudeSettings = JSON.parse(
+      fs.readFileSync(path.join(tmpDir, ".claude/settings.json"), "utf-8"),
+    ) as Record<string, unknown>;
+    claudeSettings.env = {
+      ...((claudeSettings.env as Record<string, string>) ?? {}),
+      NOTE: "inject-test",
+    };
+    claudeSettings.statusLine = {
+      type: "command",
+      command: "echo .claude/hooks/statusline.py",
+    };
+    (claudeSettings.hooks as Record<string, unknown>).UserPromptSubmit = [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: "echo .claude/hooks/inject-spec-context.py",
+          },
+        ],
+      },
+    ];
+    fs.writeFileSync(
+      path.join(tmpDir, ".claude/settings.json"),
+      JSON.stringify(claudeSettings, null, 2) + "\n",
+    );
+
+    const codexHooks = JSON.parse(
+      fs.readFileSync(path.join(tmpDir, ".codex/hooks.json"), "utf-8"),
+    ) as Record<string, unknown>;
+    (codexHooks.hooks as Record<string, unknown>).UserPromptSubmit = [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: "python3 lint.py .codex/hooks/inject-spec-context.py",
+          },
+        ],
+      },
+    ];
+    fs.writeFileSync(
+      path.join(tmpDir, ".codex/hooks.json"),
+      JSON.stringify(codexHooks, null, 2) + "\n",
+    );
+
+    expect(legacyHostPlatforms(tmpDir)).toEqual([]);
+    expect(buildDoctorReport(tmpDir).ok).toBe(true);
+
+    const before = snapshot(tmpDir);
+    await migrate({ yes: true });
+    expect(snapshot(tmpDir)).toEqual(before);
   });
 
   it("converges task directories into research topics", async () => {
