@@ -460,6 +460,56 @@ describe("shared CodeBuddy CLI / IDE assets", () => {
     await migrate({ yes: true });
     expect(snapshot(cwd)).toEqual(before);
   });
+  it("deletes and scrubs non-allowlisted inject-*.py hooks in CodeBuddy while keeping user hooks", async () => {
+    const cwd = project();
+    vi.spyOn(process, "cwd").mockReturnValue(cwd);
+    write(
+      cwd,
+      ".codebuddy/hooks/inject-spec-context.py",
+      "# legacy injector\n",
+    );
+    write(
+      cwd,
+      ".codebuddy/settings.json",
+      JSON.stringify({
+        env: { USER_SETTING: "keep" },
+        hooks: {
+          PostToolUse: [
+            {
+              matcher: "Read|Edit|Write|MultiEdit",
+              hooks: [
+                {
+                  type: "command",
+                  command: "python .codebuddy/hooks/inject-spec-context.py",
+                },
+                {
+                  type: "command",
+                  command: "echo .codebuddy/hooks/inject-spec-context.py",
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    expect(legacyHostPlatforms(cwd)).toContain("codebuddy");
+    await migrate({ yes: true });
+    expect(
+      fs.existsSync(path.join(cwd, ".codebuddy/hooks/inject-spec-context.py")),
+    ).toBe(false);
+    const settings = JSON.parse(read(cwd, ".codebuddy/settings.json"));
+    expect(settings.env).toEqual({ USER_SETTING: "keep" });
+    expect(settings.hooks.PostToolUse[0].hooks).toEqual([
+      {
+        type: "command",
+        command: "echo .codebuddy/hooks/inject-spec-context.py",
+      },
+    ]);
+    expect(legacyHostPlatforms(cwd)).not.toContain("codebuddy");
+    const before = snapshot(cwd);
+    await migrate({ yes: true });
+    expect(snapshot(cwd)).toEqual(before);
+  });
   it("uninstalls managed hooks while preserving user configuration", async () => {
     const cwd = project();
     await configurePlatform("codebuddy", cwd);

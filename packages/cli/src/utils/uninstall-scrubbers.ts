@@ -7,9 +7,8 @@
  * - `fullyEmpty` is true when, after stripping every trellis-managed value,
  *   nothing meaningful is left. The caller deletes the file in that case.
  *
- * Manifest path matching (for hooks.json scrubbers) uses substring containment
- * on the resolved `command` string. The leading `python3 ` / `python ` prefix
- * does not matter — we just look for the manifest-relative file path.
+ * Hook commands match their invoked script path. Compound shell commands and
+ * commands that only mention a script are preserved for manual review.
  */
 
 import { getConfigTemplate as getCodexConfigTemplate } from "../templates/codex/index.js";
@@ -19,41 +18,83 @@ export interface ScrubResult {
   fullyEmpty: boolean;
 }
 
-/** Match known script invocations, preserving commands that only mention a path.
- * Shell wrappers and unknown interpreter flags are left for manual review.
+export type HookPathMatcher = string | ((normalizedPath: string) => boolean);
+
+/**
+ * Extract the normalized POSIX script path from a direct or Python-invoked
+ * hook command, including ordinary script arguments. Returns null for compound
+ * shell commands, non-Python commands, and unknown interpreter flags.
  */
-export function commandMatchesDeletedPath(
-  command: string,
-  deletedPaths: readonly string[],
-): boolean {
+export function extractInvokedScriptPath(command: string): string | null {
+  const unquoted = command.replace(/"[^"]*"|'[^']*'/g, "");
+  if (/[;&|<>\r\n]/.test(unquoted) || /\$\(|`/.test(command)) return null;
   const tokens = (
     command.trim().match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []
   ).map((token) => token.replace(/^(["'])(.*)\1$/s, "$2"));
-  const matches = (token: string | undefined): boolean => {
-    const normalized = token?.replaceAll("\\", "/");
-    return (
-      !!normalized &&
-      deletedPaths.some(
-        (relative) =>
-          normalized === relative || normalized.endsWith("/" + relative),
-      )
-    );
-  };
-  if (tokens.length === 1) return matches(tokens[0]);
+  const normalize = (token: string | undefined): string | null =>
+    token ? token.replaceAll("\\", "/") : null;
+  if (tokens.length === 1) return normalize(tokens[0]);
   const executable = tokens[0]?.replaceAll("\\", "/").split("/").pop();
   if (
     !executable ||
     !/^(?:python(?:\d+(?:\.\d+)*)?|py)(?:\.exe)?$/i.test(executable)
-  )
-    return false;
+  ) {
+    return tokens[0]?.endsWith(".py") ? normalize(tokens[0]) : null;
+  }
   let index = 1;
   while (index < tokens.length && tokens[index].startsWith("-")) {
     const flag = tokens[index];
     if (flag === "-X" || flag === "-W") index += 2;
     else if (/^-(?:[uIBEsS]+|[23](?:\.\d+)?|[XW].+)$/.test(flag)) index += 1;
-    else return false;
+    else return null;
   }
-  return index === tokens.length - 1 && matches(tokens[index]);
+  return normalize(tokens[index]);
+}
+
+function pathMatchesMatcher(
+  normalizedPath: string,
+  matcher: HookPathMatcher,
+): boolean {
+  if (typeof matcher === "function") return matcher(normalizedPath);
+  return normalizedPath === matcher || normalizedPath.endsWith("/" + matcher);
+}
+
+/**
+ * Build a HookPathMatcher for direct children of `dir` (e.g. `.claude/hooks`)
+ * using the same filename predicate as SCAN_RULES.
+ */
+export function matchHookInDir(
+  dir: string,
+  matchFileName: (name: string) => boolean,
+): (normalizedPath: string) => boolean {
+  const normalizedDir = dir.replaceAll("\\", "/").replace(/\/+$/, "");
+  const prefix = `${normalizedDir}/`;
+  const segment = `/${prefix}`;
+  return (normalizedPath: string): boolean => {
+    let rest: string;
+    if (normalizedPath.startsWith(prefix)) {
+      rest = normalizedPath.slice(prefix.length);
+    } else {
+      const idx = normalizedPath.lastIndexOf(segment);
+      if (idx < 0) return false;
+      rest = normalizedPath.slice(idx + segment.length);
+    }
+    return rest.length > 0 && !rest.includes("/") && matchFileName(rest);
+  };
+}
+
+/** Match known script invocations, preserving commands that only mention a path.
+ * Shell wrappers and unknown interpreter flags are left for manual review.
+ */
+export function commandMatchesDeletedPath(
+  command: string,
+  deletedPaths: readonly HookPathMatcher[],
+): boolean {
+  const scriptPath = extractInvokedScriptPath(command);
+  return (
+    scriptPath !== null &&
+    deletedPaths.some((matcher) => pathMatchesMatcher(scriptPath, matcher))
+  );
 }
 
 /**
@@ -76,9 +117,14 @@ const CLAUDE_TRELLIS_STATUSLINE = ".claude/hooks/statusline.py";
 
 function isTrellisClaudeStatusLine(
   value: unknown,
-  deletedPaths: readonly string[],
+  deletedPaths: readonly HookPathMatcher[],
 ): boolean {
-  if (!deletedPaths.includes(CLAUDE_TRELLIS_STATUSLINE)) return false;
+  if (
+    !deletedPaths.some((matcher) =>
+      pathMatchesMatcher(CLAUDE_TRELLIS_STATUSLINE, matcher),
+    )
+  )
+    return false;
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     return false;
   }
@@ -103,7 +149,7 @@ function isTrellisClaudeStatusLine(
  */
 export function scrubHooksJson(
   content: string,
-  deletedPaths: readonly string[],
+  deletedPaths: readonly HookPathMatcher[],
   mode: "nested" | "flat",
 ): ScrubResult {
   let parsed: unknown;
@@ -204,6 +250,63 @@ export function scrubHooksJson(
     content: JSON.stringify(root, null, 2) + "\n",
     fullyEmpty,
   };
+}
+
+/**
+ * Report whether `scrubHooksJson` would remove at least one hook entry or
+ * Trellis Claude statusLine from `content` using the same matching rules.
+ */
+export function hasMatchingHooksJson(
+  content: string,
+  deletedPaths: readonly HookPathMatcher[],
+  mode: "nested" | "flat",
+): boolean {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    return false;
+  }
+
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return false;
+  }
+
+  const root = parsed as Record<string, unknown>;
+  if (isTrellisClaudeStatusLine(root.statusLine, deletedPaths)) {
+    return true;
+  }
+
+  const hooks = root.hooks;
+  if (hooks === null || typeof hooks !== "object" || Array.isArray(hooks)) {
+    return false;
+  }
+
+  for (const eventArr of Object.values(hooks as Record<string, unknown>)) {
+    if (!Array.isArray(eventArr)) continue;
+    for (const entry of eventArr) {
+      if (mode === "flat") {
+        const cmd = getEntryCommand(entry);
+        if (cmd !== null && commandMatchesDeletedPath(cmd, deletedPaths)) {
+          return true;
+        }
+        continue;
+      }
+      if (entry === null || typeof entry !== "object") continue;
+      const inner = (entry as Record<string, unknown>).hooks;
+      if (!Array.isArray(inner)) continue;
+      if (
+        inner.some((sub) => {
+          const cmd = getEntryCommand(sub);
+          return cmd !== null && commandMatchesDeletedPath(cmd, deletedPaths);
+        })
+      ) {
+        return true;
+      }
+    }
+  }
+
+  return false;
 }
 
 /**

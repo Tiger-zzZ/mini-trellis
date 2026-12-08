@@ -51,7 +51,9 @@ import {
   scrubLegacyTrellisPiSettings,
   scrubManagedMarkdownBlock,
   type ScrubResult,
-  commandMatchesDeletedPath,
+  type HookPathMatcher,
+  hasMatchingHooksJson,
+  matchHookInDir,
 } from "../utils/uninstall-scrubbers.js";
 import {
   TRELLIS_BLOCK_END,
@@ -115,6 +117,48 @@ export interface MigratePlan {
 }
 
 /**
+ * Single source of truth for wildcard-scanned nested-JSON legacy hook hosts.
+ * Deletion (`SCAN_RULES`), detection (`legacyHostPlatforms`), and scrubbing
+ * (`scrubLegacyHostConfig`) all derive from these definitions so removed hook
+ * scripts cannot leave dangling command registrations behind.
+ */
+const NESTED_HOOK_SCAN_HOSTS = [
+  {
+    platform: "claude-code" as const,
+    hooksDir: ".claude/hooks",
+    configPath: ".claude/settings.json",
+    sessionStart: ".claude/hooks/session-start.py",
+    matchFile: (name: string) => /^(?:inject-.*|statusline)\.py$/.test(name),
+  },
+  {
+    platform: "codex" as const,
+    hooksDir: ".codex/hooks",
+    configPath: ".codex/hooks.json",
+    sessionStart: ".codex/hooks/session-start.py",
+    matchFile: (name: string) => /^inject-.*\.py$/.test(name),
+  },
+  {
+    platform: "codebuddy" as const,
+    hooksDir: ".codebuddy/hooks",
+    configPath: ".codebuddy/settings.json",
+    sessionStart: ".codebuddy/hooks/session-start.py",
+    matchFile: (name: string) => /^(?:inject-.*|statusline)\.py$/.test(name),
+  },
+] as const;
+
+const ZCODE_LEGACY_HOOK_FILES = [
+  "inject-workflow-state.py",
+  "inject-subagent-context.py",
+  "inject-shell-session-context.py",
+  "statusline.py",
+] as const;
+
+const ZCODE_LEGACY_HOOKS = [
+  ".zcode/hooks/session-start.py",
+  ...ZCODE_LEGACY_HOOK_FILES.map((name) => `.zcode/hooks/${name}`),
+];
+
+/**
  * Trellis entry names that mini-trellis does not ship. Each rule is scoped to
  * one directory so a stray user file elsewhere can never match. Note that
  * `.opencode/lib/trellis-context.js` is deliberately NOT listed: mini-trellis
@@ -138,12 +182,7 @@ const SCAN_RULES: { dir: string; match: (name: string) => boolean }[] = [
   { dir: ".claude/agents", match: (n) => /^trellis-.*\.md$/.test(n) },
   { dir: ".claude/commands", match: (n) => n === "trellis" },
   { dir: ".claude/skills", match: (n) => n.startsWith("trellis-") },
-  {
-    dir: ".claude/hooks",
-    match: (n) => /^(?:inject-.*|statusline)\.py$/.test(n),
-  },
   { dir: ".codex/agents", match: (n) => /^trellis-.*\.toml$/.test(n) },
-  { dir: ".codex/hooks", match: (n) => /^inject-.*\.py$/.test(n) },
   { dir: ".codebuddy/agents", match: (n) => /^trellis-.*\.md$/.test(n) },
   { dir: ".codebuddy/commands", match: (n) => n === "trellis" },
   { dir: ".codebuddy/skills", match: (n) => n.startsWith("trellis-") },
@@ -152,15 +191,12 @@ const SCAN_RULES: { dir: string; match: (name: string) => boolean }[] = [
   { dir: ".zcode/skills", match: (n) => n.startsWith("trellis-") },
   {
     dir: ".zcode/hooks",
-    match: (n) =>
-      /^(?:inject-(?:workflow-state|subagent-context|shell-session-context)|statusline)\.py$/.test(
-        n,
-      ),
+    match: (n) => (ZCODE_LEGACY_HOOK_FILES as readonly string[]).includes(n),
   },
-  {
-    dir: ".codebuddy/hooks",
-    match: (n) => /^(?:inject-.*|statusline)\.py$/.test(n),
-  },
+  ...NESTED_HOOK_SCAN_HOSTS.map(({ hooksDir, matchFile }) => ({
+    dir: hooksDir,
+    match: matchFile,
+  })),
   { dir: ".opencode/agents", match: (n) => /^trellis-.*\.md$/.test(n) },
   { dir: ".opencode/commands", match: (n) => n === "trellis" },
   { dir: ".opencode/skills", match: (n) => n.startsWith("trellis-") },
@@ -326,32 +362,30 @@ function platformsToReconfigure(cwd: string, deletions: string[]): AITool[] {
   return [...ids].sort();
 }
 
-const CLAUDE_LEGACY_HOOKS = [
-  ".claude/hooks/session-start.py",
-  ".claude/hooks/inject-workflow-state.py",
-  ".claude/hooks/inject-subagent-context.py",
-  ".claude/hooks/inject-shell-session-context.py",
-  ".claude/hooks/statusline.py",
-];
-
-const CODEX_LEGACY_HOOKS = [
-  ".codex/hooks/session-start.py",
-  ".codex/hooks/inject-workflow-state.py",
-  ".codex/hooks/inject-subagent-context.py",
-  ".codex/hooks/inject-shell-session-context.py",
-];
-
-const CODEBUDDY_LEGACY_HOOKS = CLAUDE_LEGACY_HOOKS.map((relative) =>
-  relative.replace(".claude/", ".codebuddy/"),
-);
 const TRAE_LEGACY_HOOKS = [
   ".trae/hooks/session-start.py",
   ".trae/hooks/inject-workflow-state.py",
   ".trae/hooks/inject-shell-session-context.py",
 ];
-const ZCODE_LEGACY_HOOKS = CLAUDE_LEGACY_HOOKS.map((relative) =>
-  relative.replace(".claude/", ".zcode/"),
-);
+
+const NESTED_LEGACY_HOOK_CONFIGS: readonly {
+  platform: AITool;
+  configPath: string;
+  legacyMatchers: readonly HookPathMatcher[];
+}[] = [
+  ...NESTED_HOOK_SCAN_HOSTS.map(
+    ({ platform, hooksDir, configPath, matchFile }) => ({
+      platform,
+      configPath,
+      legacyMatchers: [matchHookInDir(hooksDir, matchFile)],
+    }),
+  ),
+  {
+    platform: "trae",
+    configPath: ".trae/hooks.json",
+    legacyMatchers: TRAE_LEGACY_HOOKS.slice(1),
+  },
+];
 
 function readText(abs: string): string | null {
   try {
@@ -397,43 +431,14 @@ export function legacyHostPlatforms(cwd: string): AITool[] {
       /* Invalid config is diagnosed before installation. */
     }
   }
-  const claude = readText(path.join(cwd, ".claude/settings.json"));
-  if (claude && /inject-|hooks\/statusline\.py/.test(claude)) {
-    ids.add("claude-code");
-  }
-  const codexHooks = readText(path.join(cwd, ".codex/hooks.json"));
-  if (codexHooks && /inject-/.test(codexHooks)) ids.add("codex");
-  for (const [platform, config, legacyHooks] of [
-    ["codebuddy", ".codebuddy/settings.json", CODEBUDDY_LEGACY_HOOKS],
-    ["trae", ".trae/hooks.json", TRAE_LEGACY_HOOKS],
-  ] as const) {
-    const content = readText(path.join(cwd, config));
-    if (!content) continue;
-    try {
-      const value = JSON.parse(content) as {
-        hooks?: Record<string, { hooks?: { command?: unknown }[] }[]>;
-      };
-      if (
-        Object.values(value?.hooks ?? {}).some(
-          (groups) =>
-            Array.isArray(groups) &&
-            groups.some(
-              (group) =>
-                Array.isArray(group?.hooks) &&
-                group.hooks.some(
-                  (hook) =>
-                    typeof hook?.command === "string" &&
-                    commandMatchesDeletedPath(
-                      hook.command,
-                      legacyHooks.slice(1),
-                    ),
-                ),
-            ),
-        )
-      )
-        ids.add(platform);
-    } catch {
-      /* Invalid config is diagnosed before installation. */
+  for (const {
+    platform,
+    configPath,
+    legacyMatchers,
+  } of NESTED_LEGACY_HOOK_CONFIGS) {
+    const content = readText(path.join(cwd, configPath));
+    if (content && hasMatchingHooksJson(content, legacyMatchers, "nested")) {
+      ids.add(platform);
     }
   }
   if (hasLegacyDroidHooks(cwd)) ids.add("droid");
@@ -549,27 +554,27 @@ function scrubLegacyHostConfig(
         before,
       );
   }
-  if (platforms.includes("claude-code")) {
-    const rel = ".claude/settings.json";
-    const abs = path.join(cwd, rel);
+  for (const {
+    platform,
+    hooksDir,
+    configPath,
+    sessionStart,
+    matchFile,
+  } of NESTED_HOOK_SCAN_HOSTS) {
+    if (!platforms.includes(platform)) continue;
+    const abs = path.join(cwd, configPath);
     const before = readText(abs);
     if (before !== null) {
       rewriteScrubbed(
         abs,
-        scrubHooksJson(before, CLAUDE_LEGACY_HOOKS, "nested"),
+        scrubHooksJson(
+          before,
+          [sessionStart, matchHookInDir(hooksDir, matchFile)],
+          "nested",
+        ),
         before,
       );
     }
-  }
-  if (platforms.includes("codebuddy")) {
-    const abs = path.join(cwd, ".codebuddy/settings.json");
-    const before = readText(abs);
-    if (before !== null)
-      rewriteScrubbed(
-        abs,
-        scrubHooksJson(before, CODEBUDDY_LEGACY_HOOKS, "nested"),
-        before,
-      );
   }
 
   if (platforms.includes("droid")) migrateDroidHooks(cwd);
@@ -587,15 +592,6 @@ function scrubLegacyHostConfig(
 
   let codexUserToml = "";
   if (platforms.includes("codex")) {
-    const hooks = path.join(cwd, ".codex/hooks.json");
-    const beforeHooks = readText(hooks);
-    if (beforeHooks !== null) {
-      rewriteScrubbed(
-        hooks,
-        scrubHooksJson(beforeHooks, CODEX_LEGACY_HOOKS, "nested"),
-        beforeHooks,
-      );
-    }
     const toml = readText(path.join(cwd, ".codex/config.toml"));
     if (toml !== null) {
       const scrubbed = scrubCodexConfigToml(toml);

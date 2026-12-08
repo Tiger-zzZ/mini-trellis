@@ -28,7 +28,7 @@
 
 ## Carry the useful parts forward
 
-**New in v0.4.5.** Save confirmed knowledge in its existing topic. Use journals for dated milestones and handoffs, and keep routine progress in the original plan. [Release notes](docs/releases/v0.4.5.md)
+**New in v0.4.6.** Repairs leftover Trellis hook registrations during migration, including calls with script arguments and registrations whose scripts are already missing. [Release notes](docs/releases/v0.4.6.md)
 
 | Capability | How you use it |
 | --- | --- |

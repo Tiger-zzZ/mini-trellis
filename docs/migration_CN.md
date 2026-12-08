@@ -28,6 +28,8 @@ mini-trellis migrate             # 确认迁移，默认 no
 
 如果之前迁移后还留有 `inject-*.py` 注册，或 Cursor 重复注册了 mini-trellis 启动项，可先运行 `mini-trellis migrate --dry-run` 查看修复计划，再执行 `mini-trellis migrate`。旧脚本已经删除时也可以修复。
 
+v0.4.6 统一了 Claude Code、Codex 和 CodeBuddy 的脚本删除与配置清理规则，支持直接执行 Python 脚本、通过 Python 解释器调用，以及普通脚本参数。组合 shell 命令保留，需人工核对。环境变量或 `echo` 中仅提到旧路径的文字不再触发旧 hook 报错。
+
 ## 任务材料的去向
 
 `.trellis/tasks/` 中的任务材料迁入研究目录：
