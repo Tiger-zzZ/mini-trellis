@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.6 — 2026-12-08
+
+- Aligns legacy hook deletion, detection, and configuration cleanup during Trellis migration for Claude Code, Codex, and CodeBuddy.
+- Repairs registrations whose scripts are already missing, recognizes ordinary script arguments, and preserves combined shell commands for manual review.
+- Avoids legacy-hook false positives from environment values and commands that only mention a script path.
+
+[Release notes and repair steps](docs/releases/v0.4.6.md).
+
 ## v0.4.5 — 2026-12-06
 
 - Remember updates the owning topic. Journal entries are optional for explicit requests, milestones and handoffs.
