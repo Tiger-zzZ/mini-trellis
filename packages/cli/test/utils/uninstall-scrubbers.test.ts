@@ -38,7 +38,7 @@ describe("uninstall-scrubbers hook path matchers", () => {
       extractInvokedScriptPath(
         "python3 lint.py .claude/hooks/inject-spec-context.py",
       ),
-    ).toBeNull();
+    ).toBe("lint.py");
     expect(
       extractInvokedScriptPath(
         'python3 -c "print(\'.claude/hooks/inject-spec-context.py\')"',
@@ -48,8 +48,34 @@ describe("uninstall-scrubbers hook path matchers", () => {
       extractInvokedScriptPath(
         "python3 .claude/hooks/inject-spec-context.py --extra",
       ),
-    ).toBeNull();
+    ).toBe(".claude/hooks/inject-spec-context.py");
     expect(extractInvokedScriptPath("   ")).toBeNull();
+  });
+
+  it("matches script arguments while preserving compound commands and non-invoked mentions", () => {
+    const paths = [".claude/hooks/inject-spec-context.py"];
+    expect(
+      commandMatchesDeletedPath(
+        "python3 -X utf8 .claude/hooks/inject-spec-context.py --mode read",
+        paths,
+      ),
+    ).toBe(true);
+    expect(
+      commandMatchesDeletedPath(
+        "./.claude/hooks/inject-spec-context.py --mode read",
+        paths,
+      ),
+    ).toBe(true);
+    for (const command of [
+      "echo .claude/hooks/inject-spec-context.py --mode read",
+      "python3 lint.py .claude/hooks/inject-spec-context.py",
+      "python3 .claude/hooks/inject-spec-context.py && echo keep",
+      "python3 .claude/hooks/inject-spec-context.py; echo keep",
+      "python3 .claude/hooks/inject-spec-context.py\necho keep",
+      "python3 .claude/hooks/inject-spec-context.py --mode $(echo keep)",
+    ]) {
+      expect(commandMatchesDeletedPath(command, paths), command).toBe(false);
+    }
   });
 
   it("matches only direct children of the target hook directory", () => {

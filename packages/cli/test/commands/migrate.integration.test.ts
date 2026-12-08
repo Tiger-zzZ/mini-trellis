@@ -518,9 +518,16 @@ describe("migrate", () => {
     expect(codex.match(/session-start\.py/g)).toHaveLength(1);
   });
 
-  it.each(["present on disk", "already missing"])(
-    "scrubs non-allowlisted Claude inject-spec-context.py hooks when script is %s",
-    async (scriptState) => {
+  it.each([
+    ["present on disk", ""],
+    ["already missing", ""],
+    ["present on disk", " --mode read"],
+    ["already missing", " --mode read"],
+  ])(
+    "scrubs non-allowlisted Claude inject-spec-context.py hooks when script is %s with args '%s'",
+    async (scriptState, scriptArgs) => {
+      const legacyCommand =
+        "python .claude/hooks/inject-spec-context.py" + scriptArgs;
       removeAll(tmpDir);
       fs.rmSync(path.join(tmpDir, ".trellis/tasks"), {
         recursive: true,
@@ -559,7 +566,7 @@ describe("migrate", () => {
                   hooks: [
                     {
                       type: "command",
-                      command: "python .claude/hooks/inject-spec-context.py",
+                      command: legacyCommand,
                     },
                   ],
                 },
@@ -568,7 +575,7 @@ describe("migrate", () => {
                   hooks: [
                     {
                       type: "command",
-                      command: "python .claude/hooks/inject-spec-context.py",
+                      command: legacyCommand,
                     },
                   ],
                 },
@@ -579,7 +586,7 @@ describe("migrate", () => {
                   hooks: [
                     {
                       type: "command",
-                      command: "python .claude/hooks/inject-spec-context.py",
+                      command: legacyCommand,
                     },
                     {
                       type: "command",

@@ -7,9 +7,8 @@
  * - `fullyEmpty` is true when, after stripping every trellis-managed value,
  *   nothing meaningful is left. The caller deletes the file in that case.
  *
- * Manifest path matching (for hooks.json scrubbers) uses substring containment
- * on the resolved `command` string. The leading `python3 ` / `python ` prefix
- * does not matter — we just look for the manifest-relative file path.
+ * Hook commands match their invoked script path. Compound shell commands and
+ * commands that only mention a script are preserved for manual review.
  */
 
 import { getConfigTemplate as getCodexConfigTemplate } from "../templates/codex/index.js";
@@ -23,10 +22,12 @@ export type HookPathMatcher = string | ((normalizedPath: string) => boolean);
 
 /**
  * Extract the normalized POSIX script path from a direct or Python-invoked
- * hook command. Returns null for shell wrappers, non-Python commands, unknown
- * interpreter flags, or commands passing extra arguments after the script path.
+ * hook command, including ordinary script arguments. Returns null for compound
+ * shell commands, non-Python commands, and unknown interpreter flags.
  */
 export function extractInvokedScriptPath(command: string): string | null {
+  const unquoted = command.replace(/"[^"]*"|'[^']*'/g, "");
+  if (/[;&|<>\r\n]/.test(unquoted) || /\$\(|`/.test(command)) return null;
   const tokens = (
     command.trim().match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []
   ).map((token) => token.replace(/^(["'])(.*)\1$/s, "$2"));
@@ -37,8 +38,9 @@ export function extractInvokedScriptPath(command: string): string | null {
   if (
     !executable ||
     !/^(?:python(?:\d+(?:\.\d+)*)?|py)(?:\.exe)?$/i.test(executable)
-  )
-    return null;
+  ) {
+    return tokens[0]?.endsWith(".py") ? normalize(tokens[0]) : null;
+  }
   let index = 1;
   while (index < tokens.length && tokens[index].startsWith("-")) {
     const flag = tokens[index];
@@ -46,7 +48,7 @@ export function extractInvokedScriptPath(command: string): string | null {
     else if (/^-(?:[uIBEsS]+|[23](?:\.\d+)?|[XW].+)$/.test(flag)) index += 1;
     else return null;
   }
-  return index === tokens.length - 1 ? normalize(tokens[index]) : null;
+  return normalize(tokens[index]);
 }
 
 function pathMatchesMatcher(
