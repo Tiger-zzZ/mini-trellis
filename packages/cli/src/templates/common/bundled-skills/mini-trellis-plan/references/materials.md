@@ -10,7 +10,7 @@ If a project already allows testing on a copy of a dataset, use that decision. S
 
 ## Keep acceptance distinct from activities
 
-Make the agreed outcome, acceptance and current next action easy to find near the start of the plan. Fold resolved questions into the relevant decisions, preserving constraints and sources. Distinguish these decisions from the implementation route, which the agent may adjust within the agreed scope. Each required outcome needs a check or source of evidence and an honest current state. Work packages describe how to get there; finishing a package does not by itself pass the outcome's acceptance. Keep findings as reasons and progress as history, rather than duplicating this current state. Adapt headings to the project and keep old paths and valid material.
+Keep the current verdict and next action short and easy to find. Put detailed commands and acceptance checks in the adjacent work section. Fold resolved questions into the relevant decisions, preserving constraints and sources. Distinguish these decisions from the implementation route, which the agent may adjust within the agreed scope. Each required outcome needs a check or source of evidence and an honest current state. Work packages describe how to get there; finishing a package does not by itself pass the outcome's acceptance. Keep findings as reasons and progress as history, rather than duplicating this current state. Adapt headings to the project and keep old paths and valid material.
 
 ## Example: resume an interrupted import
 
@@ -21,7 +21,7 @@ Make the agreed outcome, acceptance and current next action easy to find near th
 
 ## Agreed outcome and boundaries
 
-Preserve accepted rows when the operator resumes the same input. A different input starts independently. Keep the existing command and receipt format. These decisions resolve the earlier choice between a new resume command and fixing the existing entry; see [receipt identity and the current retry path](findings.md).
+Operators resume an interrupted input with the usual import command. Already accepted rows are applied once. A different input starts independently. The project already records which rows each input accepted. See [receipt identity and the current retry path](findings.md).
 
 ## Outcome and acceptance
 
@@ -31,11 +31,11 @@ Preserve accepted rows when the operator resumes the same input. A different inp
 | Another input is handled independently | Run the same rows under another input ID and verify both are applied | Unverified |
 
 ## Current state and next action
-The scope is agreed. Implementation and both checks are pending. The first deliverable is a working same-input resume through `python -m importer fixtures/two-rows.csv --input-id sample-1`. Check that the fixture and receipt store match the evidence below, then fix the existing retry path. Interrupt after the first accepted row, rerun that same command and inspect the applied rows. Reuse the first receipt; do not apply that row again. The different-input check remains required before final delivery.
+Both checks are pending. First fix and verify same-input resume through the import command below.
 
 ## Recommended route and work
 
-The receipt store already distinguishes inputs; the retry path misses that lookup. Reuse the store in the existing entry rather than add a second command or format. The implementation sequence can change within the agreed outcome. Exercise same-input resume, then run the fixture with another input ID and verify both rows apply independently. Fix failures within this scope and rerun the affected check. Finish when both results are evidenced. If a required environment is unavailable, record the specific gap and the condition needed to resume.
+Run `python -m importer fixtures/two-rows.csv --input-id sample-1`. Interrupt after the first receipt and rerun the same command. Inspect the applied rows for duplicates. Use the existing receipt lookup in the retry path and repeat the failing check. Run the same fixture under another input ID to verify it applies both rows independently. Finish when both checks pass.
 ```
 
 **findings.md**

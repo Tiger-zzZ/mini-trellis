@@ -166,6 +166,35 @@ describe.skipIf(spawnSync("python3", ["--version"]).status !== 0)(
       });
     });
 
+    it("asks for the source when the current section is empty or contains only an anchor", () => {
+      const source = "docs/plan.md";
+      for (const body of ["", '<a id="meeting"></a>']) {
+        put(source, `# Delivery\n## 当前状态与下一步\n\n${body}\n\n## Meeting\nOld decision.`);
+        expect(run("select", source).status).toBe("selected");
+        expect(run("selected")).toMatchObject({
+          source, excerpt: "Delivery", excerpt_omitted: true,
+        });
+      }
+    });
+
+    it("skips folded history and defers to the source for a folded current condition", () => {
+      const source = "docs/plan.md";
+      const history = [
+        "<details><summary>Earlier handoff</summary>",
+        "<DETAILS open><summary>Draft</summary>",
+        "## Next action", "Ship English.", "</DETAILS>", "</details>",
+      ].join("\n");
+      put(source, `# Delivery\n## Earlier work\n${history}\n## 当前结论与下一步\n先交中文。`);
+      expect(run("select", source).status).toBe("selected");
+      expect(run("selected")).toMatchObject({
+        source, excerpt: "Delivery\n\n## 当前结论与下一步\n先交中文。", excerpt_omitted: false,
+      });
+      put(source, `# Delivery\n## 当前状态\n先交中文。\n${history}`);
+      expect(run("selected")).toMatchObject({
+        source, excerpt: "Delivery", excerpt_omitted: true,
+      });
+    });
+
     it("keeps a copied binding isolated from a second worktree with the same session id", () => {
       put("docs/plan.md", "# First checkout");
       expect(run("select", "docs/plan.md").status).toBe("selected");

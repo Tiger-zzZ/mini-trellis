@@ -30,7 +30,7 @@
 
 **New in v0.4.6.** Repairs leftover Trellis hook registrations during migration, including calls with script arguments and registrations whose scripts are already missing. [Release notes](docs/releases/v0.4.6.md)
 
-**0.5 local candidate.** Turn project discussions into a plan with a recommended route and clear acceptance, then use Task to carry it through the normal entry to verified delivery. [Candidate notes](docs/releases/v0.5.0-local.6.md) · [Plan and Task](docs/using.md#follow-a-plan)
+**0.5 local candidate.** Turn project discussions into a plan with a recommended route and clear acceptance, then use Task to carry it through the normal entry to verified delivery. [Candidate notes](docs/releases/v0.5.0-local.7.md) · [Plan and Task](docs/using.md#follow-a-plan)
 
 | Capability | How you use it |
 | --- | --- |

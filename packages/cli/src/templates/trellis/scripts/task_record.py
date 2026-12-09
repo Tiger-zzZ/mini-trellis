@@ -123,12 +123,13 @@ def plan_excerpt(text: str) -> tuple[str, bool]:
     sections: list[list[str]] = []
     active: list[str] | None = None
     fence = ""
+    details_depth = 0
     historical_document = False
     labels: set[str] = set()
     ambiguous = False
     current_heading = re.compile(
         r"current (?:state|status)(?: and next (?:action|step))?|"
-        r"next (?:action|steps?)|当前(?:状态|进度|工作)(?:[与和及、]下一步)?|"
+        r"next (?:action|steps?)|当前(?:状态|进度|工作|结论)(?:[与和及、]下一步)?|"
         r"现状|下一步(?:行动|动作)?", re.I,
     )
     for raw in text.splitlines():
@@ -147,6 +148,17 @@ def plan_excerpt(text: str) -> tuple[str, bool]:
             if active is not None:
                 active.append(raw)
             continue
+        folds = re.findall(r"<(/?)details(?=[\s>]|$)", raw, re.I)
+        if details_depth or folds:
+            # A fold inside the current section may contain a condition on the action.
+            if active is not None:
+                ambiguous = True
+            for closing in folds:
+                if closing and not details_depth:
+                    ambiguous = True
+                else:
+                    details_depth += -1 if closing else 1
+            continue
         heading = re.match(r"^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$", raw)
         if heading and len(heading[1]) <= 2:
             active = None
@@ -163,12 +175,15 @@ def plan_excerpt(text: str) -> tuple[str, bool]:
                 labels.update(keys)
                 active = [raw]
                 sections.append(active)
-        elif active is not None:
+        elif active is not None and not re.fullmatch(r"<a\b[^>]*>\s*</a\s*>", stripped, re.I):
             active.append(raw)
     excerpt = title if len(title) <= MAX_EXCERPT_CHARS else ""
-    omitted = not sections or ambiguous or not excerpt
+    omitted = not sections or ambiguous or bool(details_depth) or not excerpt
     if not ambiguous:
         for section in sections:
+            if not any(line.strip() for line in section[1:]):
+                omitted = True
+                continue
             block = "\n".join(section).strip()
             candidate = "\n\n".join(filter(None, [excerpt, block]))
             if len(candidate) > MAX_EXCERPT_CHARS:

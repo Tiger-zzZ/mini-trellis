@@ -1,11 +1,11 @@
 ---
 name: mini-trellis-task
-description: Select, resume, check progress or hand off a user-selected plan (跟进、继续、交接). Resolve ambiguous goals before acting. Maintain the original task materials across sessions.
+description: Track, execute, resume, check progress or hand off an existing plan (按计划执行、跟进、继续、交接). Use the plan's original path across sessions.
 ---
 
-Use the user's current intent. A status request is read-only. A discussion stays a discussion. Handle an unrelated edit directly. For new or substantially revised plans, use mini-trellis-plan. For authorized execution, establish the current deliverable, normal usage entry and acceptance from the selected plan. Check only prerequisites that could change the first action, then produce the planned result. When an unknown would change the route, start with the targeted check that resolves it. The host agent chooses how to investigate, implement, test and review within the agreed outcome.
+Use the user's current intent. For a progress request, report which agreed results have evidence, what remains open and the next action. Keep this check read-only. A discussion stays a discussion. Handle an unrelated edit directly. For new or substantially revised plans, use mini-trellis-plan. For authorized execution, establish the current deliverable, normal usage entry and acceptance from the selected plan. Check only prerequisites that could change the first action, then produce the planned result. When an unknown would change the route, start with the targeted check that resolves it. The host agent chooses how to investigate, implement, test and review within the agreed outcome.
 
-Use an explicit path or the plan already selected for this host session. In a fresh session, “continue” alone needs a target even if only one plan is open. For an explicit name, read each plausible candidate and pair its actual goal with its path. If different goals match, present the choices and wait before running business commands or writing task files. Preserve the user's deferred scope.
+Use the plan at the user's explicit path, including a project Markdown file under `docs/`, or the plan selected for this host session. In a fresh session, “continue” alone needs a target even if only one plan is open. For an explicit name, read each plausible candidate and pair its actual goal with its path. If different goals match, present the choices and wait before running business commands or writing task files. Preserve the user's deferred scope.
 
 When the user selects or asks to track a plan, bind its original path with the installed helper in Claude Code or Codex. See [session selection](references/file-operations.md). The binding only locates the plan. Reopen the source at resume. With no reliable session identity or hook, use the explicit plan path. Across hosts select the same project file.
 
@@ -13,7 +13,7 @@ Read the specific rule, artifact or receipt the first action depends on. Compare
 
 For grouped materials, update the plan when current scope, acceptance, status or the next action changes. Findings need an update only for new reasoning or evidence. Progress needs an update only for useful execution or verification history beyond what the actual receipt already shows. Link rules, test output and receipts at their sources. When a supporting note needs the current task state, link to the plan instead of restating that state.
 
-After a stage changes the evidence, update which required outcomes are satisfied and which remain open. A stage can be finished while the task still needs work. Keep that distinction and the next action in the original plan, linking the actual receipt rather than repeating its contents.
+When a stage changes the next action or the overall verdict, update the current section of the original plan with that decision and a link to the result. Keep detailed evidence in the actual artifact.
 
 Before ending an execution request, compare the user's requested outcome and agreed acceptance with the real results. If a required result remains open and a feasible next action is within scope and budget, take that action in the same request; a stage report is a progress update, not a reason to return only a recommendation. If this request was to evaluate a route, a supported negative verdict can fulfill it. For an ongoing goal, retire the failed route and pursue an authorized alternative where one exists. Stop at the agreed deliverable, an explicit pause, or a concrete dependency, cost or permission boundary. State which applies and what would allow blocked work to resume. Do not weaken acceptance or defer required work just to close the task.
 

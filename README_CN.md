@@ -30,7 +30,7 @@
 
 **v0.4.6 更新。** 修复从 Trellis 迁移后残留的 hook 注册，支持带脚本参数的调用，旧脚本已删除时也能修复。[版本说明](docs/releases/v0.4.6.md)
 
-**0.5 本地候选。** 把项目讨论收敛成有推荐路线和明确验收的计划，再用 Task 从正常入口推进到有实际结果的交付。[候选说明](docs/releases/v0.5.0-local.6.md) · [Plan 与 Task](docs/using_CN.md#follow-a-plan)
+**0.5 本地候选。** 把项目讨论收敛成有推荐路线和明确验收的计划，再用 Task 从正常入口推进到有实际结果的交付。[候选说明](docs/releases/v0.5.0-local.7.md) · [Plan 与 Task](docs/using_CN.md#follow-a-plan)
 
 | 能力 | 用法 |
 | --- | --- |

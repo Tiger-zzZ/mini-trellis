@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Plan recommends a route from settled decisions and project evidence, resolves answered questions into the plan, and separates agreed outcomes from adjustable implementation. Task starts from the normal usage entry and answers the agreed acceptance with actual results at first delivery. The local candidate is `0.5.0-local.6`.
+- The `0.5.0-local.7` candidate distinguishes creating a mini task from continuing an existing plan at its original path. Task reports progress against agreed outcomes. Session recovery reopens the source for empty current sections or folded conditions and omits folded historical actions from the preview.
+- Plan recommends a route from settled decisions and project evidence, resolves answered questions into the plan, and separates agreed outcomes from adjustable implementation. Task starts from the normal usage entry and answers the agreed acceptance with actual results at first delivery.
 - Plan reads a bundled grilling workflow and keeps outcome acceptance distinct from work packages. Task checks remaining required outcomes before ending and continues feasible authorized work.
 - Includes the v0.4.6 migration fixes for leftover legacy hook registrations, missing scripts and commands that only mention old paths.
 - Integrates the v0.4.5 knowledge-writing rules with task selection and startup recovery. New managed tasks use a month-day directory prefix; existing tasks keep their paths.
