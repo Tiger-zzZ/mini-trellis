@@ -10,7 +10,7 @@ If a project already allows testing on a copy of a dataset, use that decision. S
 
 ## Keep acceptance distinct from activities
 
-Make the outcome, acceptance and current next action easy to find near the start of the plan. Adapt headings to the project and keep old paths and valid material. Each required outcome needs a check or source of evidence and an honest current state. Work packages describe how to get there; finishing a package does not by itself pass the outcome's acceptance. Keep findings as reasons and progress as history, rather than duplicating this current state.
+Make the agreed outcome, acceptance and current next action easy to find near the start of the plan. Fold resolved questions into the relevant decisions, preserving constraints and sources. Distinguish these decisions from the implementation route, which the agent may adjust within the agreed scope. Each required outcome needs a check or source of evidence and an honest current state. Work packages describe how to get there; finishing a package does not by itself pass the outcome's acceptance. Keep findings as reasons and progress as history, rather than duplicating this current state. Adapt headings to the project and keep old paths and valid material.
 
 ## Example: resume an interrupted import
 
@@ -19,7 +19,9 @@ Make the outcome, acceptance and current next action easy to find near the start
 ```markdown
 # Resume an interrupted import
 
-Preserve accepted rows when the operator resumes the same input. A different input starts independently. See [why receipts are scoped to input](findings.md).
+## Agreed outcome and boundaries
+
+Preserve accepted rows when the operator resumes the same input. A different input starts independently. Keep the existing command and receipt format. These decisions resolve the earlier choice between a new resume command and fixing the existing entry; see [receipt identity and the current retry path](findings.md).
 
 ## Outcome and acceptance
 
@@ -29,11 +31,11 @@ Preserve accepted rows when the operator resumes the same input. A different inp
 | Another input is handled independently | Run the same rows under another input ID and verify both are applied | Unverified |
 
 ## Current state and next action
-The scope is agreed. Implementation and both checks are pending. Start at the receipt lookup in the import entry point. A successful first check leaves the second required result open.
+The scope is agreed. Implementation and both checks are pending. The first deliverable is a working same-input resume through `python -m importer fixtures/two-rows.csv --input-id sample-1`. Check that the fixture and receipt store match the evidence below, then fix the existing retry path. Interrupt after the first accepted row, rerun that same command and inspect the applied rows. Reuse the first receipt; do not apply that row again. The different-input check remains required before final delivery.
 
-## Work
+## Recommended route and work
 
-Update receipt lookup, exercise interruption and resume, then verify input isolation. Fix failures within this scope and rerun the affected check. Finish when both results are evidenced. If a required environment is unavailable, record the specific gap and the condition needed to resume.
+The receipt store already distinguishes inputs; the retry path misses that lookup. Reuse the store in the existing entry rather than add a second command or format. The implementation sequence can change within the agreed outcome. Exercise same-input resume, then run the fixture with another input ID and verify both rows apply independently. Fix failures within this scope and rerun the affected check. Finish when both results are evidenced. If a required environment is unavailable, record the specific gap and the condition needed to resume.
 ```
 
 **findings.md**
@@ -41,7 +43,7 @@ Update receipt lookup, exercise interruption and resume, then verify input isola
 ```markdown
 # Findings
 
-The [receipt lookup](../../../src/importer.py) uses both input ID and row ID. A receipt for a different input cannot establish success.
+The [receipt lookup](../../../src/importer.py) uses both input ID and row ID, but the retry path does not consult it before applying a row. This makes reuse of the existing store the recommended route. A receipt for a different input cannot establish success.
 ```
 
 **progress.md** can begin with just an execution-history heading. Add a handoff-relevant observation or link to an actual run when one exists. Preserve the conditions of past results. A current rule lives in its owning source and a receipt in its original report. Keep current task state in the plan.
