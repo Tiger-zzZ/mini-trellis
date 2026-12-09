@@ -28,6 +28,8 @@ Host configuration is merged by field:
 
 If an earlier migration left known `inject-*.py` registrations, preview the repair with `mini-trellis migrate --dry-run`, then run `mini-trellis migrate` again. The repair works even if the retired scripts are already gone and also consolidates duplicate Cursor startup entries.
 
+v0.4.6 aligns hook deletion and configuration cleanup for Claude Code, Codex, and CodeBuddy. Direct Python script calls and Python interpreter calls with ordinary script arguments are recognized. Combined shell commands are preserved for manual review. Text-only mentions in environment values or `echo` commands no longer trigger a legacy-hook error.
+
 ## Where task material goes
 
 Task material moves from `.trellis/tasks/` into research topics:
