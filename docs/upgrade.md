@@ -18,7 +18,7 @@ From v0.4.5, the refreshed remember skill makes journals optional. If your stock
 
 `refresh` preserves your project's `.trellis/spec/guides/mini-memory.md`. If its Recall row says conversations are searched by default, update just that row to say “Project Markdown by default, `--source history` for original turns” and keep your other edits.
 
-The default tag follows the installed release channel (`latest`, `beta`, or `rc`); `--tag 0.4.5` selects a version explicitly. `--dry-run` previews the steps.
+Stable installations update from `latest`. To try 0.5 RC, use `mini-trellis upgrade --tag rc`. RC installations continue on `rc` during ordinary upgrades; `mini-trellis upgrade --tag latest` switches to stable. You can also select an exact version with `--tag 0.5.0-rc.1`. `--dry-run` previews the steps. [Candidate guide](releases/v0.5.0-rc.1.md)
 
 After `npm install -g mini-trellis@latest`, or an `upgrade` started by 0.3.7 or earlier, refresh the project once:
 

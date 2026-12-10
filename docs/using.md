@@ -61,6 +61,8 @@ Then confirm a correction to 4 total attempts for idempotent transient failures,
 <a id="follow-a-plan"></a>
 ## Plan and resume work across sessions
 
+Available in [0.5 RC](releases/v0.5.0-rc.1.md).
+
 In a project with Plan and Task installed, give the agent your goal and the scope of this request.
 
 ```text
@@ -87,7 +89,7 @@ Before repeating a saved check, compare the code, inputs and acceptance it cover
 
 In Claude Code and Codex, the session can remember an explicitly selected plan path when the host provides a reliable session ID. The SessionStart hook restores that location and can include complete current sections from the original file. When the preview is too large or the current sections cannot be identified reliably, it marks the omission and keeps a way to read the original. Large files remain selectable after the path and regular-file checks, with their contents left for the host to read. Use the original path if identity or hook context is unavailable. Select the same file again when moving to another host. A fresh session needs a target for a bare “continue”.
 
-In local tests, Codex CLI 0.159.2 app-server with `gpt-6.2-astra` delivered both the updated plan excerpt and the project knowledge catalog on the first turn after a real compact with a trusted project hook. In a bound session, Task can also look up the selected path. Claude Code 2.1.306 with `gemini-4-neon` delivered an updated excerpt after a real compact. For an ordinary Claude `--resume`, Task reads the selected file to pick up recent changes. On the same Claude Code version, `claude-fable-5-2` saved a scope confirmation to an existing plan and replied on the first request. The Claude installation imports the shared project instructions even when a project already has its own `CLAUDE.md`. For other hosts, installation and refresh were checked. Give the explicit path when trying continuity there.
+The Claude Code installation imports the shared project instructions when a project already has its own `CLAUDE.md`. For other agents, give the original plan path when resuming work.
 
 ## More guides
 

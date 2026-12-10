@@ -61,6 +61,8 @@ mini-trellis mem read "<ref-from-recall>"
 <a id="follow-a-plan"></a>
 ## 从规划到跨会话接续
 
+本节功能通过 [0.5 RC](releases/v0.5.0-rc.1.md#中文)提供。
+
 在装有 Plan 和 Task 的项目里，直接向 Agent 说明目标和本次授权范围。
 
 ```text
@@ -87,7 +89,7 @@ mini-trellis mem read "<ref-from-recall>"
 
 Claude Code 和 Codex 能在取得可靠会话身份时记住用户选定的计划路径。SessionStart hook 恢复原位置，并可附上原文件中完整的当前段落。预览过大或无法可靠辨认当前段时，会说明省略，并保留原文读取入口。大文件通过路径和普通文件检查后仍可选定，正文由宿主工具按需读取。宿主未提供身份或 hook 上下文时，给出原路径即可接续。跨宿主重新选定同一份原计划。新会话只说“继续”且没有目标时，需要先确定计划。
 
-本地实测中，Codex CLI 0.159.2 app-server 搭配 `gpt-6.2-astra`，在项目 hook 受信任时，于真实 compact 后的首轮同时送达更新过的原计划摘要和项目知识目录。已选会话也可由 Task 查询原路径。此前 Claude Code 2.1.306 搭配 `gemini-4-neon`，在真实 compact 后送达了更新过的摘要，普通 `--resume` 恢复后可由 Task 回读原文取得最新改动。同版本 Claude Code 搭配 `claude-fable-5-2` 的已有计划实测中，首次确认完成了范围保存与答复。项目已有自己的 `CLAUDE.md` 时，Claude 安装会通过导入载入共同指令。其他宿主验证到安装与刷新，试用接续时请给出原计划路径。
+项目已有自己的 `CLAUDE.md` 时，Claude Code 安装通过导入载入共同指令。其他 Agent 可通过原计划路径接续。
 
 ## 更多指南
 

@@ -7,7 +7,7 @@
 - Agent 完成代码修复、相称验收、文档更新，以及已获授权的推送、PR 合并、标签和官网发布。会话中的明确授权持续有效，例行后续步骤直接执行。
 - 维护者手动发布 npm。默认流程到代码、标签和官网交付为止；另有明确授权时才代为发布 npm。
 - [代码仓库](https://github.com/Tiger-zzZ/mini-trellis)保存实现、README、双语使用指南、版本说明和本工作流；[官网仓库](https://github.com/mini-trellis/mini-trellis.github.io)保存首页、版式和由指南生成的双语页面。官网链接到本工作流。
-- 两个包的版本以 `packages/core/package.json`、`packages/cli/package.json` 为准，保持一致。标签使用精确的 `vX.Y.Z`，例如 `v0.3.7`。
+- 两个包的版本以 `packages/core/package.json`、`packages/cli/package.json` 为准，保持一致。Git 标签带 `v` 前缀，例如正式版 `v0.5.0`、候选版 `v0.5.0-rc.1`。
 
 ## 1. 确认需求与基线
 
@@ -40,9 +40,11 @@ git diff --check
 
 ## 3. 同步版本与文档
 
-同步两个 package 版本、双语 README、CHANGELOG、`docs/releases/vX.Y.Z.md` 和受影响的使用说明。官网同步中英文首页、版本标识、新版本页、安装/使用/命令/宿主/升级页及导航链接。
+同步两个 package 版本、双语 README、CHANGELOG、对应的 `docs/releases/` 版本说明和受影响的使用指南。公开文档写功能、用法、适用范围和升级步骤，详细执行与验证记录留在已有任务材料，PR 正文概述相关验证。
 
-公开文案直接说明功能、使用步骤和适用范围。验收环境、过程和详细证据放入 PR 或本地验收记录。官网使用正式版本文案；npm 由维护者手动完成，无需写“待发布”等过程状态。历史版本页保留原版本信息。
+RC.1 说明相对上一正式版的主要变化、试用方法和希望收到的反馈；后续 RC 说明相对前一候选的改动。开发期 local 候选说明在首次公开发布前收敛为 RC 说明。
+
+正式版更新官网的默认文档和版本信息。RC 在 README、官网首页或版本目录提供单独的试用入口，主安装命令取正式版。官网候选页链接对应 tag 的使用指南。RC 转正式时同步完整指南与默认版本。
 
 ## 4. 提交与合并 PR
 
@@ -69,6 +71,8 @@ git push origin refs/tags/vX.Y.Z
 
 只推本次标签，并核对远端标签解引用后的提交与主分支一致。发布脚本可能同时 bump、提交和推送；已有目标版本和标签时直接执行对应步骤。
 
+为该标签创建 GitHub Release，正文采用对应的版本说明。RC 勾选 `Pre-release`，正式版作为最新正式发布展示。GitHub 的发布类型和 npm 的 dist-tag 分别核对。
+
 ## 6. 发布官网
 
 在官网仓库最新主分支上创建文档分支，检查页面链接、双语版本与日期、导航及新页面的语言切换。提交并推送，按官网仓库现有流程更新主分支：使用 PR 时核对 head 后合并；沿用直接 Git 推送时，先确认远端基线，再以快进方式推送。
@@ -77,17 +81,22 @@ git push origin refs/tags/vX.Y.Z
 
 ## 7. npm 手动发布与交付
 
-维护者从已标记版本发布，先 `mini-trellis-core`，确认该版本可查询后再发 `mini-trellis`。使用 pnpm 打包/发布，使 CLI 的 `workspace:*` 转为 core 的确切版本。可使用现有 preflight 辅助核对：
+从已标记版本发布，先 `mini-trellis-core`，确认该版本可查询后再发 `mini-trellis`。使用 pnpm 打包/发布，使 CLI 的 `workspace:*` 转为 core 的确切版本。先从版本计算渠道，正式版为 `latest`，`X.Y.Z-rc.N` 为 `rc`：
 
 ```bash
+publish_tag="$(node packages/cli/scripts/release-preflight.js npm-tag)"
 node packages/cli/scripts/release-preflight.js publish-plan
-pnpm --filter mini-trellis-core publish --access public --tag latest
+pnpm --filter mini-trellis-core publish --access public --tag "$publish_tag"
 node packages/cli/scripts/release-preflight.js verify-npm --package core
-pnpm --filter mini-trellis publish --access public --tag latest
+pnpm --filter mini-trellis publish --access public --tag "$publish_tag"
 node packages/cli/scripts/release-preflight.js verify-npm
 ```
 
-以上命令用于稳定版；预发布版按版本后缀选择 dist-tag。发布前查看当前 CI 配置，判断是否有自动发布；标签推送本身不能作为 npm 已发布的依据。
+发布 RC 前记录两个包现有的 `latest`。发布后核对 `rc` 指向目标候选、`latest` 指向先前正式版，并在临时目录用 registry 的候选包检查版本、项目初始化与刷新。
+
+新用户默认安装、正式版用户直接运行 `mini-trellis upgrade` 都取 `latest`。首次试用 RC 需要显式指定 `@rc`、`upgrade --tag rc` 或具体候选版本。已经安装 RC 的用户，当前 CLI 在无参数升级时会继续取 `rc`，可用 `mini-trellis upgrade --tag latest` 切回正式版。
+
+发布前查看当前 CI 配置，判断是否有自动发布；标签推送本身不能作为 npm 已发布的依据。
 
 最终交付列出合并 PR、主分支和 tag 提交、官网部署与链接、关键验证结果及 npm 分工。达到这些条件后结束本次维护。
 

@@ -1,18 +1,14 @@
 # Changelog
 
-## Unreleased
+## v0.5.0-rc.1 — 2026-12-10
 
-- The `0.5.0-local.7` candidate distinguishes creating a mini task from continuing an existing plan at its original path. Task reports progress against agreed outcomes. Session recovery reopens the source for empty current sections or folded conditions and omits folded historical actions from the preview.
-- Plan recommends a route from settled decisions and project evidence, resolves answered questions into the plan, and separates agreed outcomes from adjustable implementation. Task starts from the normal usage entry and answers the agreed acceptance with actual results at first delivery.
-- Plan reads a bundled grilling workflow and keeps outcome acceptance distinct from work packages. Task checks remaining required outcomes before ending and continues feasible authorized work.
-- Includes the v0.4.6 migration fixes for leftover legacy hook registrations, missing scripts and commands that only mention old paths.
-- Integrates the v0.4.5 knowledge-writing rules with task selection and startup recovery. New managed tasks use a month-day directory prefix; existing tasks keep their paths.
-- Adds optional Plan and Task entries. A selected plan records confirmed changes in place and remains the source for later sessions. Complex new plans can keep evidence and execution notes in companion files. See the [English](docs/using.md#follow-a-plan) and [Chinese](docs/using_CN.md#follow-a-plan) examples.
-- Preserves the path to a selected plan when its preview exceeds the SessionStart output budget. Codex and Claude Code have local compact delivery evidence. Other hosts retain their documented explicit entries.
-- Includes Antigravity local history and compact handoff support from the main branch, with compatibility for older project launchers.
-- Repairs missing memory scaffolding on incremental initialization and protects ignored in-place Markdown plans during uninstall.
-- Guides task continuation to reuse validation that still covers the current code, inputs and acceptance, while checking changed behavior and new entry points. Supporting notes link to the plan instead of copying task status.
-- Updates the previous Codex startup context limit without duplicating its hook. Init and refresh preserve custom hook options and user handlers.
+- Plan turns discussion and project knowledge into an executable plan. It asks about choices that affect the outcome and records the agreed scope and acceptance.
+- Task implements or resumes the original plan, reuses applicable verification, and checks actual deliverables against the agreed results. Progress requests report the current state.
+- Creating a mini task uses `.trellis/work/`. Revising or continuing a named Markdown plan uses its original path.
+- Claude Code and Codex restore the selected plan path and a current excerpt when it fits. Other agents can resume from an explicit path.
+- Initialization and refresh install the new skills and preserve custom hook settings. Uninstall checks include task materials.
+
+[Try the release candidate](docs/releases/v0.5.0-rc.1.md).
 
 ## v0.4.6 — 2026-12-08
 

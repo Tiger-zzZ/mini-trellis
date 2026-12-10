@@ -291,7 +291,11 @@ describe.skipIf(process.platform === "win32")(
         hooks.userSetting = "keep";
         write(".codex/hooks.json", JSON.stringify(hooks));
         const original = read(hook);
-        const result = terminal(["upgrade"], answer, fakeNpmEnvironment());
+        const result = terminal(
+          ["upgrade", "--tag", "latest"],
+          answer,
+          fakeNpmEnvironment(),
+        );
         expect(result.status, result.output).toBe(answer === "Y" ? 0 : 1);
         expect(result.output.match(/\[y\/N\]/g) ?? []).toHaveLength(
           condition === "already current" ? 0 : 1,
