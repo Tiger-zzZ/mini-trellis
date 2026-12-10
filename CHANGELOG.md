@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.5.0-rc.1 — 2026-12-10
+
+- Plan turns discussion and project knowledge into an executable plan. It asks about choices that affect the outcome and records the agreed scope and acceptance.
+- Task implements or resumes the original plan, reuses applicable verification, and checks actual deliverables against the agreed results. Progress requests report the current state.
+- Creating a mini task uses `.trellis/work/`. Revising or continuing a named Markdown plan uses its original path.
+- Claude Code and Codex restore the selected plan path and a current excerpt when it fits. Other agents can resume from an explicit path.
+- Initialization and refresh install the new skills and preserve custom hook settings. Uninstall checks include task materials.
+
+[Try the release candidate](docs/releases/v0.5.0-rc.1.md).
+
 ## v0.4.6 — 2026-12-08
 
 - Aligns legacy hook deletion, detection, and configuration cleanup during Trellis migration for Claude Code, Codex, and CodeBuddy.

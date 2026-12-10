@@ -88,11 +88,13 @@ describe("host CLI surface", () => {
 });
 
 describe("remember-only command templates", () => {
-  it("ships remember, update-spec, and session-insight only", () => {
+  it("ships the recording command and the three supporting skills", () => {
     expect(getCommandTemplates().map((t) => t.name)).toEqual(["remember"]);
     expect(getSkillTemplates().map((t) => t.name)).toEqual(["update-spec"]);
     expect(getBundledSkillTemplates().map((t) => t.name)).toEqual([
+      "mini-trellis-plan",
       "mini-trellis-session-insight",
+      "mini-trellis-task",
     ]);
   });
 });

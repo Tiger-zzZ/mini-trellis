@@ -1,6 +1,6 @@
 # Agent setup
 
-All listed integrations can use project Markdown. Startup delivery, raw conversation reading, and compact recovery depend on the platform. This page covers v0.4.5.
+All listed integrations can use project Markdown. Startup delivery, raw conversation reading, and compact recovery depend on the platform. This page covers v0.5.0-rc.1.
 
 ## Capabilities
 
@@ -52,7 +52,7 @@ Use `$mini-trellis-remember`. Project trust and hook trust are checked separatel
 mini-trellis init -u your-name --cursor -y
 ```
 
-Init writes the managed block in `AGENTS.md`, three skills under `.cursor/skills/`, and a `.cursor/hooks.json` that registers only `sessionStart`. Record with the `mini-trellis-remember` skill. Recall with `mini-trellis mem recall`, then `mem read` when the excerpt is missing a condition.
+Init writes the managed block in `AGENTS.md`, the project skills under `.cursor/skills/`, and a `.cursor/hooks.json` that registers only `sessionStart`. Record with the `mini-trellis-remember` skill. Recall with `mini-trellis mem recall`, then `mem read` when the excerpt is missing a condition.
 
 Startup context comes from the current Cursor project, even when the launch environment contains another agent's project path.
 
@@ -141,7 +141,7 @@ Repeated init and refresh preserve user hooks, environment and permissions. Inva
 <a id="zcode"></a>
 ## ZCode (Z.ai)
 
-Install the three project skills under `.agents/skills/`, shared with Codex, and a SessionStart hook in `.zcode/config.json`:
+Install the project skills under `.agents/skills/`, shared with Codex, and a SessionStart hook in `.zcode/config.json`:
 
 ```bash
 mini-trellis init -u your-name --zcode -y
@@ -216,7 +216,7 @@ mini-trellis init -u your-name --kiro -y
 kiro-cli chat --v3
 ```
 
-Open the project and accept Kiro's workspace trust prompt. `.kiro/hooks/mini-trellis.json` registers SessionStart, and `.kiro/skills/` contains remember, session-insight and update-spec. Start a new session to load the short project entry; use `/mini-trellis-remember` to save a confirmed decision and `mini-trellis mem recall <query>` to retrieve it later. After compact, use the saved project notes through `AGENTS.md` and recall.
+Open the project and accept Kiro's workspace trust prompt. `.kiro/hooks/mini-trellis.json` registers SessionStart, and `.kiro/skills/` contains remember, session-insight, update-spec, plan and task. Start a new session to load the short project entry; use `/mini-trellis-remember` to save a confirmed decision and `mini-trellis mem recall <query>` to retrieve it later. After compact, use the saved project notes through `AGENTS.md` and recall.
 
 `refresh --kiro` updates installed assets, and `doctor` checks registration and the latest execution. Existing Trellis projects use `mini-trellis migrate` to replace their Trellis skills, agents and workflow hook with this project entry. Kiro uses the [current standalone hook format](https://kiro.dev/docs/hooks/) and [Agent Skills](https://kiro.dev/docs/skills/).
 
@@ -230,7 +230,7 @@ mini-trellis init -u your-name --antigravity -y
 mini-trellis doctor
 ```
 
-The integration shares remember, session-insight, and update-spec with Codex and ZCode under `.agents/skills/`. Use `/mini-trellis-remember` to save a decision and `mini-trellis mem recall <query>` to find the project rule in a later session.
+The integration shares remember, session-insight, update-spec, plan, and task with Codex and ZCode under `.agents/skills/`. Use `/mini-trellis-remember` to save a decision and `mini-trellis mem recall <query>` to find the project rule in a later session.
 
 The project `.agents/hooks.json` registers `SessionStart` and `PreInvocation` in the `mini-trellis-session-start` group. Check the group in `/hooks` in the CLI or in the desktop Customizations panel, then open a new session. `doctor` reports the installed registration and the last observed execution.
 

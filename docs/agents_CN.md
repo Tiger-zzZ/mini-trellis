@@ -1,6 +1,6 @@
 # Agent 配置
 
-以下集成都可以使用项目 Markdown。启动入口、原始对话读取和 compact 恢复因平台而异。本页对应 v0.4.5。
+以下集成都可以使用项目 Markdown。启动入口、原始对话读取和 compact 恢复因平台而异。本页对应 v0.5.0-rc.1。
 
 <a id="capabilities"></a>
 ## 平台能力
@@ -54,7 +54,7 @@ mini-trellis init -u your-name --codex
 mini-trellis init -u 你的名字 --cursor -y
 ```
 
-init 会写入 `AGENTS.md` 里的托管说明、`.cursor/skills/` 下的三个技能，以及只注册 `sessionStart` 的 `.cursor/hooks.json`。记录用技能 `mini-trellis-remember`。找回用 `mini-trellis mem recall`，摘录缺条件时再 `mem read`。
+init 会写入 `AGENTS.md` 里的托管说明、`.cursor/skills/` 下的项目技能，以及只注册 `sessionStart` 的 `.cursor/hooks.json`。记录用技能 `mini-trellis-remember`。找回用 `mini-trellis mem recall`，摘录缺条件时再 `mem read`。
 
 启动上下文从当前 Cursor 项目读取，即使启动环境还带有其他 Agent 的项目路径。
 
@@ -145,7 +145,7 @@ mini-trellis init -u 你的名字 --codebuddy -y
 <a id="zcode"></a>
 ## ZCode（智谱/Z.ai）
 
-安装与 Codex 共用的 `.agents/skills/` 三项项目技能，并在 `.zcode/config.json` 注册 SessionStart hook：
+安装与 Codex 共用的 `.agents/skills/` 项目技能，并在 `.zcode/config.json` 注册 SessionStart hook：
 
 ```bash
 mini-trellis init -u 你的名字 --zcode -y
@@ -220,7 +220,7 @@ mini-trellis init -u 你的名字 --kiro -y
 kiro-cli chat --v3
 ```
 
-打开项目并按 Kiro 提示信任工作区。`.kiro/hooks/mini-trellis.json` 注册 SessionStart，`.kiro/skills/` 提供 remember、session-insight、update-spec 三项技能。新会话载入简短项目入口；用 `/mini-trellis-remember` 保存已确认结论，后续通过 `mini-trellis mem recall <关键词>` 召回。compact 后通过 `AGENTS.md` 和 recall 继续读取已保存的项目知识。
+打开项目并按 Kiro 提示信任工作区。`.kiro/hooks/mini-trellis.json` 注册 SessionStart，`.kiro/skills/` 提供 remember、session-insight、update-spec、plan 和 task 技能。新会话载入简短项目入口；用 `/mini-trellis-remember` 保存已确认结论，后续通过 `mini-trellis mem recall <关键词>` 召回。compact 后通过 `AGENTS.md` 和 recall 继续读取已保存的项目知识。
 
 `refresh --kiro` 更新项目资产，`doctor` 检查注册与最近执行。已有 Trellis 项目使用 `mini-trellis migrate`，将 Trellis 技能、Agent 配置和流程 Hook 替换为此项目入口。接入采用 Kiro 当前的[独立 Hook 格式](https://kiro.dev/docs/hooks/)与 [Agent Skills](https://kiro.dev/docs/skills/)。
 
@@ -234,7 +234,7 @@ mini-trellis init -u 你的名字 --antigravity -y
 mini-trellis doctor
 ```
 
-与 Codex、ZCode 共用 `.agents/skills/` 中的 remember、session-insight、update-spec。用 `/mini-trellis-remember` 保存决定，后续在新会话用 `mini-trellis mem recall <关键词>` 找到原项目约定。
+与 Codex、ZCode 共用 `.agents/skills/` 中的 remember、session-insight、update-spec、plan 和 task。用 `/mini-trellis-remember` 保存决定，后续在新会话用 `mini-trellis mem recall <关键词>` 找到原项目约定。
 
 项目的 `.agents/hooks.json` 在 `mini-trellis-session-start` 组中注册 `SessionStart` 和 `PreInvocation`。在 CLI 的 `/hooks` 或桌面端自定义面板核对该组，再开启新会话。`doctor` 显示注册与最近观察到的执行。
 

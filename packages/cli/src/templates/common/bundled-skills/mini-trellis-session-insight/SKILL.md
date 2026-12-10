@@ -33,7 +33,7 @@ Full flags: `mini-trellis mem help`.
 
 ## After a hit
 
-Treat output as raw material. Quote it, promote a durable boundary with `mini-trellis-update-spec`, or just use it. Do not invent a task directory.
+Treat output as raw material. Quote it, promote a durable boundary with `mini-trellis-update-spec`, or just use it.
 
 ## Organize selected history (only on request)
 

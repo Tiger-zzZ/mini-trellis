@@ -99,8 +99,10 @@ describe("ZCode project assets", () => {
     await init({ codex: true, zcode: true, yes: true, user: "tester" });
     expect(fs.existsSync(path.join(cwd, ".zcode/skills"))).toBe(false);
     expect(fs.readdirSync(path.join(cwd, ".agents/skills")).sort()).toEqual([
+      "mini-trellis-plan",
       "mini-trellis-remember",
       "mini-trellis-session-insight",
+      "mini-trellis-task",
       "mini-trellis-update-spec",
     ]);
     expect(buildDoctorReport(cwd).platforms.sort()).toEqual(["codex", "zcode"]);

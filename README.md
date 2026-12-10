@@ -30,12 +30,15 @@
 
 **New in v0.4.6.** Repairs leftover Trellis hook registrations during migration, including calls with script arguments and registrations whose scripts are already missing. [Release notes](docs/releases/v0.4.6.md)
 
+**Try 0.5.0-rc.1.** Plan uses your project knowledge to define a task and its acceptance. Task carries the original plan across sessions through to a verifiable result. Install the candidate with `mini-trellis@rc`. [Release notes and setup](docs/releases/v0.5.0-rc.1.md)
+
 | Capability | How you use it |
 | --- | --- |
 | **Keep project knowledge** | Maintain conventions and conclusions in existing README, docs, spec, and research files. Use a journal for dated milestones or handoffs. |
 | **Find the source** | `mem recall` returns excerpts and references from project documents. Use `--source history` for local conversations or `--source all` for both. |
 | **Organize past discussions** | `session-insight` turns selected conversations or text exports into existing project documents. |
 | **Update decisions** | Edit the current topic, retain the reasoning, and link old notes to their replacements. |
+| **Follow a plan across sessions · 0.5 RC** | Use `mini-trellis-plan` to plan against the project and define acceptance. Use `mini-trellis-task` to resume the selected plan. [Example](docs/using.md#follow-a-plan) |
 | **Work across agents** | Different coding tools use the same project Markdown; the platform matrix lists native history support. |
 
 ![How project conventions, research, and verification records are reused in later sessions](https://raw.githubusercontent.com/Tiger-zzZ/mini-trellis/main/docs/assets/knowledge-en.svg)

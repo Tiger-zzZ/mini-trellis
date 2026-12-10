@@ -58,6 +58,39 @@ Give the new session the development request directly. Check the actual implemen
 
 Then confirm a correction to 4 total attempts for idempotent transient failures, keeping the other cases at 1. Update the same topic, retain the source of the earlier decision, and repeat the development request in a fresh session. Ordinary spelling fixes and unconfirmed ideas need no new knowledge entry.
 
+<a id="follow-a-plan"></a>
+## Plan and resume work across sessions
+
+Available in [0.5 RC](releases/v0.5.0-rc.1.md).
+
+In a project with Plan and Task installed, give the agent your goal and the scope of this request.
+
+```text
+Create a task with mini to plan payment callback acceptance for this project. Track it across sessions. For now, just plan.
+```
+
+`mini-trellis-plan` starts with the current context. When it needs background, it follows relevant entries in `.trellis/index.md`. If a gap remains, `mini-trellis mem recall` searches project documents. Use `mem read` when an excerpt omits a condition, or `--source history` to look up original wording or an undocumented decision. The agent checks the relevant implementation and tests and links the governing source to the work or acceptance check it affects. [Search and recall](recall.md)
+
+You can discuss the project over several turns before invoking Plan. Plan reads its bundled grilling workflow, carries forward confirmed decisions, and checks whether the proposed outcome and acceptance really answer your goal. It asks about consequential gaps with a recommendation, then follows dependent choices in later rounds. It does not ask you to repeat settled decisions or look up available project facts. When no material choice remains, it briefly states the outcome and evidence it checked. No separate grill-me invocation or external skill installation is needed.
+
+For example, project rules can establish which callbacks may be retried. Which teams to include in this batch is a business decision. Plan recommends a route and explains which project fact or settled choice supports it. Before handoff, answered questions become decisions with their constraints, sources and acceptance. The original plan distinguishes agreed outcomes from the implementation route the agent may adjust: running a test is an activity; showing that the callback is not applied twice is the result. The first deliverable, normal usage entry and acceptance check stay together. The example request authorizes planning only.
+
+With the creation request above, mini looks for the same goal under `.trellis/work/`. If it finds no match, it creates a plan such as `.trellis/work/12-07-payment-callbacks/task_plan.md` and links any project documents it used. If you already work from `docs/plans/payment.md`, ask “Continue this plan” with that path. Task uses the same file in a fresh session. To change the plan itself, ask Plan to revise that file. For ambiguous names the agent shows the goals and paths before acting.
+
+Keep the current decision and next action near the top of the plan. Detailed results can live in their original report. For complex work, use `findings.md` for new reasoning and `progress.md` for execution history that adds something to the report.
+
+After agreeing the plan, ask Task to carry it out. Task identifies the current deliverable, normal usage entry and acceptance from the plan, checking only prerequisites that could change the first action. It proceeds using applicable evidence; an unknown that changes the route calls for a targeted check first. Its first formal delivery answers each agreed acceptance condition with actual artifacts or results. A stage can finish while required outcomes remain unverified; Task keeps that distinction and continues feasible authorized work in the same execution request. A one-off evaluation can finish with a supported negative verdict. If work is blocked or the agreed budget is exhausted, it reports the concrete gap and resumption condition.
+
+For example, when the user confirms “blue this batch, amber next month,” record that decision in the original plan. If they also ask to implement blue, the plan should already show the confirmed scope when the first code or test change lands. This decision only needs one entry. Add findings when new evidence changes the reasoning. Link existing rules, test reports and business receipts at their sources. Use progress for execution history worth handing off.
+
+In a fresh session ask “Continue `.trellis/work/12-07-payment-callbacks/task_plan.md` using the current rule. Finish blue and leave amber until next month.” `mini-trellis-task` checks the actual artifacts and receipts, reuses valid results and revalidates the affected part. Status is read-only. Discussion follows the user's current question. A handoff includes verified state, remaining work and the original path. Completion requires the deliverable and its applicable checks. Unrelated small edits proceed directly.
+
+Before repeating a saved check, compare the code, inputs and acceptance it covered with the current work. Reuse results that still apply; validate changed behavior and new entry points, and complete required project checks. Other notes can link to the current plan instead of copying its status.
+
+In Claude Code and Codex, the session can remember an explicitly selected plan path when the host provides a reliable session ID. The SessionStart hook restores that location and can include complete current sections from the original file. When the preview is too large or the current sections cannot be identified reliably, it marks the omission and keeps a way to read the original. Large files remain selectable after the path and regular-file checks, with their contents left for the host to read. Use the original path if identity or hook context is unavailable. Select the same file again when moving to another host. A fresh session needs a target for a bare “continue”.
+
+The Claude Code installation imports the shared project instructions when a project already has its own `CLAUDE.md`. For other agents, give the original plan path when resuming work.
+
 ## More guides
 
 <a id="opencode-v1-and-v2"></a>

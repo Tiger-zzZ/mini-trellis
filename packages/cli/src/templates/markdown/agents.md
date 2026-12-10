@@ -21,7 +21,11 @@ When recall excerpts already answer the question with source and qualifiers, cit
 
 Use project knowledge or supply Markdown/text exports when working with earlier ZCode, Kiro, or OMP conversations. To organize selected past sessions or supplied exports into project knowledge, use `mini-trellis-session-insight`, update existing documents, and preserve sources.
 
-mini-trellis does not create or drive tasks.
+Use `mini-trellis-plan` to create a mini task (使用 mini 创建任务) or design a plan. Creating a mini task reuses or creates its plan under `.trellis/work/`, drawing on project documents. When the user asks to revise a specific existing plan, edit that file in place. Use `mini-trellis-task` to track, execute, resume or check the plan the user identifies, including a plan under `docs/`. Handle unrelated requests directly.
+
+When the user confirms a choice or changes the scope of an existing plan, use the host editor to update the affected passage in the original plan. Record what is now agreed, which earlier instruction it supersedes if any, and the limits of the user's authorization. If the user also asks for implementation, save that passage before or in the same edit as the first change to code, tests or other deliverables. If the plan already records the decision and its limits, proceed from it.
+
+Keep a task-only decision in the plan. Link to the source of any governing rule or receipt. If a supporting note still presents the choice as open, point it to the plan and preserve the execution history. Check the affected passage, continue any authorized work, and reply in this turn with the original path, the decision and the actual result or next action.
 
 Managed by mini-trellis. Edits outside this block are preserved.
 <!-- TRELLIS:END -->

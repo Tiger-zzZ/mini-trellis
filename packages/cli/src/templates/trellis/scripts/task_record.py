@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""Associate a host session with its chosen plan and summarize the current source."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path, PureWindowsPath
+import re
+import stat
+import sys
+import tempfile
+from typing import Any
+
+# A read from a freshly installed checkout must not create __pycache__.
+sys.dont_write_bytecode = True
+
+from common.paths import get_repo_root
+from common.recording_lock import recording_lock
+
+MAX_BYTES = 1_000_000  # Per-read budget for bindings and optional plan previews.
+MAX_EXCERPT_CHARS = 320
+WORK = Path(".trellis/work")
+MATERIALS = ("task_plan.md", "findings.md", "progress.md")
+
+
+class RecordError(Exception):
+    def __init__(self, status: str, detail: str, source: str | None = None):
+        super().__init__(detail)
+        self.status = status
+        self.source = source
+
+
+def checked_path(root: Path, source: str) -> Path:
+    parts = source.split("/")
+    if (
+        not source
+        or "\\" in source
+        or Path(source).suffix.lower() != ".md"
+        or any(
+            p in ("", ".", "..")
+            or p.casefold() == ".git"
+            or ":" in p
+            or "\0" in p
+            or PureWindowsPath(p).is_reserved()
+            for p in parts
+        )
+    ):
+        raise RecordError("invalid_source", "Use a project-relative Markdown path.")
+    return checked_location(root, root / source)
+
+
+def checked_location(root: Path, target: Path) -> Path:
+    path = root
+    for part in target.relative_to(root).parts:
+        path = path / part
+        if path.is_symlink() or path.resolve() != path:
+            raise RecordError("invalid_source", "Source crosses a symbolic link.")
+        if path != target and ((path / ".git").exists() or (path / ".trellis").is_dir()):
+            raise RecordError("invalid_source", "Source belongs to a nested project.")
+    return path
+
+
+def read_bytes(path: Path) -> tuple[bytes, bool]:
+    """Bound the read on the same regular file descriptor that was checked."""
+    if not stat.S_ISREG(path.lstat().st_mode):
+        raise RecordError("invalid_source", "Source must be a regular file.")
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+        | getattr(os, "O_BINARY", 0)
+    )
+    with os.fdopen(os.open(path, flags), "rb") as handle:
+        info = os.fstat(handle.fileno())
+        if not stat.S_ISREG(info.st_mode):
+            raise RecordError("invalid_source", "Source must be a regular file.")
+        if info.st_size > MAX_BYTES:
+            return b"", True
+        data = handle.read(MAX_BYTES + 1)
+    return data[:MAX_BYTES], len(data) > MAX_BYTES
+
+
+def decode(data: bytes) -> str:
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise RecordError("invalid_source", "Source must be UTF-8.") from exc
+
+
+HOST_IDS = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID"}
+
+
+def selection_path(root: Path, host: str, session_id: str | None) -> Path:
+    if host not in HOST_IDS or not session_id or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", session_id):
+        raise RecordError("unavailable", "No verified host session identity. Use the explicit plan path.")
+    # Include the checkout in the opaque filename so copied local runtime data cannot bind another worktree.
+    key = hashlib.sha256((str(root) + "\0" + session_id).encode()).hexdigest()
+    return checked_location(root, root / ".trellis" / ".runtime" / "plan-sessions" / host / (key + ".json"))
+
+
+def selected_source(binding: Path) -> str | None:
+    try:
+        data, oversized = read_bytes(binding)
+    except FileNotFoundError:
+        return None
+    if oversized:
+        raise RecordError("invalid_source", "Session selection exceeds its read budget.")
+    try:
+        value = json.loads(decode(data))
+    except ValueError as exc:
+        raise RecordError("invalid_source", "Unreadable session selection.") from exc
+    if not isinstance(value, dict) or not isinstance(value.get("source"), str):
+        raise RecordError("invalid_source", "Unreadable session selection.")
+    return value["source"]
+
+
+def plan_excerpt(text: str) -> tuple[str, bool]:
+    """Include complete, explicit current sections; ambiguous formats use the source."""
+    title = ""
+    sections: list[list[str]] = []
+    active: list[str] | None = None
+    fence = ""
+    details_depth = 0
+    historical_document = False
+    labels: set[str] = set()
+    ambiguous = False
+    current_heading = re.compile(
+        r"current (?:state|status)(?: and next (?:action|step))?|"
+        r"next (?:action|steps?)|当前(?:状态|进度|工作|结论)(?:[与和及、]下一步)?|"
+        r"现状|下一步(?:行动|动作)?", re.I,
+    )
+    for raw in text.splitlines():
+        stripped = raw.strip()
+        marker = re.match(r"^(`{3,}|~{3,})", stripped)
+        if marker:
+            token = marker[1]
+            if not fence:
+                fence = token
+            elif token[0] == fence[0] and len(token) >= len(fence):
+                fence = ""
+            if active is not None:
+                active.append(raw)
+            continue
+        if fence:
+            if active is not None:
+                active.append(raw)
+            continue
+        folds = re.findall(r"<(/?)details(?=[\s>]|$)", raw, re.I)
+        if details_depth or folds:
+            # A fold inside the current section may contain a condition on the action.
+            if active is not None:
+                ambiguous = True
+            for closing in folds:
+                if closing and not details_depth:
+                    ambiguous = True
+                else:
+                    details_depth += -1 if closing else 1
+            continue
+        heading = re.match(r"^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$", raw)
+        if heading and len(heading[1]) <= 2:
+            active = None
+            label = heading[2]
+            if not title:
+                title = label
+            if len(heading[1]) == 1:
+                historical_document = bool(re.search(r"history|historical|archive|历史|归档", label, re.I))
+            if not historical_document and current_heading.fullmatch(label):
+                keys = {"next"} if re.match(r"next|下一步", label, re.I) else {"current"}
+                if re.search(r" and next |[与和及、]下一步", label, re.I):
+                    keys.add("next")
+                ambiguous = ambiguous or bool(keys & labels)
+                labels.update(keys)
+                active = [raw]
+                sections.append(active)
+        elif active is not None and not re.fullmatch(r"<a\b[^>]*>\s*</a\s*>", stripped, re.I):
+            active.append(raw)
+    excerpt = title if len(title) <= MAX_EXCERPT_CHARS else ""
+    omitted = not sections or ambiguous or bool(details_depth) or not excerpt
+    if not ambiguous:
+        for section in sections:
+            if not any(line.strip() for line in section[1:]):
+                omitted = True
+                continue
+            block = "\n".join(section).strip()
+            candidate = "\n\n".join(filter(None, [excerpt, block]))
+            if len(candidate) > MAX_EXCERPT_CHARS:
+                omitted = True
+            else:
+                excerpt = candidate
+    return excerpt, omitted
+
+
+def restore_plan(root: Path, host: str, session_id: str | None) -> dict[str, Any]:
+    binding = selection_path(root, host, session_id)
+    source = selected_source(binding)
+    if source is None:
+        return {"status": "unbound"}
+    try:
+        data, oversized = read_bytes(checked_path(root, source))
+        text = "" if oversized else decode(data)
+    except FileNotFoundError:
+        return {"status": "missing", "source": source}
+    except RecordError as exc:
+        raise RecordError(exc.status, str(exc), source) from exc
+    excerpt, omitted = plan_excerpt(text)
+    return {"status": "selected", "source": source, "excerpt": excerpt,
+            "excerpt_omitted": oversized or omitted}
+
+
+def change_selection(root: Path, host: str, source: str, operation: str, receipt: dict[str, Any]) -> None:
+    binding = selection_path(root, host, os.environ.get(HOST_IDS[host]))
+    with recording_lock(root):
+        current = selected_source(binding)
+        if operation == "unselect":
+            if current != source:
+                receipt.update(status="unchanged", publication="not_committed")
+                return
+            binding.unlink()
+            receipt.update(status="unselected", publication="committed")
+            return
+        path = checked_path(root, source)
+        if path.parent.parent == root / WORK and path.name in MATERIALS[1:] and (path.parent / MATERIALS[0]).is_file():
+            raise RecordError("invalid_source", "Select this task's task_plan.md.")
+        # Check the source using the same descriptor. A large plan still has a valid location.
+        data, oversized = read_bytes(path)
+        if not oversized:
+            decode(data)
+        if current == source:
+            receipt.update(status="selected", publication="not_committed")
+            return
+        binding.parent.mkdir(parents=True, exist_ok=True)
+        fd, name = tempfile.mkstemp(dir=binding.parent)
+        temp = Path(name)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump({"source": source}, handle, ensure_ascii=False)
+                handle.flush()
+                os.fsync(handle.fileno())
+            checked_location(root, binding)
+            receipt["publication"] = "unknown"
+            os.replace(temp, binding)
+            receipt.update(status="selected", publication="committed")
+        finally:
+            temp.unlink(missing_ok=True)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="operation", required=True)
+    for name in ("select", "selected", "unselect"):
+        selection = commands.add_parser(name)
+        selection.add_argument("--host", choices=HOST_IDS, required=True)
+        if name != "selected":
+            selection.add_argument("--source", required=True)
+    args = parser.parse_args()
+    root = get_repo_root()
+    receipt: dict[str, Any] = {"root": str(root)}
+    writing = args.operation != "selected"
+    if writing:
+        receipt.update(source=args.source, publication="not_committed")
+    ok = False
+    try:
+        if not (root / ".trellis").is_dir() or (root / ".trellis").is_symlink():
+            raise RecordError("invalid_source", "Current checkout is not initialized.")
+        if writing:
+            change_selection(root, args.host, args.source, args.operation, receipt)
+        else:
+            receipt.update(restore_plan(root, args.host, os.environ.get(HOST_IDS[args.host])))
+        ok = True
+    except RecordError as exc:
+        receipt.update(status=exc.status, detail=str(exc))
+        if exc.source:
+            receipt["source"] = exc.source
+    except TimeoutError as exc:
+        receipt.update(status="lock_timeout", detail=str(exc))
+    except FileNotFoundError as exc:
+        receipt.update(status="not_found", detail=str(exc))
+    except RecursionError:
+        receipt.update(status="invalid_source", detail="Unreadable session selection.")
+    except OSError as exc:
+        receipt.update(status="write_failed" if writing else "read_failed", detail=str(exc))
+    # Keep plan text readable in terminal output, including on Windows.
+    reply = json.dumps(receipt, ensure_ascii=False) + "\n"
+    sys.stdout.buffer.write(reply.encode("utf-8", errors="backslashreplace"))
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

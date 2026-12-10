@@ -308,6 +308,11 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
     fs.mkdirSync(dir);
     const lengths: number[] = [];
     for (const count of [0, 100, 1000]) {
+      if (count === 100) {
+        const work = path.join(tmpDir, ".trellis/work");
+        fs.mkdirSync(work);
+        fs.writeFileSync(path.join(work, "private-payment.md"), "# Unselected plan\n");
+      }
       for (let i = 0; i < count; i++)
         fs.writeFileSync(
           path.join(dir, `topic-${i}.md`),
@@ -315,7 +320,7 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
         );
       const text = hook("claude", `topics-${count}`).text;
       lengths.push(text.length);
-      expect(text).not.toContain("Private topic body");
+      expect(text).not.toMatch(/Private topic body|private-payment|Unselected plan/);
       expect(text.length).toBeLessThan(1600);
     }
     expect(new Set(lengths).size).toBe(1);
@@ -614,6 +619,166 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
     expect(result.status).toBe(0);
     expect(text.length).toBeLessThan(4000);
     expect(text).not.toContain("topic-999.md");
+  });
+
+  it("restores only the selected host session and checkout, using the current plan text", () => {
+    const helper = path.join(tmpDir, ".trellis/scripts/task_record.py");
+    fs.writeFileSync(
+      path.join(tmpDir, "first.md"),
+      "# One\n## Next step\nOld scope",
+    );
+    fs.writeFileSync(
+      path.join(tmpDir, "second.md"),
+      "# Two\n## Next step\nOther scope",
+    );
+    const command = (
+      host: string,
+      id: string,
+      args: string[],
+      cwd = tmpDir,
+    ) => {
+      const result = spawnSync("python3", [helper, ...args, "--host", host], {
+        cwd,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          CODEX_THREAD_ID: host === "codex" ? id : "",
+          CLAUDE_CODE_SESSION_ID: host === "claude" ? id : "",
+          TRELLIS_CONTEXT_ID: "unrelated-legacy-context",
+        },
+      });
+      return JSON.parse(result.stdout) as { status: string; source?: string };
+    };
+    expect(
+      command("codex", "", ["select", "--source", "first.md"]).status,
+    ).toBe("unavailable");
+    expect(command("codex", "a", ["selected"]).status).toBe("unbound");
+    expect(
+      fs.existsSync(path.join(tmpDir, ".trellis/.runtime/plan-sessions")),
+    ).toBe(false);
+    expect(
+      command("codex", "a", ["select", "--source", "first.md"]).status,
+    ).toBe("selected");
+    expect(
+      command("codex", "b", ["select", "--source", "second.md"]).status,
+    ).toBe("selected");
+    expect(command("claude", "a", ["selected"]).status).toBe("unbound");
+    fs.writeFileSync(
+      path.join(tmpDir, "first.md"),
+      "# One\n## Next step\nFresh receipt code 493",
+    );
+    const restored = hook("codex", "a", "compact").text;
+    expect(restored).toContain("Fresh receipt code 493");
+    expect(restored).toContain("Journal entries are optional.");
+    expect(hook("codex", "b", "resume").text).toContain("Other scope");
+    expect(hook("codex", "new", "startup").text).not.toContain(
+      "Selected plan:",
+    );
+    expect(hook("codex", "a", "clear").text).not.toContain("Selected plan:");
+    const other = path.join(tmpDir, "other-checkout");
+    fs.mkdirSync(other);
+    fs.cpSync(path.join(tmpDir, ".trellis"), path.join(other, ".trellis"), {
+      recursive: true,
+    });
+    expect(command("codex", "a", ["selected"], other).status).toBe("unbound");
+    const directory = path.join(
+      tmpDir,
+      ".trellis/.runtime/plan-sessions/codex",
+    );
+    const bindings = fs
+      .readdirSync(directory)
+      .map(
+        (f) =>
+          JSON.parse(
+            fs.readFileSync(path.join(directory, f), "utf8"),
+          ) as unknown,
+      );
+    expect(bindings).toEqual(
+      expect.arrayContaining([{ source: "first.md" }, { source: "second.md" }]),
+    );
+    expect(
+      command("codex", "a", ["unselect", "--source", "second.md"]).status,
+    ).toBe("unchanged");
+    expect(command("codex", "a", ["selected"]).source).toBe("first.md");
+    fs.unlinkSync(path.join(tmpDir, "first.md"));
+    expect(command("codex", "a", ["selected"]).status).toBe("missing");
+    command("codex", "a", ["unselect", "--source", "first.md"]);
+    expect(command("codex", "a", ["selected"]).status).toBe("unbound");
+  });
+
+  it("preserves the selected locator through plan and hook budgets", () => {
+    const source = "docs/plan.md";
+    const dest = path.join(tmpDir, source);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, "# Plan\n## Current state\nEnglish is deferred.\n");
+    const selected = spawnSync("python3", [
+      path.join(tmpDir, ".trellis/scripts/task_record.py"),
+      "select", "--host", "codex", "--source", source,
+    ], { cwd: tmpDir, encoding: "utf8", env: { ...process.env, CODEX_THREAD_ID: "budget" } });
+    expect(JSON.parse(selected.stdout).status).toBe("selected");
+    fs.writeFileSync(dest, Buffer.alloc(1_000_001, "a"));
+    const backend = path.join(tmpDir, ".trellis/spec/backend");
+    fs.mkdirSync(backend, { recursive: true });
+    fs.writeFileSync(path.join(backend, "index.md"), "# Backend\n");
+    const packages = Array.from({ length: 180 }, (_, i) =>
+      `  long-workspace-package-${i}:\n    path: pkgs/p${i}`);
+    fs.writeFileSync(path.join(tmpDir, ".trellis/config.yaml"), ["packages:", ...packages].join("\n"));
+    const text = hook("codex", "budget", "compact").text;
+    expect(text).toContain("Selected plan: docs/plan.md");
+    expect(text).toContain("Plan preview omitted");
+    expect(text).toContain("context truncated");
+    expect(text.length).toBeLessThanOrEqual(4000);
+    expect(hook("codex", "unbound", "compact").text).not.toContain("Selected plan:");
+  });
+
+  it("offers the session lookup when an escaped path cannot fit the hook output", () => {
+    const source = [...Array.from({ length: 5 }, () => "&".repeat(140)), "&".repeat(140) + ".md"].join("/");
+    const dest = path.join(tmpDir, source);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, "# Plan\n## Next step\nCheck the receipt.\n");
+    const selected = spawnSync("python3", [
+      path.join(tmpDir, ".trellis/scripts/task_record.py"),
+      "select", "--host", "codex", "--source", source,
+    ], { cwd: tmpDir, encoding: "utf8", env: { ...process.env, CODEX_THREAD_ID: "long-path" } });
+    expect(JSON.parse(selected.stdout).status).toBe("selected");
+    const text = hook("codex", "long-path", "compact").text;
+    expect(text).toContain("A plan is selected for this session.");
+    expect(text).toContain("task_record.py selected --host codex");
+    expect(text.length).toBeLessThanOrEqual(4000);
+  });
+
+  it("allows an existing standalone progress plan to be selected while keeping a grouped task on its plan", () => {
+    const folder = ".trellis/work/reconciliation";
+    fs.mkdirSync(path.join(tmpDir, folder), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmpDir, folder, "progress.md"),
+      "# Reconcile receipts",
+    );
+    const select = () =>
+      spawnSync(
+        "python3",
+        [
+          path.join(tmpDir, ".trellis/scripts/task_record.py"),
+          "select",
+          "--host",
+          "claude",
+          "--source",
+          folder + "/progress.md",
+        ],
+        {
+          cwd: tmpDir,
+          encoding: "utf8",
+          env: { ...process.env, CLAUDE_CODE_SESSION_ID: "legacy" },
+        },
+      );
+    expect(JSON.parse(select().stdout)).toMatchObject({ status: "selected" });
+    fs.writeFileSync(
+      path.join(tmpDir, folder, "task_plan.md"),
+      "# Grouped plan",
+    );
+    expect(JSON.parse(select().stdout)).toMatchObject({
+      status: "invalid_source",
+    });
   });
 
   it("keeps startup dedupe state separate for parallel host sessions", () => {

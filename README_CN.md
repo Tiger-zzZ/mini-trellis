@@ -30,9 +30,12 @@
 
 **v0.4.6 更新。** 修复从 Trellis 迁移后残留的 hook 注册，支持带脚本参数的调用，旧脚本已删除时也能修复。[版本说明](docs/releases/v0.4.6.md)
 
+**0.5.0-rc.1 开放试用。** Plan 结合项目知识澄清目标与验收，Task 沿原计划跨会话推进到可核对的交付。指定 `mini-trellis@rc` 即可安装候选版。[版本说明与安装](docs/releases/v0.5.0-rc.1.md#中文)
+
 | 能力 | 用法 |
 | --- | --- |
 | **保存项目知识** | 在已有 README、docs、spec 和 research 中维护约定与结论，按需记录里程碑和交接。 |
+| **跨会话跟进计划 · 0.5 RC** | 用 `mini-trellis-plan` 结合项目现状规划并确定验收，用 `mini-trellis-task` 维护或接续选定的原计划。[示例](docs/using_CN.md#follow-a-plan) |
 | **统一检索来源** | `mem recall` 默认查项目文档，返回摘录、路径与引用。用 `--source history` 查本地对话，或用 `--source all` 两者同查。 |
 | **整理历史讨论** | `session-insight` 将选定会话或文本导出整理到已有项目文档。 |
 | **持续更新决定** | 修改原主题，保留调研依据；整篇替换时记录新旧笔记的关系。 |

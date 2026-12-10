@@ -11,6 +11,7 @@ import chalk from "chalk";
 import inquirer from "inquirer";
 
 import { resolveDroidHooksPath } from "../utils/droid-hooks.js";
+import { workflowDocumentTemplates } from "../configurators/workflow.js";
 import { DIR_NAMES } from "../constants/paths.js";
 import {
   collectPlatformTemplates,
@@ -59,7 +60,7 @@ function renderPlan(cwd: string, plan: ManagedRemovalPlan): void {
   if (plan.removeTrellisDir && fs.existsSync(trellisDir)) {
     console.log(
       `  ${chalk.red("-")} ${DIR_NAMES.WORKFLOW}/  ${chalk.gray(
-        "(entire directory — including specs, research, and journals)",
+        "(entire directory — including specs, research, journals, and native task plans)",
       )}`,
     );
   }
@@ -95,20 +96,63 @@ async function promptContinue(): Promise<boolean> {
 
 export function collectUncommittedTrellisData(cwd: string): string[] {
   const w = DIR_NAMES.WORKFLOW;
-  const userDataDirs = [`${w}/spec`, `${w}/research`, `${w}/workspace`];
-  try {
-    const out = execFileSync(
-      "git",
-      ["-C", cwd, "status", "--porcelain", "--", ...userDataDirs],
-      { encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"] },
+  const dataDirs = ["spec", "research", "workspace", "work"].map(
+    (d) => `${w}/${d}`,
+  );
+  const scope = [...dataDirs, `:(glob,icase)${w}/**/*.md`];
+  const templates = workflowDocumentTemplates();
+  function reproducible(rel: string): boolean {
+    const expected = templates.get(rel);
+    if (expected === undefined) return false;
+    const file = path.join(cwd, rel);
+    return (
+      fs.lstatSync(file).isFile() && fs.readFileSync(file, "utf8") === expected
     );
-    return out
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => line.replace(/^\S+\s+/, "").replace(/^.*\s->\s/, ""));
+  }
+  const gitPaths = (args: string[]): string[] =>
+    execFileSync("git", ["-C", cwd, ...args], {
+      encoding: "utf-8",
+      stdio: ["ignore", "pipe", "ignore"],
+    })
+      .split("\0")
+      .filter(Boolean);
+  try {
+    // Include ignored files. Session selection is optional and may have been cleared.
+    const untracked = gitPaths(["ls-files", "--others", "-z", "--", ...scope]);
+    const tracked = gitPaths([
+      "status",
+      "--porcelain=v1",
+      "--no-renames",
+      "--untracked-files=no",
+      "-z",
+      "--",
+      ...scope,
+    ]);
+    return [
+      ...new Set([
+        ...tracked.map((entry) => entry.slice(3)),
+        ...untracked.filter((rel) => !reproducible(rel)),
+      ]),
+    ];
   } catch {
-    return [];
+    // Without Git, only exact starter documents are known to be recoverable.
+    const unverified: string[] = [];
+    function visit(dir: string): void {
+      for (const item of fs.readdirSync(path.join(cwd, dir), {
+        withFileTypes: true,
+      })) {
+        const rel = dir + "/" + item.name;
+        if (item.isDirectory()) visit(rel);
+        else if (
+          (rel.toLowerCase().endsWith(".md") ||
+            dataDirs.some((d) => rel.startsWith(d + "/"))) &&
+          !reproducible(rel)
+        )
+          unverified.push(rel);
+      }
+    }
+    visit(w);
+    return unverified;
   }
 }
 
@@ -185,7 +229,7 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
   if (uncommitted.length > 0) {
     console.warn(
       chalk.red.bold(
-        `\n⚠ ${uncommitted.length} uncommitted file(s) under .trellis/ ` +
+        `\n⚠ ${uncommitted.length} uncommitted or unverified path(s) under .trellis/ ` +
           `will be permanently deleted with no backup:`,
       ),
     );

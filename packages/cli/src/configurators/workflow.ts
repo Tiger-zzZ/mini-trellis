@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { DIR_NAMES, PATHS } from "../constants/paths.js";
-import { copyTrellisDir } from "../templates/extract.js";
+import { collectTrellisScriptTemplates } from "../templates/extract.js";
+import { assertSafeManagedPath } from "../utils/managed-path-safety.js";
 import {
   configYamlTemplate,
   gitignoreTemplate,
@@ -33,6 +34,7 @@ export function ensureTrellisGitignore(cwd: string): void {
 }
 
 export interface WorkflowOptions {
+  missingOnly?: boolean;
   packages?: {
     name: string;
     path: string;
@@ -58,47 +60,45 @@ export function ensureGitattributes(cwd: string): void {
   fs.writeFileSync(targetPath, existing + separator + gitattributesTemplate);
 }
 
-/**
- * Create the mini-trellis memory skeleton under `.trellis/`.
- * Does not write task.py, workflow.md, tasks/, or channel agents.
- */
+export function workflowDocumentTemplates(): Map<string, string> {
+  return new Map([
+    [
+      `${PATHS.WORKSPACE}/index.md`,
+      replacePythonCommandLiterals(agentProgressIndexContent),
+    ],
+    [`${PATHS.WORKFLOW}/research/README.md`, researchReadmeContent],
+    [`${PATHS.SPEC}/guides/index.md`, guidesIndexContent],
+    [`${PATHS.SPEC}/guides/mini-memory.md`, miniMemoryGuideContent],
+  ]);
+}
+
+/** On incremental setup only seed missing files, including the scripts used by host hooks. */
 export async function createWorkflowStructure(
   cwd: string,
-  _options?: WorkflowOptions,
+  options?: WorkflowOptions,
 ): Promise<void> {
-  ensureDir(path.join(cwd, DIR_NAMES.WORKFLOW));
+  const root = fs.realpathSync(cwd);
+  const files = new Map([
+    ...collectTrellisScriptTemplates(),
+    ...workflowDocumentTemplates(),
+    [`${PATHS.WORKFLOW}/.gitignore`, gitignoreTemplate] as const,
+    [`${PATHS.WORKFLOW}/config.yaml`, configYamlTemplate] as const,
+  ]);
+  for (const relative of [...files.keys(), ".gitattributes"]) {
+    assertSafeManagedPath(root, relative, { followLeaf: true });
+  }
 
-  await copyTrellisDir("scripts", path.join(cwd, PATHS.SCRIPTS), {
-    executable: true,
-  });
+  for (const [relative, content] of files) {
+    const target = path.join(root, relative);
+    if (options?.missingOnly && fs.existsSync(target)) continue;
+    ensureDir(path.dirname(target));
+    await writeFile(target, content, {
+      executable:
+        relative.startsWith(`${PATHS.SCRIPTS}/`) &&
+        /\.(?:sh|py)$/.test(relative),
+    });
+  }
 
-  await writeFile(
-    path.join(cwd, DIR_NAMES.WORKFLOW, ".gitignore"),
-    gitignoreTemplate,
-  );
-  await writeFile(
-    path.join(cwd, DIR_NAMES.WORKFLOW, "config.yaml"),
-    configYamlTemplate,
-  );
-
-  ensureGitattributes(cwd);
-
-  ensureDir(path.join(cwd, PATHS.WORKSPACE));
-  await writeFile(
-    path.join(cwd, PATHS.WORKSPACE, "index.md"),
-    replacePythonCommandLiterals(agentProgressIndexContent),
-  );
-
-  const researchDir = path.join(cwd, DIR_NAMES.WORKFLOW, "research");
-  ensureDir(researchDir);
-  await writeFile(path.join(researchDir, "README.md"), researchReadmeContent);
-  ensureDir(path.join(researchDir, "archive"));
-
-  const guidesDir = path.join(cwd, PATHS.SPEC, "guides");
-  ensureDir(guidesDir);
-  await writeFile(path.join(guidesDir, "index.md"), guidesIndexContent);
-  await writeFile(
-    path.join(guidesDir, "mini-memory.md"),
-    miniMemoryGuideContent,
-  );
+  ensureGitattributes(root);
+  ensureDir(path.join(root, PATHS.WORKFLOW, "research", "archive"));
 }

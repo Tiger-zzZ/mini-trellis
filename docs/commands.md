@@ -68,6 +68,8 @@ These are instructions used inside the coding agent, rather than additional `min
 | Skill | Use it for |
 | --- | --- |
 | `mini-trellis-remember` | Update the owning topic. Add a dated journal only when useful or requested |
+| `mini-trellis-plan` | Ground a plan in the project, clarify decisions and define acceptance. |
+| `mini-trellis-task` | Track an explicitly selected plan, resume it in a new session, or give a handoff. [Example](using.md#follow-a-plan) |
 | `mini-trellis-update-spec` | Maintain a durable project convention |
 | `mini-trellis-session-insight` | Organize selected conversations or text exports into project documents |
 

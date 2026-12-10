@@ -14,7 +14,7 @@ Record decisions, investigations, and fixes that will help a later change. A rou
 
 ## Which skill should I use?
 
-Use `remember` to update a topic and record the session, `update-spec` for durable project conventions, and `session-insight` to organize selected historical material. See [Commands and skills](commands.md#skills).
+Use `remember` to update a topic and record the session, `update-spec` for durable project conventions, `session-insight` to organize selected historical material, `plan` for project-grounded planning, and `task` for continuing selected work across sessions. See [Commands and skills](commands.md#skills).
 
 ## Should I move existing documentation into .trellis?
 
@@ -63,4 +63,4 @@ The published measurements compare specific versions, fixtures, and an agent/mod
 
 ## Will uninstall keep my notes?
 
-**Project uninstall deletes `.trellis/`, including notes and journals.** Back up the content you need, then inspect `mini-trellis uninstall --dry-run`. See [removal instructions](upgrade.md).
+**Project uninstall deletes `.trellis/`, including notes, journals and native task plans.** Back up the content you need, then inspect `mini-trellis uninstall --dry-run`. See [removal instructions](upgrade.md).

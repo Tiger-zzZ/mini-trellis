@@ -35,6 +35,7 @@ beforeEach(() => {
   setWriteMode("skip");
 });
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   resetResolvedPythonCommand();
   setWriteMode("ask");
@@ -54,7 +55,9 @@ describe("Pi and OMP project assets", () => {
       );
       const skillRoot = host === "pi" ? ".agents/skills" : ".omp/skills";
       expect(fs.readdirSync(path.join(cwd, skillRoot)).sort()).toEqual([
+        "mini-trellis-plan",
         "mini-trellis-session-insight",
+        "mini-trellis-task",
         "mini-trellis-update-spec",
       ]);
       const report = buildDoctorReport(cwd);
@@ -109,6 +112,8 @@ describe("Pi and OMP project assets", () => {
     expect(refreshed.ok).toBe(true);
     expect(read(prompt)).toContain("$ARGUMENTS");
     expect(read(".trellis/research/callback.md")).toBe("confirmed rule\n");
+    // This disposable non-Git fixture contains unrecoverable user material.
+    vi.stubEnv("TRELLIS_ALLOW_DIRTY_UNINSTALL", "1");
     await uninstall({ yes: true });
     expect(fs.existsSync(path.join(cwd, prompt))).toBe(false);
     expect(fs.existsSync(path.join(cwd, ".omp/extensions/mini-trellis"))).toBe(

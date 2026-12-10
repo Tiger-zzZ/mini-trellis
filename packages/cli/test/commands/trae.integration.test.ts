@@ -122,6 +122,16 @@ function install() {
   return init({ trae: true, user: "trae-test", yes: true });
 }
 
+function commitInstallationJournal(): void {
+  // These cases exercise hook removal; make the installation's notes recoverable first.
+  for (const args of [
+    ["init", "-q"],
+    ["add", "-f", ".trellis/workspace"],
+    ["-c", "user.name=Test", "-c", "user.email=test@example.com",
+      "-c", "core.hooksPath=/dev/null", "commit", "-qm", "Preserve installation journal"],
+  ]) execFileSync("git", args, { cwd, stdio: "pipe" });
+}
+
 beforeEach(() => {
   temporary = fs.realpathSync(
     fs.mkdtempSync(path.join(os.tmpdir(), "mt-trae-")),
@@ -309,6 +319,7 @@ describe("Trae project integration", () => {
     );
     expect(JSON.parse(installed).hooks.Stop).toEqual(user.hooks.Stop);
     write(".trae/skills/user/SKILL.md", "# User skill\n");
+    commitInstallationJournal();
     await uninstall({ yes: true });
     const kept = JSON.parse(read(config));
     expect(kept.env).toEqual(user.env);
@@ -361,6 +372,7 @@ describe("Trae project integration", () => {
     ).toContain("not registered");
     expect(runRefresh({ cwd, trae: true }).ok).toBe(true);
     expect(buildDoctorReport(cwd).ok).toBe(true);
+    commitInstallationJournal();
     await uninstall({ yes: true });
     expect(JSON.parse(read(config)).hooks.SessionStart[0].hooks).toEqual([
       user,

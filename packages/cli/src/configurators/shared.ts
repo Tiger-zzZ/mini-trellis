@@ -26,6 +26,7 @@ import {
 } from "../utils/antigravity-hooks.js";
 import { readCursorHooksConfigIssue } from "../utils/cursor-hooks-config.js";
 import { readTraeHooksIssue, mergeTraeHooks } from "../utils/trae-hooks.js";
+import { mergeCodexHooks } from "../utils/codex-hooks.js";
 import {
   type DroidConfigPath,
   isDroidConfigPath,
@@ -691,13 +692,15 @@ export async function writeTemplateMap(
       const result = mergeJsonFile(
         absPath,
         content,
-        relPath === ".codebuddy/settings.json"
-          ? mergeCodeBuddySettings
-          : relPath === ".trae/hooks.json"
-            ? mergeTraeHooks
-            : relPath === ".zcode/config.json"
-              ? mergeZCodeConfig
-              : undefined,
+        relPath === ".codex/hooks.json"
+          ? mergeCodexHooks
+          : relPath === ".codebuddy/settings.json"
+            ? mergeCodeBuddySettings
+            : relPath === ".trae/hooks.json"
+              ? mergeTraeHooks
+              : relPath === ".zcode/config.json"
+                ? mergeZCodeConfig
+                : undefined,
       );
       if (result === "invalid") {
         console.warn(`  ⚠ Skipped ${relPath}: existing file is not valid JSON`);

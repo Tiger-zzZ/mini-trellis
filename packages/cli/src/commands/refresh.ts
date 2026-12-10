@@ -44,6 +44,7 @@ import {
 import { writeFileAtomic } from "../utils/atomic-write.js";
 import { readCursorHooksConfigIssue } from "../utils/cursor-hooks-config.js";
 import { mergeTraeHooks } from "../utils/trae-hooks.js";
+import { mergeCodexHooks } from "../utils/codex-hooks.js";
 import {
   ANTIGRAVITY_HOOKS_PATH,
   mergeAntigravityHooks,
@@ -126,13 +127,15 @@ function renderedJsonMerge(
     const existing = JSON.parse(current) as unknown;
     const desired = JSON.parse(content) as unknown;
     const merge =
-      relative === ".codebuddy/settings.json"
-        ? mergeCodeBuddySettings
-        : relative === ".trae/hooks.json"
-          ? mergeTraeHooks
-          : relative === ".zcode/config.json"
-            ? mergeZCodeConfig
-            : mergeJsonValues;
+      relative === ".codex/hooks.json"
+        ? mergeCodexHooks
+        : relative === ".codebuddy/settings.json"
+          ? mergeCodeBuddySettings
+          : relative === ".trae/hooks.json"
+            ? mergeTraeHooks
+            : relative === ".zcode/config.json"
+              ? mergeZCodeConfig
+              : mergeJsonValues;
     const merged = `${JSON.stringify(merge(existing, desired), null, 2)}\n`;
     return merged === current ? "unchanged" : "merge";
   } catch {
@@ -387,13 +390,15 @@ function applyRefresh(cwd: string, report: RefreshReport): void {
       mergeJsonFile(
         filePath,
         content,
-        item.path === ".codebuddy/settings.json"
-          ? mergeCodeBuddySettings
-          : item.path === ".trae/hooks.json"
-            ? mergeTraeHooks
-            : item.path === ".zcode/config.json"
-              ? mergeZCodeConfig
-              : undefined,
+        item.path === ".codex/hooks.json"
+          ? mergeCodexHooks
+          : item.path === ".codebuddy/settings.json"
+            ? mergeCodeBuddySettings
+            : item.path === ".trae/hooks.json"
+              ? mergeTraeHooks
+              : item.path === ".zcode/config.json"
+                ? mergeZCodeConfig
+                : undefined,
       );
       continue;
     }
