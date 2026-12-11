@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Associate a host session with its chosen plan and summarize the current source."""
+"""Find plans in the current project and associate a host session with its chosen plan."""
 
 from __future__ import annotations
 
 import argparse
+import codecs
 import hashlib
 import json
 import os
@@ -22,6 +23,8 @@ from common.recording_lock import recording_lock
 
 MAX_BYTES = 1_000_000  # Per-read budget for bindings and optional plan previews.
 MAX_EXCERPT_CHARS = 320
+DISCOVERY_ENTRIES = 100
+DISCOVERY_PREFIX_BYTES = 4_096
 WORK = Path(".trellis/work")
 MATERIALS = ("task_plan.md", "findings.md", "progress.md")
 
@@ -52,18 +55,18 @@ def checked_path(root: Path, source: str) -> Path:
     return checked_location(root, root / source)
 
 
-def checked_location(root: Path, target: Path) -> Path:
+def checked_location(root: Path, target: Path, *, directory: bool = False) -> Path:
     path = root
     for part in target.relative_to(root).parts:
         path = path / part
         if path.is_symlink() or path.resolve() != path:
             raise RecordError("invalid_source", "Source crosses a symbolic link.")
-        if path != target and ((path / ".git").exists() or (path / ".trellis").is_dir()):
+        if (directory or path != target) and ((path / ".git").exists() or (path / ".trellis").is_dir()):
             raise RecordError("invalid_source", "Source belongs to a nested project.")
     return path
 
 
-def read_bytes(path: Path) -> tuple[bytes, bool]:
+def read_bytes(path: Path, *, prefix_bytes: int | None = None) -> tuple[bytes, bool]:
     """Bound the read on the same regular file descriptor that was checked."""
     if not stat.S_ISREG(path.lstat().st_mode):
         raise RecordError("invalid_source", "Source must be a regular file.")
@@ -77,17 +80,53 @@ def read_bytes(path: Path) -> tuple[bytes, bool]:
         info = os.fstat(handle.fileno())
         if not stat.S_ISREG(info.st_mode):
             raise RecordError("invalid_source", "Source must be a regular file.")
-        if info.st_size > MAX_BYTES:
+        if prefix_bytes is None and info.st_size > MAX_BYTES:
             return b"", True
-        data = handle.read(MAX_BYTES + 1)
-    return data[:MAX_BYTES], len(data) > MAX_BYTES
+        limit = MAX_BYTES if prefix_bytes is None else prefix_bytes
+        data = handle.read(limit + 1)
+    return data[:limit], len(data) > limit
 
 
-def decode(data: bytes) -> str:
+def decode(data: bytes, *, complete: bool = True) -> str:
     try:
-        return data.decode("utf-8")
+        return codecs.getincrementaldecoder("utf-8")().decode(data, final=complete)
     except UnicodeDecodeError as exc:
         raise RecordError("invalid_source", "Source must be UTF-8.") from exc
+
+
+def list_plans(root: Path) -> dict[str, Any]:
+    """Report original paths and first lines. Task status belongs to the plan."""
+    work = checked_location(root, root / WORK, directory=True)
+    candidates: list[dict[str, str]] = []
+    issues: list[dict[str, str]] = []
+    scanned = 0
+    truncated = False
+    with os.scandir(work) as entries:
+        for entry in entries:
+            if scanned == DISCOVERY_ENTRIES:
+                truncated = True
+                break
+            scanned += 1
+            path = WORK / entry.name
+            try:
+                if entry.is_symlink():
+                    raise RecordError("invalid_source", "Source crosses a symbolic link.")
+                if entry.is_dir(follow_symlinks=False):
+                    path /= MATERIALS[0]
+                elif path.suffix.lower() != ".md":
+                    continue
+                data, partial = read_bytes(checked_path(root, path.as_posix()), prefix_bytes=DISCOVERY_PREFIX_BYTES)
+                prefix = decode(data, complete=not partial)
+                first_line = next((line.strip() for line in prefix.splitlines() if line.strip()), "")
+                candidates.append({"source": path.as_posix(), "first_line": first_line[:MAX_EXCERPT_CHARS]})
+            except FileNotFoundError:
+                issues.append({"source": path.as_posix(), "status": "missing"})
+            except (RecordError, OSError) as exc:
+                status = exc.status if isinstance(exc, RecordError) else "read_failed"
+                issues.append({"source": path.as_posix(), "status": status, "detail": str(exc)})
+    return {"status": "listed", "scanned_entries": scanned, "truncated": truncated,
+            "candidates": sorted(candidates, key=lambda c: c["source"]),
+            "issues": sorted(issues, key=lambda i: i["source"])}
 
 
 HOST_IDS = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID"}
@@ -250,6 +289,7 @@ def change_selection(root: Path, host: str, source: str, operation: str, receipt
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="operation", required=True)
+    commands.add_parser("list", help="List candidate plans under .trellis/work without a session identity.")
     for name in ("select", "selected", "unselect"):
         selection = commands.add_parser(name)
         selection.add_argument("--host", choices=HOST_IDS, required=True)
@@ -258,7 +298,9 @@ def main() -> int:
     args = parser.parse_args()
     root = get_repo_root()
     receipt: dict[str, Any] = {"root": str(root)}
-    writing = args.operation != "selected"
+    writing = args.operation in ("select", "unselect")
+    if args.operation == "list":
+        receipt.update(scope=[".trellis/work/*.md", ".trellis/work/*/task_plan.md"], entry_limit=DISCOVERY_ENTRIES)
     if writing:
         receipt.update(source=args.source, publication="not_committed")
     ok = False
@@ -267,6 +309,8 @@ def main() -> int:
             raise RecordError("invalid_source", "Current checkout is not initialized.")
         if writing:
             change_selection(root, args.host, args.source, args.operation, receipt)
+        elif args.operation == "list":
+            receipt.update(list_plans(root))
         else:
             receipt.update(restore_plan(root, args.host, os.environ.get(HOST_IDS[args.host])))
         ok = True

@@ -663,12 +663,18 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
       command("codex", "b", ["select", "--source", "second.md"]).status,
     ).toBe("selected");
     expect(command("claude", "a", ["selected"]).status).toBe("unbound");
+    expect(
+      command("claude", "c", ["select", "--source", "first.md"]).status,
+    ).toBe("selected");
     fs.writeFileSync(
       path.join(tmpDir, "first.md"),
       "# One\n## Next step\nFresh receipt code 493",
     );
     const restored = hook("codex", "a", "compact").text;
     expect(restored).toContain("Fresh receipt code 493");
+    expect(hook("claude", "c", "resume").text).toContain("Fresh receipt code 493");
+    expect(hook("claude", "a", "resume").text).not.toContain("Selected plan:");
+    expect(hook("claude", "c", "clear").text).not.toContain("Selected plan:");
     expect(restored).toContain("Journal entries are optional.");
     expect(hook("codex", "b", "resume").text).toContain("Other scope");
     expect(hook("codex", "new", "startup").text).not.toContain(

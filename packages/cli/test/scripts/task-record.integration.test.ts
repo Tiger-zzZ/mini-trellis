@@ -17,13 +17,13 @@ function put(file: string, content: string | Buffer) {
   fs.writeFileSync(dest, content);
 }
 
-function run(operation: string, source?: string, cwd = root) {
+function run(operation: string, source?: string, cwd = root, session = "session-one") {
   const args = [helper, operation, "--host", "codex"];
   if (source !== undefined) args.push("--source", source);
   const result = spawnSync("python3", args, {
     cwd,
     encoding: "utf8",
-    env: { ...process.env, CODEX_THREAD_ID: "session-one" },
+    env: { ...process.env, CODEX_THREAD_ID: session },
   });
   return JSON.parse(result.stdout) as {
     status: string;
@@ -32,6 +32,21 @@ function run(operation: string, source?: string, cwd = root) {
     excerpt?: string;
     excerpt_omitted?: boolean;
     publication?: string;
+  };
+}
+
+function list() {
+  const result = spawnSync("python3", [helper, "list"], {
+    cwd: root, encoding: "utf8",
+    env: { ...process.env, CODEX_THREAD_ID: "", CLAUDE_CODE_SESSION_ID: "" },
+  });
+  return JSON.parse(result.stdout) as {
+    status: string;
+    scope: string[];
+    scanned_entries: number;
+    truncated: boolean;
+    candidates: { source: string; first_line: string }[];
+    issues: { source: string; status: string }[];
   };
 }
 
@@ -45,6 +60,78 @@ describe.skipIf(spawnSync("python3", ["--version"]).status !== 0)(
       fs.mkdirSync(path.join(root, ".trellis"));
     });
     afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+    it("lists grouped and legacy originals without a session or a write", () => {
+      const old = ".trellis/work/import.md";
+      const grouped = ".trellis/work/export/task_plan.md";
+      const unknown = ".trellis/work/review.md";
+      const held = "docs/payment.md";
+      expect(list()).toMatchObject({ status: "not_found", scope: expect.any(Array) });
+      put(old, "# Import\n## Current state\nComplete. See accepted.csv.\n");
+      put(grouped, "# Export\n## Current state\nWaiting for the operator.\n");
+      put(unknown, "# Review\n- [x] Ran a trial\n");
+      put(".trellis/work/incomplete/findings.md", "# Working notes\n");
+      put(held, "# Payment\n");
+      const files = [held, old, grouped, unknown];
+      const mtimes = () => files.map(file => fs.statSync(path.join(root, file)).mtimeMs);
+      const before = mtimes();
+      const result = list();
+      expect(result).toMatchObject({
+        status: "listed", truncated: false, scanned_entries: 4,
+        candidates: [
+          { source: grouped, first_line: "# Export" },
+          { source: old, first_line: "# Import" },
+          { source: unknown, first_line: "# Review" },
+        ],
+        issues: [{ source: ".trellis/work/incomplete/task_plan.md", status: "missing" }],
+      });
+      expect(fs.existsSync(path.join(root, ".trellis", ".runtime"))).toBe(false);
+      expect(run("selected").status).toBe("unbound");
+      expect(run("select", held).status).toBe("selected");
+      expect(list().candidates).toEqual(result.candidates);
+      expect(run("selected").source).toBe(held);
+      expect(mtimes()).toEqual(before);
+    });
+
+    it("reports scan and content limits without treating unreadable sources as absent", () => {
+      put(".trellis/work/large.md", "# Large plan\n" + "ä".repeat(5_000));
+      put(".trellis/work/long-line.md", "# " + "界".repeat(2_000));
+      put(".trellis/work/broken-line.md", Buffer.alloc(5_000, 0xff));
+      put(".trellis/work/invalid.md", Buffer.from([0xff]));
+      put(".trellis/work/nested/.git/HEAD", "nested\n");
+      put(".trellis/work/nested/task_plan.md", "# Other project\n");
+      expect(list()).toMatchObject({
+        candidates: [
+          { source: ".trellis/work/large.md", first_line: "# Large plan" },
+          { source: ".trellis/work/long-line.md", first_line: "# " + "界".repeat(318) },
+        ],
+        issues: [
+          { source: ".trellis/work/broken-line.md", status: "invalid_source" },
+          { source: ".trellis/work/invalid.md", status: "invalid_source" },
+          { source: ".trellis/work/nested/task_plan.md", status: "invalid_source" },
+        ],
+      });
+      for (let i = 0; i < 110; i++) put(`.trellis/work/${i}.txt`, "");
+      expect(list()).toMatchObject({ status: "listed", truncated: true, scanned_entries: 100 });
+    });
+
+    it("restores the saved final outcome in another session and clears only a matching path", () => {
+      const source = ".trellis/work/export/task_plan.md";
+      const other = ".trellis/work/import.md";
+      put(source, "# Export\n## Current state\nWaiting for a receipt.\n");
+      put(other, "# Import\n");
+      expect(run("select", source).status).toBe("selected");
+      expect(run("select", source, root, "session-two").status).toBe("selected");
+      put(source, "# Export\n## Current state\nCompleted: accepted.csv contains both required rows.\n");
+      expect(run("unselect", source).status).toBe("unselected");
+      expect(run("selected").status).toBe("unbound");
+      expect(run("selected", undefined, root, "session-two")).toMatchObject({
+        source, excerpt: expect.stringContaining("Completed: accepted.csv"),
+      });
+      expect(run("select", other, root, "session-two").status).toBe("selected");
+      expect(run("unselect", source, root, "session-two").status).toBe("unchanged");
+      expect(run("selected", undefined, root, "session-two").source).toBe(other);
+    });
 
     it("binds existing and legacy plans without changing their contents", () => {
       for (const source of [

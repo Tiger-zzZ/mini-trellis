@@ -217,6 +217,27 @@ describe.skipIf(!canRun)("init memory-layer skeleton", () => {
     expect(fs.readFileSync(ignorePath, "utf8")).toBe(custom);
   });
 
+  it("registers Claude resume on install and refresh while preserving user hooks", () => {
+    const file = path.join(tmpDir, ".claude/settings.json");
+    const settings = JSON.parse(fs.readFileSync(file, "utf8"));
+    const resume = settings.hooks.SessionStart.find(
+      (group: { matcher: string }) => group.matcher === "resume",
+    );
+    expect(resume?.hooks[0].command).toContain(".claude/hooks/session-start.py");
+    const custom = { matcher: "resume", hooks: [{ type: "command", command: "./notify.sh" }] };
+    settings.hooks.SessionStart = settings.hooks.SessionStart.filter(
+      (group: { matcher: string }) => group.matcher !== "resume",
+    );
+    settings.hooks.SessionStart.push(custom);
+    fs.writeFileSync(file, JSON.stringify(settings));
+    const previous = settings.hooks.SessionStart;
+    expect(runRefresh({ cwd: tmpDir, claude: true }).ok).toBe(true);
+    expect(JSON.parse(fs.readFileSync(file, "utf8")).hooks.SessionStart).toEqual([...previous, resume]);
+    expect(runRefresh({ cwd: tmpDir, claude: true }).items.find(
+      (item) => item.path === ".claude/settings.json",
+    )?.action).toBe("unchanged");
+  });
+
   it("tracks Codex hook scripts and uses the selected Python command", async () => {
     vi.stubEnv("TRELLIS_PYTHON_CMD", "python3 -X utf8");
     try {
