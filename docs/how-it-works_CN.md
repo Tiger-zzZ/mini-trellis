@@ -10,6 +10,7 @@ mini-trellis 连接项目文档、Agent 技能和本地对话历史。Markdown �
 | 调研依据 | `.trellis/research/` | 重试策略的选择原因、来源和备选方案。 |
 | 开发日志 | `.trellis/workspace/<name>/` | 值得按日期查找的重要变化、交接及相关链接。 |
 | 已有文档 | 根目录 README、`docs/`、`doc/` | 当前架构与使用说明。 |
+| 任务计划 | `.trellis/work/` 或明确选定的原计划 | 回调验收的范围、余项和实际回执。 |
 | 对话依据 | Agent 本机会话目录 | 当时讨论某项决定的原文。 |
 
 已有项目文档继续在原处维护。日志链接到当前主题，完整说明保留在主题正文中。详见[编写知识](writing-notes_CN.md)。
@@ -33,7 +34,7 @@ mini-trellis mem read "<ref-from-recall>"
 
 规则变化时，更新原有文档。调研笔记可以保留之前的判断依据和放弃的方案。整篇文档被替换时，通过 `superseded_by` 记录关系，帮助召回定位当前笔记。
 
-Agent 的 `remember`、`update-spec` 和 `session-insight` 技能指导这些编辑，分工见[命令与技能](commands_CN.md#skills)。规划、编码和审查沿用项目自己的开发方式。
+项目指引提醒 Agent 何时查知识、保存更正、打开计划。Hook 在支持的事件上提供项目入口及本会话选定的计划位置。Skill 指导规划、任务推进、查证和知识保存。怎样调查、实施和测试，由 Agent 按任务决定。[命令与技能](commands_CN.md#skills)
 
 ## 本地存储与共享
 

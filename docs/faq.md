@@ -6,15 +6,15 @@ Those files remain project entry points. mini-trellis adds a managed block, topi
 
 ## What happens automatically, and what do I ask the agent to do?
 
-After setup and any required trust approval, supported integrations provide a short knowledge entry. The agent can use its instructions and skills during development. Ask explicitly when a particular decision must be recorded or a source must be checked. [Quick start](install.md) shows a complete record-and-recall example.
+After setup and any required trust approval, supported integrations provide a short knowledge entry. When you confirm or correct a lasting rule, the agent updates the document that owns it. For a task, say whether you want a status check or want work to continue. [Quick start](install.md) shows a complete record-and-recall example.
 
 ## Do I need to record every session?
 
-Record decisions, investigations, and fixes that will help a later change. A routine edit with no new reusable conclusion can use your normal workflow.
+Deliver routine changes directly. For planned work, put the deliverable, evidence and remaining work in the original plan. When existing knowledge covers the result, the task can end there. Write a journal entry on request or for a milestone or handoff worth finding by date.
 
 ## Which skill should I use?
 
-Use `remember` to update a topic and record the session, `update-spec` for durable project conventions, `session-insight` to organize selected historical material, `plan` for project-grounded planning, and `task` for continuing selected work across sessions. See [Commands and skills](commands.md#skills).
+Use `session-insight` to find evidence, `remember` to save a reusable finding and `update-spec` to maintain a lasting convention. Use `plan` to agree on the deliverable and its acceptance, and `task` to carry out the selected plan. See [Commands and skills](commands.md#skills).
 
 ## Should I move existing documentation into .trellis?
 
@@ -26,7 +26,7 @@ Yes. Combine init flags or add another integration later. The agents share proje
 
 ## Does support for an agent include reading its chat history?
 
-Check the two capabilities separately. v0.3.8 reads native Claude Code, Codex, OpenCode V1, and Pi history. Other supported integrations use project knowledge, and can organize a supplied text export through [session-insight](history.md).
+Native history readers cover Claude Code, Codex, OpenCode V1, Pi, Factory Droid and Antigravity. Other supported integrations use project knowledge, and can organize a supplied text export through [session-insight](history.md).
 
 ## Why does doctor pass but the agent miss a saved rule?
 

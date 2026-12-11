@@ -69,9 +69,9 @@ These are instructions used inside the coding agent, rather than additional `min
 | --- | --- |
 | `mini-trellis-remember` | Update the owning topic. Add a dated journal only when useful or requested |
 | `mini-trellis-plan` | Ground a plan in the project, clarify decisions and define acceptance. |
-| `mini-trellis-task` | Track an explicitly selected plan, resume it in a new session, or give a handoff. [Example](using.md#follow-a-plan) |
+| `mini-trellis-task` | Resume a selected plan or give a handoff. The development version can also find candidates and check their status in the original plans. [Example](using.md#follow-a-plan) |
 | `mini-trellis-update-spec` | Maintain a durable project convention |
-| `mini-trellis-session-insight` | Organize selected conversations or text exports into project documents |
+| `mini-trellis-session-insight` | Find project evidence or organize selected historical material. The development version can also check existing notes for conflicts, duplication and broken links on request. |
 
 | Agent | Recording entry |
 | --- | --- |

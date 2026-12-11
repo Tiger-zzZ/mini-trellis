@@ -69,9 +69,9 @@ mini-trellis mem search "回调" --cwd /path/to/project
 | --- | --- |
 | `mini-trellis-remember` | 更新所属主题，按需记录有追溯价值的日志 |
 | `mini-trellis-plan` | 调查项目现状，澄清范围并形成有验收条件的计划。 |
-| `mini-trellis-task` | 明确跟进、接续或交接选定的计划。[示例](using_CN.md#follow-a-plan) |
+| `mini-trellis-task` | 跟进、接续或交接原计划。当前开发版还支持按需查找候选、核对原文进度。[示例](using_CN.md#follow-a-plan) |
 | `mini-trellis-update-spec` | 维护长期项目约定 |
-| `mini-trellis-session-insight` | 将选定对话或文本导出整理成项目文档 |
+| `mini-trellis-session-insight` | 查找项目依据，按要求整理选定的历史材料。开发版还可只读核对现有知识的冲突、重复和断链。 |
 
 | Agent | 记录入口 |
 | --- | --- |

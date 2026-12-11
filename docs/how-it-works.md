@@ -10,6 +10,7 @@ mini-trellis connects project documents, agent skills, and local conversation hi
 | Research | `.trellis/research/` | Why a retry policy was chosen, with sources and alternatives. |
 | Journals | `.trellis/workspace/<name>/` | A dated milestone or handoff, with a link when relevant. |
 | Existing documentation | Root README files, `docs/`, `doc/` | Current architecture and user guides. |
+| Task plan | `.trellis/work/` or the explicitly selected plan | Scope, remaining work and the receipt for callback verification. |
 | Conversation evidence | The agent's local session store | The original discussion behind a decision. |
 
 Existing project documents remain in place. A journal links to the current topic instead of copying the whole explanation. See [writing knowledge](writing-notes.md).
@@ -33,7 +34,7 @@ mini-trellis mem read "<ref-from-recall>"
 
 When a rule changes, update the existing document. Research can retain the previous reasoning and rejected approaches. For a whole document replacement, a `superseded_by` link records the relationship and helps recall identify the current note.
 
-The agent's `remember`, `update-spec`, and `session-insight` skills guide these edits. Their roles are explained in [Commands and skills](commands.md#skills). Planning, coding, and review use your existing development process.
+Project instructions tell the agent when to consult knowledge, save a correction or open a plan. Hooks provide the project entry and, on supported events, the plan selected for that session. Skills guide planning, task follow-up, evidence lookup and writing. The agent chooses how to investigate, implement and test. [Commands and skills](commands.md#skills)
 
 ## Local storage and sharing
 

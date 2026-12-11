@@ -1,6 +1,6 @@
 # Agent setup
 
-All listed integrations can use project Markdown. Startup delivery, raw conversation reading, and compact recovery depend on the platform. This page covers v0.5.0-rc.1.
+All listed integrations can use project Markdown. Startup delivery, raw conversation reading, and compact recovery depend on the platform. The table covers v0.5.0-rc.1.
 
 ## Capabilities
 
@@ -22,6 +22,10 @@ All listed integrations can use project Markdown. Startup delivery, raw conversa
 | Factory Droid | `--droid` | SessionStart and skills | Yes | Current session / boundary |
 
 A dash means native transcripts are not parsed. You can supply Markdown/text exports to [session-insight](history.md). Combine init flags to use more than one agent in a repository.
+
+### Resuming a task
+
+Codex can restore the chosen path on resume. The development version after RC.1 also registers ordinary Claude Code resume. Each uses the current checkout and host session ID to locate the original plan. A clear event leaves the selection out of the hook message. On Antigravity, give Task the plan path. Its startup and compact hooks provide knowledge and conversation context. [Plan and resume work](using.md#follow-a-plan)
 
 <a id="claude"></a>
 ## Claude Code

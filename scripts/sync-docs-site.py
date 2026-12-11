@@ -92,6 +92,7 @@ def render_outputs(site):
                         raise ValueError(f"Link escapes repository: {source}: {target}")
                     if not resolved.exists():
                         raise ValueError(f"Missing link target: {source}: {target}")
+                    fragment = parts.fragment
                     if resolved == ROOT / "CHANGELOG.md":
                         dest = ("/zh" if lang == "zh" else "") + "/releases/"
                     elif resolved in mapping:
@@ -102,10 +103,13 @@ def render_outputs(site):
                         translated = site / "zh" / "releases" / resolved.name
                         prefix = "/zh" if lang == "zh" and translated.exists() else ""
                         dest = prefix + "/releases/" + resolved.stem + "/"
+                        # The bilingual source's Chinese section becomes a complete site page.
+                        if prefix and unquote(fragment) == "中文":
+                            fragment = ""
                     else:
                         dest = REPO_URL + resolved.relative_to(ROOT).as_posix()
-                    if parts.fragment:
-                        dest += "#" + parts.fragment
+                    if fragment:
+                        dest += "#" + fragment
                     return "](" + dest + ")"
 
                 body = rewrite_markdown_links(body, rewrite)

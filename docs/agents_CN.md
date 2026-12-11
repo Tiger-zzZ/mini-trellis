@@ -1,6 +1,6 @@
 # Agent 配置
 
-以下集成都可以使用项目 Markdown。启动入口、原始对话读取和 compact 恢复因平台而异。本页对应 v0.5.0-rc.1。
+以下集成都可以使用项目 Markdown。启动入口、原始对话读取和 compact 恢复因平台而异。下表对应 v0.5.0-rc.1。
 
 <a id="capabilities"></a>
 ## 平台能力
@@ -23,6 +23,10 @@
 | Factory Droid | `--droid` | SessionStart 与技能 | 支持 | 当前会话与压缩边界 |
 
 “—”表示尚未解析该平台的原始对话。可以提供 Markdown/文本导出供 [session-insight](history_CN.md) 整理。同一仓库可组合多个初始化参数。
+
+### 接续任务
+
+Codex 可在 resume 时恢复选定的路径。RC.1 之后的开发版也注册了 Claude Code 的普通 resume。两者都按当前工作区和宿主会话 ID 定位原计划，clear 事件跳过这段恢复。Antigravity 通过显式路径接续任务，启动与 compact 的 Hook 提供知识入口和对话线索。[跨会话接续](using_CN.md#follow-a-plan)
 
 <a id="claude"></a>
 ## Claude Code
