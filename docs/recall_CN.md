@@ -23,6 +23,8 @@ mini-trellis mem read "<ref-from-recall>"
 
 使用时复制实际返回的 `ref`。同一份文档的命中可显示两处相关章节及原文行号，`read` 用同一引用展开这两处，并提示来源是否已变化。嵌套 Markdown 章节的摘录会保留上级标题，并在预算内附上引言。归档和被替代的状态会保留到 `read`。参见[决定变化后](writing-notes_CN.md#changed-decisions)。
 
+RC.1 之后的开发版按已有引用核对文件和来源。对一层 Markdown 链接产生的新引用，`read` 会检查来源文档及其中的链接。后来加入的无关资料不会占用这条定位路径的发现预算。旧的间接引用缺少来源线索时，仍按原有预算查找；出现 `ref-scope-unverified` 表示这次未能核实其来源资格。
+
 <a id="sources"></a>
 ## 文档来源
 

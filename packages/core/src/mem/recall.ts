@@ -1,13 +1,14 @@
 import { sessionInProject } from "./filter.js";
 /** Unified local recall: source-scoped discovery, lexical evidence, versioned refs. */
 import { createHash } from "node:crypto";
-import * as path from "node:path";
 import {
-  allowedDocPath,
+  locateDocRefs,
   discoverDocs,
   readDocText,
   resolveProjectRoot,
+  type DocSources,
   type DocDiscovery,
+  type DocRoute,
 } from "./docs.js";
 import {
   anchorLine,
@@ -57,7 +58,7 @@ const QUERY_ECHO_WORDS = new Set([
   "where", "which", "who", "why", "will", "would",
 ]);
 
-interface EvidenceRef extends TextAnchor {
+interface EvidenceRef extends TextAnchor, DocRoute {
   kind: "doc" | "session";
   path?: string;
   platform?: MemSourceKind;
@@ -116,6 +117,8 @@ function decodeRef(ref: string): EvidenceRef | undefined {
       return undefined;
     if (x.kind === "doc")
       return typeof x.path === "string" &&
+        (x.alias === undefined || typeof x.alias === "string") &&
+        (x.linkedFrom === undefined || typeof x.linkedFrom === "string") &&
         (x.secondary === undefined || validAnchor(x.secondary))
         ? x
         : undefined;
@@ -267,20 +270,15 @@ interface FollowedLineage {
   successorExcerpt?: string;
 }
 
-/** A successor is readable only when ordinary discovery already accepted it. */
-function successorInSources(discovery: DocDiscovery, rel: string): boolean {
-  return discovery.docs.some((doc) => doc.relPath === rel);
-}
-
 function readScopedDoc(
-  discovery: DocDiscovery,
+  discovery: DocSources,
   rel: string,
   docTexts: Map<string, string>,
   warnings: MemWarning[],
 ): string | undefined {
   const cached = docTexts.get(rel);
   if (cached !== undefined) return cached;
-  const doc = discovery.docs.find((item) => item.relPath === rel);
+  const doc = discovery.find(rel);
   if (!doc) return undefined;
   const text = readDocText(discovery.root, doc.filePath, warnings);
   if (text !== undefined) docTexts.set(rel, text);
@@ -297,7 +295,7 @@ function readScopedDoc(
 function followLineage(
   text: string,
   rel: string,
-  discovery: DocDiscovery,
+  discovery: DocSources,
   docTexts: Map<string, string>,
   warnings: MemWarning[],
 ): FollowedLineage {
@@ -308,10 +306,10 @@ function followLineage(
       ...(start.fault ? { fault: start.fault } : {}),
     };
   }
-  if (!successorInSources(discovery, start.supersededBy)) {
+  if (!discovery.find(start.supersededBy)) {
     return {
       superseded: parseLineageMarks(text).statusSuperseded,
-      fault: "missing-target",
+      fault: discovery.unverified?.has(start.supersededBy) ? "bounded" : "missing-target",
     };
   }
   const seen = new Set<string>([rel]);
@@ -334,8 +332,8 @@ function followLineage(
     ) {
       return { superseded: true, fault: next.fault };
     }
-    if (next.supersededBy && !successorInSources(discovery, next.supersededBy)) {
-      return { superseded: true, fault: "missing-target" };
+    if (next.supersededBy && !discovery.find(next.supersededBy)) {
+      return { superseded: true, fault: discovery.unverified?.has(next.supersededBy) ? "bounded" : "missing-target" };
     }
     if (!next.supersededBy) {
       if (next.superseded) return { superseded: true, fault: "missing-target" };
@@ -541,6 +539,8 @@ export function recallMem(options: RecallMemOptions): RecallResult {
         hit.section, ref.hash, anchor.start, anchor.end]),
     });
   };
+  const byPath = new Map(discovery.docs.map(doc => [doc.relPath, doc]));
+  const sources = { root: discovery.root, find: (rel: string) => byPath.get(rel) };
   const docTexts = new Map<string, string>();
   for (const doc of discovery.docs) {
     const text = readDocText(discovery.root, doc.filePath, warnings);
@@ -549,7 +549,7 @@ export function recallMem(options: RecallMemOptions): RecallResult {
     const lineage = followLineage(
       text,
       doc.relPath,
-      discovery,
+      sources,
       docTexts,
       warnings,
     );
@@ -571,7 +571,11 @@ export function recallMem(options: RecallMemOptions): RecallResult {
           : {}),
         ...(lineage.fault ? { lineageFault: lineage.fault } : {}),
       },
-      { kind: "doc", path: doc.relPath, hash: fingerprint(text) },
+      {
+        kind: "doc", path: doc.relPath, hash: fingerprint(text),
+        ...(doc.alias ? { alias: doc.alias } : {}),
+        ...(doc.linkedFrom ? { linkedFrom: doc.linkedFrom } : {}),
+      },
     );
   }
   const filter = resolveFilter({
@@ -696,19 +700,16 @@ function dialogueWindow(
 function readDoc(
   ref: string,
   evidence: EvidenceRef,
-  discovery: DocDiscovery,
+  discovery: DocSources,
   budget: number,
   warnings: MemWarning[],
 ): RecallRead | undefined {
-  const abs = path.resolve(discovery.root, evidence.path ?? "");
-  const real = allowedDocPath(discovery.root, abs);
-  const doc = real && discovery.docs.find((d) => d.filePath === real);
+  const relative = evidence.path ?? "";
+  const doc = discovery.find(relative, evidence);
   if (!doc) {
-    warnings.push({
-      code: "ref-outside-project",
-      message:
-        "document ref is missing or outside the allowed project sources; recall again",
-    });
+    warnings.push(discovery.unverified?.has(relative)
+      ? { code: "ref-scope-unverified", message: "source discovery was partial; document ref could not be verified" }
+      : { code: "ref-outside-project", message: "document ref is missing or outside the allowed project sources; recall again" });
     return undefined;
   }
   const text = readDocText(discovery.root, doc.filePath, warnings);
@@ -828,8 +829,8 @@ function readSession(
 /** Expand only versioned refs emitted by recall, with one total batch budget. */
 export function readMemRefs(options: ReadMemRefsOptions): RecallReadResult {
   const cwd = options.cwd ?? process.cwd();
-  let discovery: DocDiscovery | undefined;
-  let historyRoot: string | undefined;
+  let sources: DocSources | undefined;
+  let project: ReturnType<typeof resolveProjectRoot> | undefined;
   const warnings: MemWarning[] = [];
   const budget = positive(options.maxChars, 4000);
   const reads: RecallRead[] = [];
@@ -865,15 +866,12 @@ export function readMemRefs(options: ReadMemRefsOptions): RecallReadResult {
       break;
     }
     const expand = (cap: number): RecallRead | undefined => {
+      project ??= resolveProjectRoot(cwd);
       if (evidence.kind === "session") {
-        historyRoot ??= discovery?.root ?? resolveProjectRoot(cwd).root;
-        return readSession(ref, evidence, historyRoot, cap, warnings);
+        return readSession(ref, evidence, project.root, cap, warnings);
       }
-      if (!discovery) {
-        discovery = discoverDocs(cwd);
-        warnings.push(...discovery.warnings);
-      }
-      return readDoc(ref, evidence, discovery, cap, warnings);
+      sources ??= locateDocRefs(project.root, project.git, warnings);
+      return readDoc(ref, evidence, sources, cap, warnings);
     };
     let read = expand(remaining);
     if (!read) continue;
