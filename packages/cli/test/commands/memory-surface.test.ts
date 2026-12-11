@@ -13,6 +13,7 @@ import { AI_TOOLS } from "../../src/types/ai-tools.js";
 import {
   collectPlatformTemplates,
   getInitToolChoices,
+  PLATFORM_IDS,
 } from "../../src/configurators/index.js";
 import {
   getBundledSkillTemplates,
@@ -100,6 +101,25 @@ describe("remember-only command templates", () => {
 });
 
 describe("platform template maps", () => {
+  it("renders the same topic-writing guidance in both writers for every host", () => {
+    const guidance = readFileSync(join(ROOT, "src/templates/common/write-topic.md"), "utf8").trimEnd();
+    for (const host of PLATFORM_IDS) {
+      const files = [...(collectPlatformTemplates(host) ?? [])];
+      for (const name of ["remember", "update-spec"]) {
+        const writers = files.filter(([file]) =>
+          file.endsWith(`/mini-trellis-${name}/SKILL.md`) ||
+          file.endsWith(`/mini-trellis/${name}.md`) ||
+          file.endsWith(`/mini-trellis-${name}.md`),
+        );
+        expect(writers.length, `${host} ${name}`).toBeGreaterThan(0);
+        for (const [file, content] of writers) {
+          expect(content, file).toContain(guidance);
+          expect(content, file).not.toContain("{{WRITE_TOPIC}}");
+        }
+      }
+    }
+  });
+
   it("writes mini-trellis remember/session-insight and no start/finish-work", () => {
     const claude = posixKeys(collectPlatformTemplates("claude-code"));
     const codex = posixKeys(collectPlatformTemplates("codex"));
@@ -161,16 +181,6 @@ describe("platform template maps", () => {
     ) as { hooks: Record<string, unknown> };
     expect(Object.keys(cursorHooks.hooks)).toEqual(["sessionStart"]);
     expect(JSON.stringify(cursorHooks)).not.toMatch(/beforeSubmitPrompt/);
-    expect(
-      collectPlatformTemplates("cursor")?.get(
-        ".cursor/skills/mini-trellis-remember/SKILL.md",
-      ),
-    ).toMatch(/Do not copy the same description into a second file/);
-    expect(
-      collectPlatformTemplates("cursor")?.get(
-        ".cursor/skills/mini-trellis-update-spec/SKILL.md",
-      ),
-    ).toMatch(/Do not record a proposal as a current capability/);
     expect(
       collectPlatformTemplates("cursor")?.get(
         ".cursor/skills/mini-trellis-session-insight/SKILL.md",

@@ -19,7 +19,10 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 function readTemplate(relativePath: string): string {
-  return readFileSync(join(__dirname, relativePath), "utf-8");
+  return readFileSync(join(__dirname, relativePath), "utf-8").replace(
+    "{{WRITE_TOPIC}}",
+    () => readFileSync(join(__dirname, "write-topic.md"), "utf-8").trimEnd(),
+  );
 }
 
 function listMarkdownFiles(dir: string): string[] {

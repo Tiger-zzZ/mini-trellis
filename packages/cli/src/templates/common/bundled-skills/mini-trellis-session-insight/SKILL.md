@@ -1,11 +1,11 @@
 ---
 name: mini-trellis-session-insight
-description: "Find project knowledge and past AI conversation history through the `mini-trellis mem` CLI. Use for earlier decisions, cross-session continuation, or an explicit request to organize selected past sessions or supplied Markdown/text exports into reusable project knowledge (整理历史会话、从聊天整理项目文档). Returns source-linked evidence; on request, updates existing documents through update-spec and remember."
+description: "Find project knowledge and earlier decisions. Check existing knowledge for conflicts, duplicates or broken sources on request (检查项目知识). Use for cross-session continuation or to organize selected past sessions or supplied Markdown/text exports into reusable project knowledge (整理历史会话、从聊天整理项目文档)."
 ---
 
 # Session Insight
 
-How to call `mini-trellis mem` and when that is the right move. Capability, not a workflow. No required write-back.
+Use `mini-trellis mem` to find the project documents or original discussion needed for the current question.
 
 ## What it is
 
@@ -33,11 +33,17 @@ Full flags: `mini-trellis mem help`.
 
 ## After a hit
 
-Treat output as raw material. Quote it, promote a durable boundary with `mini-trellis-update-spec`, or just use it.
+Use the cited passage when its subject, version and conditions apply to the current task. Check relevant corrections or conflicting evidence before relying on an older conclusion.
+
+## Check existing knowledge on request
+
+A request to check is read-only. Within the requested scope, follow the catalog or recall hits to the source files. Compare apparently duplicate rules by subject, version and conditions. Check the cited paths and identify decisions or corrections that survive only in a journal. Report the affected paths, what the evidence establishes, any conflict and the part of the requested scope you could not check. Age alone cannot settle a conflict.
+
+When the user requests cleanup, update the owning topic only where the evidence resolves the issue. Preserve unique evidence and historical links before changing what is visible. Use the existing remember or update-spec guidance for the edit. A check or cleanup that finds no new knowledge needs no extra note or journal.
 
 ## Organize selected history (only on request)
 
-Read [Organize selected history](references/organize-history.md) for this request. Use the selected sessions or supplied Markdown/text, preserve sources and corrections, and update the existing README/docs/spec/research through `mini-trellis-update-spec` and the host's remember guidance. This request authorizes saving clearly confirmed, applicable knowledge; ask together about material conflicts or missing decisions. No new knowledge means no note or journal entry. Ordinary lookup still requires no write-back.
+Read [Organize selected history](references/organize-history.md) for this request. Use the selected sessions or supplied Markdown/text, preserve sources and corrections, and update the owning README/docs/spec/research section once using the applicable writing guidance. This request authorizes saving clearly confirmed, applicable knowledge; ask together about material conflicts or missing decisions. No new knowledge means no note or journal entry. Ordinary lookup still requires no write-back.
 
 ## Evidence and limits
 
@@ -46,5 +52,3 @@ If a relevant entry leaves a gap, start with a few space-separated topic words o
 `weak` describes lexical overlap. If hits are unrelated, missing a condition, contradictory, or absent, expand a relevant ref or try one rewrite for that gap using a term or language from the material. A sufficient excerpt ends that lookup.
 
 `incomplete` means part of the requested source scope could not be scanned. A `history-gap` warning identifies missing content in a readable transcript, including pre-compact replies and encrypted messages. Check these warnings even when the scan finished. `truncated` concerns the returned hits or excerpts. Absence of a hit leaves the historical question open.
-
-Write new notes in the user's requested language, otherwise the discussion language. Preserve an existing document's language and original identifiers. Update the existing topic before creating another; journal entries should link to the topic rather than duplicate it.
