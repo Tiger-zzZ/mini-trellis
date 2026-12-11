@@ -571,11 +571,13 @@ function directSource(root: string, rel: string, ignored: IgnoreChecker): Discov
 }
 
 /** Validate a recorded location against today's sources. Older indirect refs
- * without a usable route can still use the original bounded discovery. */
-export function locateDocRefs(root: string, git: boolean, warnings: MemWarning[]): DocSources {
+ * without a usable route can use an existing scan or bounded discovery. */
+export function locateDocRefs(
+  root: string, git: boolean, warnings: MemWarning[], discovery?: DocDiscovery,
+): DocSources {
   const ignored = gitIgnoreChecker(root, git, warnings);
   const unverified = new Set<string>();
-  let legacy: DocDiscovery | undefined;
+  let legacy = discovery;
   function seedLinksTo(seed: string, abs: string): boolean {
     const origin = directSource(root, seed, ignored);
     if (!origin) return false;

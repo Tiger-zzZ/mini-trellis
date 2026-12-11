@@ -1586,6 +1586,57 @@ function docRef(rel: string): string {
 }
 
 describe("review regressions: source boundaries and evidence", () => {
+  it("locates a declared successor chain after discovery exhausts its file budget", () => {
+    write(".trellis/spec/retention.md",
+      "---\nstatus: superseded\nsuperseded_by: docs/retention-new.md\n---\n\n# Cedar retention\nThirty days.\n");
+    write("docs/retention-new.md",
+      "---\nstatus: superseded\nsuperseded_by: docs/retention-current.md\n---\n\n# Intermediate\nFourteen days.\n");
+    write("docs/retention-current.md", "# Current\nSeven days.\n");
+    for (let i = 0; i < 1000; i++) write(`.trellis/research/experiments/snapshot-${i}.md`, "unrelated");
+
+    const result = recallMem({ cwd: root, query: "cedar retention" });
+    const hit = result.hits[0];
+    expect(result.incomplete).toBe(true);
+    expect(result.warnings.filter(w => w.code === "doc-search-incomplete")).toHaveLength(1);
+    expect(hit?.path).toBe(".trellis/spec/retention.md");
+    expect(hit?.supersededBy).toBe("docs/retention-current.md");
+    expect(hit?.successorExcerpt).toContain("Seven days.");
+    expect(hit?.lineageFault).toBeUndefined();
+    expect(result.hits).toHaveLength(1);
+    const read = readMemRefs({ cwd: root, refs: [hit?.ref ?? ""] }).reads[0];
+    expect(read?.changed).toBe(false);
+    expect(read?.supersededBy).toBe(hit?.supersededBy);
+    expect(read?.lineageFault).toBeUndefined();
+  });
+
+  it.each([
+    ["docs/absent.md", "missing-target"],
+    ["docs/ignored.md", "missing-target"],
+    ["notes/unverified.md", "bounded"],
+    ["docs/cycle.md", "cycle"],
+  ])("classifies successor %s after discovery is truncated", (target, fault) => {
+    write(".gitignore", ".trellis/\ndocs/ignored.md\n");
+    write(".trellis/spec/retention.md",
+      `---\nstatus: superseded\nsuperseded_by: ${target}\n---\n\n# Cedar retention\nThirty days.\n`);
+    write("docs/ignored.md", "Excluded rule");
+    write("notes/unverified.md", "Indirect rule");
+    write("docs/index.md", "[rule](../notes/unverified.md)");
+    write("docs/cycle.md",
+      "---\nstatus: superseded\nsuperseded_by: .trellis/spec/retention.md\n---\n\n# Cycle\n");
+    for (let i = 0; i < 1000; i++) write(`.trellis/research/experiments/snapshot-${i}.md`, "unrelated");
+
+    const result = recallMem({ cwd: root, query: "cedar retention" });
+    const hit = result.hits[0];
+    expect(result.incomplete).toBe(true);
+    expect(result.warnings.filter(w => w.code === "doc-search-incomplete")).toHaveLength(1);
+    expect(hit?.path).toBe(".trellis/spec/retention.md");
+    expect(hit?.lineageFault).toBe(fault);
+    expect(hit?.successorExcerpt).toBeUndefined();
+    const read = readMemRefs({ cwd: root, refs: [hit?.ref ?? ""] }).reads[0];
+    expect(read?.lineageFault).toBe(fault);
+    expect(read?.changed).toBe(false);
+  });
+
   it("rechecks a known document and its one-hop link after unrelated files exhaust discovery", () => {
     write("docs/release.md", "# ReleaseLocator\n[receipt](../notes/receipt.md)\n");
     write("notes/receipt.md", "# SignedReceipt\nThis decision was accepted.\n");

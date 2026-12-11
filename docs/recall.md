@@ -25,6 +25,8 @@ Copy the actual `ref` from your output. One document hit can show two matching s
 
 In the development version after RC.1, `read` checks a known document at its recorded location. New refs from a Markdown link also identify the source document so that `read` can verify the link. Unrelated documents do not consume the discovery budget for those lookups. Older indirect refs may still need a bounded search. A `ref-scope-unverified` warning means that search could not confirm an eligible source.
 
+For an explicit `superseded_by` path, the development version also checks the successor against the document source policy when the scan did not reach it. A scan can remain `incomplete` while returning the current successor. An unverified source reports `lineageFault: bounded`; a missing or excluded target reports `missing-target`.
+
 <a id="sources"></a>
 ## Document sources
 

@@ -25,6 +25,8 @@ mini-trellis mem read "<ref-from-recall>"
 
 RC.1 之后的开发版按已有引用核对文件和来源。对一层 Markdown 链接产生的新引用，`read` 会检查来源文档及其中的链接。后来加入的无关资料不会占用这条定位路径的发现预算。旧的间接引用缺少来源线索时，仍按原有预算查找；出现 `ref-scope-unverified` 表示这次未能核实其来源资格。
 
+对显式 `superseded_by` 路径，开发版会在扫描未到达后继时按文档来源规则定位核对。整体检索仍可能为 `incomplete`，同时给出当前后继。来源尚未核实报告 `lineageFault: bounded`，目标缺失或被排除则报告 `missing-target`。
+
 <a id="sources"></a>
 ## 文档来源
 

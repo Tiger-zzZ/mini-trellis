@@ -287,8 +287,8 @@ function readScopedDoc(
 
 /**
  * Walk a declared chain to the last note that does not point further.
- * Every hop stays inside the documents discovery already accepted, so Git
- * ignore, knowledge-dir exceptions, and file safety match ordinary reads.
+ * Every hop is checked against the document source policy, so Git ignore,
+ * knowledge-dir exceptions, and file safety match ordinary reads.
  * A cycle or a chain longer than the hop cap does not pick an intermediate
  * note as the current rule.
  */
@@ -540,7 +540,17 @@ export function recallMem(options: RecallMemOptions): RecallResult {
     });
   };
   const byPath = new Map(discovery.docs.map(doc => [doc.relPath, doc]));
-  const sources = { root: discovery.root, find: (rel: string) => byPath.get(rel) };
+  const locations = locateDocRefs(discovery.root, discovery.git, warnings, discovery);
+  const sources: DocSources = {
+    ...locations,
+    find(rel) {
+      const known = byPath.get(rel);
+      if (known) return known;
+      const located = locations.find(rel);
+      if (located) byPath.set(rel, located);
+      return located;
+    },
+  };
   const docTexts = new Map<string, string>();
   for (const doc of discovery.docs) {
     const text = readDocText(discovery.root, doc.filePath, warnings);
