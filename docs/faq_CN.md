@@ -14,11 +14,15 @@
 
 ## 技能应该怎么选？
 
-查依据用 `session-insight`，保存可复用结论用 `remember`，维护长期约定用 `update-spec`。`plan` 帮你确定交付目标与验收，`task` 帮你沿原计划推进。详见[命令与技能](commands_CN.md#skills)。
+查依据或只读体检用 `session-insight`。获准更新时，项目介绍和可复用结论用 `remember`，长期契约用 `update-spec`。现行规则只维护一处。用 `plan` 约定目标和验收，用 `task` 找原计划、查进度或接续获准的工作。详见[命令与技能](commands_CN.md#skills)。
+
+## 不记得计划路径怎么办？
+
+说出目标，或请 Agent 盘点项目还有哪些任务未完成。开发版的 Task 可以续查首批之后的项目，说明不可读或未覆盖的路径。查进度保留原绑定。已选原件缺失或不可读时，先核对该路径。迁入的旧任务从[保留的需求](migration_CN.md#resume-legacy)查起。
 
 ## 需要把已有文档搬进 .trellis 吗？
 
-继续在原位置维护即可。根目录 README、`docs/` 与 `doc/` 中的 Markdown/MDX 会和 `.trellis` 知识一起被发现。普通文档遵循 `.gitignore`，`.trellis` 知识有对应的[发现规则](recall_CN.md#sources)。
+继续在原位置维护即可。根目录 `README*.md` 以及 `docs/` 和 `doc/` 中的 Markdown/MDX 会和 `.trellis` 知识一起被发现。普通文档遵循 `.gitignore`，`.trellis` 知识有对应的[发现规则](recall_CN.md#sources)。
 
 ## 一个项目能使用多个编程 Agent 吗？
 
@@ -30,7 +34,7 @@
 
 ## doctor 通过了，为什么 Agent 仍没用到保存的规则？
 
-`doctor` 检查配置、文件和最近观察到的 Hook 结果。接着新开会话，用笔记中有辨识度的词要求执行 `mem recall`，核对返回内容，再让 Agent 据此处理任务。这样可以分别定位安装、检索覆盖和来源使用的问题。详见[故障排查](troubleshooting_CN.md)。
+`doctor` 检查配置、安装文件和最近观察到的 Hook 结果。缺件时先[预览刷新并复查](upgrade_CN.md#check-capabilities)。Hook 执行成功也不能说明 Agent 采用了哪份文档。接着新开会话，用笔记中有辨识度的词要求执行 `mem recall`，核对返回内容，再让 Agent 据此处理任务。这样可以分别定位安装、检索覆盖和来源使用的问题。详见[故障排查](troubleshooting_CN.md)。
 
 ## recall 没有结果时怎么处理？
 

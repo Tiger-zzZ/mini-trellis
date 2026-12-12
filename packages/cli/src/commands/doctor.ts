@@ -12,7 +12,11 @@ import {
   readAntigravityRegistration,
 } from "../utils/antigravity-hooks.js";
 import { AI_TOOLS, type AITool } from "../types/ai-tools.js";
-import { getConfiguredPlatforms } from "../configurators/index.js";
+import {
+  collectPlatformTemplates,
+  getConfiguredPlatforms,
+} from "../configurators/index.js";
+import { readManifest } from "../utils/managed-manifest.js";
 import { needsTrellisMigration } from "./migrate.js";
 import { readCursorHooksConfigIssue } from "../utils/cursor-hooks-config.js";
 import { readTraeHooksIssue, TRAE_SESSION_START } from "../utils/trae-hooks.js";
@@ -175,6 +179,68 @@ const TRIGGER_MARKERS: Record<AITool, [string, string]> = {
   kiro: [".kiro/hooks/session-start.py", "print(context_text"],
 };
 
+function capabilityChecks(cwd: string, platforms: AITool[]): DoctorCheck[] {
+  // Start with detected hosts. A shared .agents directory alone identifies none.
+  const managed = readManifest(cwd).files;
+  const present = (file: string): boolean => {
+    const target = path.join(cwd, file);
+    return fs.existsSync(target) && fs.statSync(target).isFile();
+  };
+  const required = new Set<string>();
+  const unavailable = new Set<string>();
+  let hasTaskSkills = false;
+  for (const platform of platforms) {
+    const tasks: string[] = [];
+    for (const file of collectPlatformTemplates(platform)?.keys() ?? []) {
+      if (/\/mini-trellis-(plan|task)\//.test(file)) tasks.push(file);
+      else if (
+        file in managed &&
+        /\/mini-trellis[-/](remember|session-insight|update-spec)(\/|\.md$)/.test(
+          file,
+        )
+      )
+        required.add(file);
+    }
+    // Older installations can predate both task skills. Check each host's
+    // bundle independently, even when another host has installed the helper.
+    const installed = tasks.some((file) => file in managed || present(file));
+    hasTaskSkills ||= installed;
+    for (const file of tasks) (installed ? required : unavailable).add(file);
+  }
+
+  const helper = ".trellis/scripts/task_record.py";
+  if (hasTaskSkills || helper in managed) required.add(helper);
+  else if (unavailable.size && !present(helper)) unavailable.add(helper);
+  for (const name of ["paths", "git", "active_task", "io", "recording_lock"]) {
+    const file = `.trellis/scripts/common/${name}.py`;
+    if (file in managed) required.add(file);
+  }
+
+  const checks: DoctorCheck[] = [];
+  const hint = ". Preview with mini-trellis refresh --dry-run";
+  const missing = [...required].filter((file) => !present(file));
+  if (required.size) {
+    checks.push({
+      name: "managed-capabilities",
+      level: missing.length ? "error" : "ok",
+      detail: missing.length
+        ? "Missing files: " + missing.join(", ") + hint
+        : "Checked capability files are present",
+    });
+  }
+  if (unavailable.size) {
+    checks.push({
+      name: "task-support",
+      level: "warn",
+      detail:
+        "Task support not detected (possibly an older installation): " +
+        [...unavailable].join(", ") +
+        hint,
+    });
+  }
+  return checks;
+}
+
 export function buildDoctorReport(cwd: string): DoctorReport {
   if (needsTrellisMigration(cwd)) {
     return {
@@ -224,7 +290,9 @@ export function buildDoctorReport(cwd: string): DoctorReport {
     name: "memory-layer",
     detail: workflowReady
       ? ".trellis and add_session.py are present"
-      : "missing .trellis or .trellis/scripts/add_session.py; run mini-trellis init",
+      : exists(".trellis")
+        ? "missing .trellis/scripts/add_session.py. Preview with mini-trellis refresh --dry-run"
+        : "missing .trellis; run mini-trellis init",
   });
   checks.push(recordingCheck(cwd));
 
@@ -243,6 +311,7 @@ export function buildDoctorReport(cwd: string): DoctorReport {
   });
 
   const platforms = [...getConfiguredPlatforms(cwd)];
+  checks.push(...capabilityChecks(cwd, platforms));
   const openCodeVersions = installedOpenCodeVersions(cwd);
   if (openCodeVersions.length > 1)
     checks.push({

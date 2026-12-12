@@ -94,15 +94,20 @@ def decode(data: bytes, *, complete: bool = True) -> str:
         raise RecordError("invalid_source", "Source must be UTF-8.") from exc
 
 
-def list_plans(root: Path) -> dict[str, Any]:
+def list_plans(root: Path, offset: int = 0) -> dict[str, Any]:
     """Report original paths and first lines. Task status belongs to the plan."""
+    if offset < 0:
+        raise RecordError("invalid_offset", "Use a non-negative directory entry offset.")
     work = checked_location(root, root / WORK, directory=True)
     candidates: list[dict[str, str]] = []
     issues: list[dict[str, str]] = []
     scanned = 0
     truncated = False
     with os.scandir(work) as entries:
-        for entry in entries:
+        # Count raw entries, including files which produced no candidate or issue.
+        for index, entry in enumerate(entries):
+            if index < offset:
+                continue
             if scanned == DISCOVERY_ENTRIES:
                 truncated = True
                 break
@@ -124,7 +129,8 @@ def list_plans(root: Path) -> dict[str, Any]:
             except (RecordError, OSError) as exc:
                 status = exc.status if isinstance(exc, RecordError) else "read_failed"
                 issues.append({"source": path.as_posix(), "status": status, "detail": str(exc)})
-    return {"status": "listed", "scanned_entries": scanned, "truncated": truncated,
+    return {"status": "listed", "offset": offset, "scanned_entries": scanned, "truncated": truncated,
+            **({"next_offset": offset + scanned} if truncated else {}),
             "candidates": sorted(candidates, key=lambda c: c["source"]),
             "issues": sorted(issues, key=lambda i: i["source"])}
 
@@ -158,6 +164,9 @@ def selected_source(binding: Path) -> str | None:
 
 def plan_excerpt(text: str) -> tuple[str, bool]:
     """Include complete, explicit current sections; ambiguous formats use the source."""
+    # A comment can hide headings or split a condition across visible lines.
+    if "<!--" in text:
+        return "", True
     title = ""
     sections: list[list[str]] = []
     active: list[str] | None = None
@@ -166,6 +175,7 @@ def plan_excerpt(text: str) -> tuple[str, bool]:
     historical_document = False
     labels: set[str] = set()
     ambiguous = False
+    outside_sections = False
     current_heading = re.compile(
         r"current (?:state|status)(?: and next (?:action|step))?|"
         r"next (?:action|steps?)|当前(?:状态|进度|工作|结论)(?:[与和及、]下一步)?|"
@@ -173,6 +183,8 @@ def plan_excerpt(text: str) -> tuple[str, bool]:
     )
     for raw in text.splitlines():
         stripped = raw.strip()
+        if active is None and stripped and not stripped.startswith("#"):
+            outside_sections = True
         marker = re.match(r"^(`{3,}|~{3,})", stripped)
         if marker:
             token = marker[1]
@@ -200,36 +212,39 @@ def plan_excerpt(text: str) -> tuple[str, bool]:
             continue
         heading = re.match(r"^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$", raw)
         if heading and len(heading[1]) <= 2:
+            follows_section = active is not None
             active = None
             label = heading[2]
-            if not title:
-                title = label
             if len(heading[1]) == 1:
                 historical_document = bool(re.search(r"history|historical|archive|历史|归档", label, re.I))
             if not historical_document and current_heading.fullmatch(label):
                 keys = {"next"} if re.match(r"next|下一步", label, re.I) else {"current"}
                 if re.search(r" and next |[与和及、]下一步", label, re.I):
                     keys.add("next")
+                # A separate heading between the state and action can qualify either.
+                if sections and not follows_section:
+                    ambiguous = True
                 ambiguous = ambiguous or bool(keys & labels)
                 labels.update(keys)
                 active = [raw]
                 sections.append(active)
+            elif not title and not sections and len(heading[1]) == 1:
+                title = label
+            else:
+                outside_sections = True
         elif active is not None and not re.fullmatch(r"<a\b[^>]*>\s*</a\s*>", stripped, re.I):
             active.append(raw)
     excerpt = title if len(title) <= MAX_EXCERPT_CHARS else ""
-    omitted = not sections or ambiguous or bool(details_depth) or not excerpt
-    if not ambiguous:
-        for section in sections:
-            if not any(line.strip() for line in section[1:]):
-                omitted = True
-                continue
-            block = "\n".join(section).strip()
-            candidate = "\n\n".join(filter(None, [excerpt, block]))
-            if len(candidate) > MAX_EXCERPT_CHARS:
-                omitted = True
-            else:
-                excerpt = candidate
-    return excerpt, omitted
+    # A standalone Next step is safe to quote only when it is the entire plan body.
+    if (len(title) > MAX_EXCERPT_CHARS or not sections or ambiguous or details_depth or fence
+            or ("current" not in labels and outside_sections)
+            or any(not any(line.strip() for line in section[1:]) for section in sections)):
+        return excerpt, True
+    blocks = ["\n".join(section).strip() for section in sections]
+    preview = "\n\n".join(filter(None, [excerpt, *blocks]))
+    if len(preview) > MAX_EXCERPT_CHARS:
+        return excerpt, True
+    return preview, False
 
 
 def restore_plan(root: Path, host: str, session_id: str | None) -> dict[str, Any]:
@@ -244,6 +259,8 @@ def restore_plan(root: Path, host: str, session_id: str | None) -> dict[str, Any
         return {"status": "missing", "source": source}
     except RecordError as exc:
         raise RecordError(exc.status, str(exc), source) from exc
+    except OSError as exc:
+        raise RecordError("read_failed", str(exc), source) from exc
     excerpt, omitted = plan_excerpt(text)
     return {"status": "selected", "source": source, "excerpt": excerpt,
             "excerpt_omitted": oversized or omitted}
@@ -289,7 +306,8 @@ def change_selection(root: Path, host: str, source: str, operation: str, receipt
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="operation", required=True)
-    commands.add_parser("list", help="List candidate plans under .trellis/work without a session identity.")
+    listing = commands.add_parser("list", help="List candidate plans under .trellis/work without a session identity.")
+    listing.add_argument("--offset", type=int, default=0, help="Continue at next_offset from a previous list.")
     for name in ("select", "selected", "unselect"):
         selection = commands.add_parser(name)
         selection.add_argument("--host", choices=HOST_IDS, required=True)
@@ -310,7 +328,7 @@ def main() -> int:
         if writing:
             change_selection(root, args.host, args.source, args.operation, receipt)
         elif args.operation == "list":
-            receipt.update(list_plans(root))
+            receipt.update(list_plans(root, args.offset))
         else:
             receipt.update(restore_plan(root, args.host, os.environ.get(HOST_IDS[args.host])))
         ok = True

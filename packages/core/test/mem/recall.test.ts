@@ -1637,6 +1637,42 @@ describe("review regressions: source boundaries and evidence", () => {
     expect(read?.changed).toBe(false);
   });
 
+  it.each([
+    ["notes/结论.md", "notes/结论.md"],
+    ["notes/%E7%BB%93%E8%AE%BA.md#scope", "notes/结论.md"],
+    ["notes/结论%201.md", "notes/结论 1.md"],
+    ['<notes/结论 1.md> "evidence"', "notes/结论 1.md"],
+    ["notes/file%23a%2520.mdx", "notes/file#a%20.mdx"],
+  ])("discovers and rechecks a local Markdown destination %s", (destination, file) => {
+    write("README.md", "[conclusion](" + destination + ")");
+    write(file, "KestrelVerify\n[more](other.md)");
+    write("notes/other.md", "SecondHopReceipt");
+    const result = recallMem({ cwd: root, query: "KestrelVerify" });
+    expect(result.hits.map((hit) => hit.path)).toEqual([file]);
+    const refs = [result.hits[0].ref];
+    expect(readMemRefs({ cwd: root, refs }).reads[0]).toMatchObject({ path: file, changed: false });
+    expect(discoverDocs(root).docs.map((doc) => doc.relPath)).not.toContain("notes/other.md");
+    write("README.md", "# Link removed");
+    expect(readMemRefs({ cwd: root, refs }).reads).toEqual([]);
+  });
+
+  it("keeps invalid, ignored, unrelated and out-of-scope paths out of decoded links", () => {
+    write(".gitignore", "notes/hidden file.md\n");
+    write("notes/hidden file.md", "Ignored");
+    write("notes/other.md", "Unlinked");
+    write(".trellis/work/plan.md", "Task only");
+    write("README.md", [
+      "[invalid](notes/%FF.md)", "[ignored](notes/hidden%20file.md)",
+      "[other](https%3A%2F%2Fexample.org/notes/other.md)",
+      "[absolute](" + encodeURI(path.join(root, "notes/other.md")) + ")",
+      "[task](%2Etrellis/work/plan.md)", "[invalid](notes/bad%00path.md)",
+      "[valid](notes/real%20file.md)",
+    ].join("\n"));
+    write("notes/real file.md", "Local");
+    expect(discoverDocs(root).docs.map((doc) => doc.relPath).sort())
+      .toEqual(["README.md", "notes/real file.md"]);
+  });
+
   it("rechecks a known document and its one-hop link after unrelated files exhaust discovery", () => {
     write("docs/release.md", "# ReleaseLocator\n[receipt](../notes/receipt.md)\n");
     write("notes/receipt.md", "# SignedReceipt\nThis decision was accepted.\n");

@@ -1568,7 +1568,7 @@ def main() -> int:
     parser.add_argument("--summary", default="Session summary was not supplied.", help="Brief summary")
     parser.add_argument(
         "--topic", action="append", default=[], metavar="PATH",
-        help="Existing spec, research, root README, or docs Markdown to validate and link in the journal (repeatable); does not edit or verify its conclusions",
+        help="Link an existing spec, research or root README .md, or docs/ or doc/ .md or .mdx file (repeatable)",
     )
     parser.add_argument("--content-file", help="Path to file with detailed content")
     parser.add_argument("--package", help="Package name tag (e.g., cli, core)")
@@ -1622,13 +1622,14 @@ def main() -> int:
                 and lowered.endswith(".md")
             )
             in_docs = lowered.startswith(("docs/", "doc/"))
-            if (not (in_notes or root_readme or in_docs)
-                    or candidate.suffix.lower() != ".md"
-                    or not candidate.is_file()
-                    or not candidate.read_text(encoding="utf-8").strip()):
+            supported = (root_readme or (in_notes and lowered.endswith(".md"))
+                         or (in_docs and lowered.endswith((".md", ".mdx"))))
+            if not supported or not candidate.is_file() or not candidate.read_text(encoding="utf-8").strip():
                 raise ValueError("expected a project description or note")
         except (OSError, ValueError, UnicodeError):
-            print("Error: --topic must name a readable, non-empty spec, research, root README, or docs Markdown file inside this project; journal not written.", file=sys.stderr)
+            print("Error: journal not written. --topic requires a readable, non-empty spec, research or root README .md, "
+                  "or .md/.mdx under project-root docs/ or doc/. For other paths use --summary "
+                  "without that --topic if a text reference suffices.", file=sys.stderr)
             return 1
         if relative not in topic_links:
             topic_links.append(relative)

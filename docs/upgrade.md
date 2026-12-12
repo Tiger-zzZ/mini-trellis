@@ -32,6 +32,13 @@ Normal updates to recorded templates run directly. When local edits or missing p
 
 `refresh --dry-run` previews the changes. For replacements requiring confirmation, `--json` and non-interactive runs report the affected files and return exit code 1; run `mini-trellis refresh` in a terminal to confirm and complete those replacements. Updates without content conflicts complete directly.
 
+<a id="check-capabilities"></a>
+### Check an existing installation
+
+With the development CLI after RC.1, run `mini-trellis doctor` in the project. A `task-support` warning can mean the installation predates Plan and Task. A `managed-capabilities` error names missing files for detected hosts, including a missing task helper. Claude Code installs remember as a command. Codex and Antigravity share skill files.
+
+Preview `mini-trellis refresh --dry-run` with the intended CLI version. Review conflicts, run `mini-trellis refresh`, then run doctor again. Refresh keeps existing plans. Start a new host session to check the updated hook. A runtime result of `unknown` means no usable observation is available yet.
+
 ## Add an agent
 
 ```bash

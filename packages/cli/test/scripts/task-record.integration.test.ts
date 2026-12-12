@@ -35,8 +35,9 @@ function run(operation: string, source?: string, cwd = root, session = "session-
   };
 }
 
-function list() {
-  const result = spawnSync("python3", [helper, "list"], {
+function list(offset?: number) {
+  const args = offset === undefined ? [] : ["--offset", String(offset)];
+  const result = spawnSync("python3", [helper, "list", ...args], {
     cwd: root, encoding: "utf8",
     env: { ...process.env, CODEX_THREAD_ID: "", CLAUDE_CODE_SESSION_ID: "" },
   });
@@ -44,6 +45,7 @@ function list() {
     status: string;
     scope: string[];
     scanned_entries: number;
+    next_offset?: number;
     truncated: boolean;
     candidates: { source: string; first_line: string }[];
     issues: { source: string; status: string }[];
@@ -113,6 +115,32 @@ describe.skipIf(spawnSync("python3", ["--version"]).status !== 0)(
       });
       for (let i = 0; i < 110; i++) put(`.trellis/work/${i}.txt`, "");
       expect(list()).toMatchObject({ status: "listed", truncated: true, scanned_entries: 100 });
+    });
+
+    it("continues a read-only inventory beyond the first batch without a search term", () => {
+      put(".gitignore", ".trellis/work/\n");
+      const sources = Array.from({ length: 104 }, (_, i) =>
+        ".trellis/work/" + i + (i % 2 ? ".md" : "/task_plan.md"));
+      for (const source of sources) put(source, "# Review\nDelivered per receipt.\n");
+      put(".trellis/work/external/.trellis/index.md", "# Other project");
+      put(".trellis/work/external/task_plan.md", "# Unrelated");
+      put(".trellis/work/readme.txt", "not a task");
+      const first = list();
+      expect(first).toMatchObject({ truncated: true, next_offset: 100 });
+      const pending = sources.find((file) => !first.candidates.some((item) => item.source === file));
+      if (!pending) throw new Error("Expected one plan beyond the first batch");
+      put(pending, "# Review\nWaiting for user acceptance.\n");
+      const selected = first.candidates[0].source;
+      expect(run("select", selected).status).toBe("selected");
+      const second = list(first.next_offset);
+      expect(second).toMatchObject({ truncated: false, scanned_entries: 6 });
+      expect(second.next_offset).toBeUndefined();
+      const all = [...first.candidates, ...second.candidates].map((item) => item.source);
+      expect(all.sort()).toEqual(sources.sort());
+      expect(all.filter((file) => fs.readFileSync(path.join(root, file), "utf8")
+        .includes("Waiting for user acceptance."))).toEqual([pending]);
+      expect(run("selected").source).toBe(selected);
+      expect(list(-1)).toMatchObject({ status: "invalid_offset" });
     });
 
     it("restores the saved final outcome in another session and clears only a matching path", () => {

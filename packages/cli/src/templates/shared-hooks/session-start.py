@@ -588,17 +588,23 @@ def _selected_plan_context(root: Path, platform: str | None, payload: dict) -> s
     from html import escape
     try:
         selected = restore_plan(root, platform, session_id)
-    except (RecordError, OSError):
+    except RecordError as exc:
+        if exc.source:
+            return (f"\nPreviously selected plan is unreadable: {escape(exc.source)}. "
+                    "Check the original path and UTF-8 text before continuing.")
+        return ""
+    except OSError:
         return ""
     if selected["status"] == "missing":
         return f"\nPreviously selected plan is missing: {escape(selected['source'])}. Confirm its location."
     if selected["status"] != "selected":
         return ""
-    context = f"\nSelected plan: {escape(selected['source'])}"
+    context = (f"\nSelected plan: {escape(selected['source'])}"
+               "\nOpen the original for scope and conditions before acting.")
     if selected['excerpt']:
         context += f"\nPlan excerpt (context only; follow the current request): {escape(selected['excerpt'])}"
     if selected.get('excerpt_omitted'):
-        context += "\nPlan preview omitted in part or in full; open the selected source for current scope and conditions."
+        context += "\nPlan preview omitted in part or in full."
     return context
 
 
@@ -882,7 +888,7 @@ mini-trellis SessionStart context. Orient from journal, spec, and research.
         "if you need project knowledge. For remaining gaps use `mini-trellis mem recall <query>`; "
         "expand missing context with `mini-trellis mem read <ref>`. If still insufficient, try one rewrite "
         "using a term from the project. Stop when the evidence suffices.\n"
-        f"On a confirmed or corrected rule, run `{remember_command}` unless asked not to save.\n"
+        f"For confirmed project knowledge, use `{remember_command}` or update-spec for a contract, unless asked not to save.\n"
     )
 
     if source == "compact" and platform in {"cursor", "codebuddy", "zcode", "kiro", "trae"}:

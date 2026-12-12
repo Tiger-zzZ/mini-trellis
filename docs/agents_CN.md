@@ -1,14 +1,14 @@
 # Agent 配置
 
-以下集成都可以使用项目 Markdown。启动入口、原始对话读取和 compact 恢复因平台而异。下表对应 v0.5.0-rc.1。
+以下集成都可以使用项目 Markdown。启动入口、原始对话读取和 compact 恢复因平台而异。下表对应 0.5.0-rc.1 之后的开发分支。
 
 <a id="capabilities"></a>
 ## 平台能力
 
 | Agent | 初始化参数 | 知识入口 | 本地历史 | compact 交接 |
 | --- | --- | --- | --- | --- |
-| Claude Code | `--claude` | SessionStart | 支持 | 当前会话与压缩边界 |
-| Codex | `--codex` | 信任后的项目 Hook | 支持 | 当前会话与压缩边界 |
+| Claude Code | `--claude` | SessionStart，含 resume | 支持 | 当前会话与压缩边界 |
+| Codex | `--codex` | 信任后的项目 Hook，含 resume | 支持 | 当前会话与压缩边界 |
 | Cursor | `--cursor` | 本地 sessionStart 与技能 | — | 已保存的项目文档 |
 | Trae IDE | `--trae` | 新会话 SessionStart 与技能 | — | 已保存的项目文档 |
 | OpenCode V1 | `--opencode --opencode-version 1` | 插件 | 支持 | 手动选择会话 |
@@ -19,14 +19,16 @@
 | DeepSeek Harness | `--dsh` | 项目说明与技能 | — | 已保存的项目文档 |
 | CodeBuddy CLI / IDE | `--codebuddy` | SessionStart 与技能 | — | 已保存的项目文档 |
 | ZCode | `--zcode` | 信任后的 SessionStart | — | 已保存的项目文档 |
-| Google Antigravity | `--antigravity` | SessionStart 与技能 | 支持 | 当前会话与压缩边界 |
+| Google Antigravity | `--antigravity` | SessionStart、PreInvocation 和技能 | 支持 | 当前会话与压缩边界 |
 | Factory Droid | `--droid` | SessionStart 与技能 | 支持 | 当前会话与压缩边界 |
 
 “—”表示尚未解析该平台的原始对话。可以提供 Markdown/文本导出供 [session-insight](history_CN.md) 整理。同一仓库可组合多个初始化参数。
 
 ### 接续任务
 
-Codex 可在 resume 时恢复选定的路径。RC.1 之后的开发版也注册了 Claude Code 的普通 resume。两者都按当前工作区和宿主会话 ID 定位原计划，clear 事件跳过这段恢复。Antigravity 通过显式路径接续任务，启动与 compact 的 Hook 提供知识入口和对话线索。[跨会话接续](using_CN.md#follow-a-plan)
+Codex 和 Claude Code 在 startup、resume 和 compact 时按当前工作区和宿主会话 ID 查找选定的原计划。Claude Code 的普通 resume 需要 RC.1 之后新增的 Hook 注册。clear 跳过查找。原件缺失或不可读时保留原绑定。即使能看到短预览，执行前仍要打开原件。
+
+Antigravity 通过显式原路径接续任务。知识入口与 compact 交接不恢复任务绑定。仅凭共享的 `.agents/skills/` 目录无法判断项目配置了哪些宿主。[跨会话接续](using_CN.md#follow-a-plan)
 
 <a id="claude"></a>
 ## Claude Code
@@ -89,7 +91,7 @@ mini-trellis init -u 你的名字 --trae
 mini-trellis doctor
 ```
 
-在 Trae 中打开项目，将目录设为可信，在「设置 → Hooks → 项目」启用「已配置的 Hooks」。审查 SessionStart 命令后开启新对话并发送第一条消息，再运行 `mini-trellis doctor` 检查 Hook 执行情况。初始化安装 `.trae/skills/` 下的三个项目技能，在 `.trae/hooks.json` 注册一个 SessionStart。使用 `/mini-trellis-remember` 保存确认的知识，在后续会话中通过 `mem recall`、`mem read` 找回项目文档。
+在 Trae 中打开项目，将目录设为可信，在「设置 → Hooks → 项目」启用「已配置的 Hooks」。审查 SessionStart 命令后开启新对话并发送第一条消息，再运行 `mini-trellis doctor` 检查 Hook 执行情况。初始化安装 `.trae/skills/` 下的五个项目技能，在 `.trae/hooks.json` 注册一个 SessionStart。使用 `/mini-trellis-remember` 保存确认的知识，在后续会话中通过 `mem recall`、`mem read` 找回项目文档。
 
 Trae 当前文档中的 SessionStart 只对应新建会话（`source: startup`）。不解析 Trae 原始对话和压缩边界；跨会话复用依靠已保存的 Markdown。Trae 自带的项目记忆与已更新文档冲突时，按文档中的最新确认和更正记录核对当前规则。
 
@@ -256,7 +258,7 @@ mini-trellis init -u 你的名字 --droid -y
 droid
 ```
 
-两条命令都在项目根目录执行。初始化在 `.factory/skills/` 安装 remember、session-insight、update-spec 三项技能，写入 Hook 脚本 `.factory/hooks/session-start.py`，并在项目当前生效的配置中注册 SessionStart（`startup|resume|clear|compact`）。新项目使用 `.factory/hooks.json`。如果该事件来自 `.factory/settings.json` 或旧版 `.factory/hooks/hooks.json`，就在原文件中更新。Hook 命令使用相对项目根目录的路径，因此请在项目根目录启动 `droid`。在 `/hooks` 中核对该项，再开启新会话。
+两条命令都在项目根目录执行。初始化在 `.factory/skills/` 安装 remember、session-insight、update-spec、plan、task 五项技能，写入 Hook 脚本 `.factory/hooks/session-start.py`，并在项目当前生效的配置中注册 SessionStart（`startup|resume|clear|compact`）。新项目使用 `.factory/hooks.json`。如果该事件来自 `.factory/settings.json` 或旧版 `.factory/hooks/hooks.json`，就在原文件中更新。Hook 命令使用相对项目根目录的路径，因此请在项目根目录启动 `droid`。在 `/hooks` 中核对该项，再开启新会话。
 
 记录使用 `/mini-trellis-remember`。本地历史读取自 `~/.factory/sessions/`。子 Agent 会话会标出父会话；注入的提醒、技能正文和界面提示不计入对话。compact 交接提示带有会话 ID，可用 `mini-trellis mem context <完整会话-id> --platform droid` 查找。
 

@@ -10,7 +10,7 @@ If a project already allows testing on a copy of a dataset, use that decision. S
 
 ## Keep acceptance distinct from activities
 
-Keep the current verdict and next action short and easy to find. Put detailed commands and acceptance checks in the adjacent work section. Fold resolved questions into the relevant decisions, preserving constraints and sources. Distinguish these decisions from the implementation route, which the agent may adjust within the agreed scope. Each required outcome needs a check or source of evidence and an honest current state. Work packages describe how to get there; finishing a package does not by itself pass the outcome's acceptance. Keep findings as reasons and progress as history, rather than duplicating this current state. Adapt headings to the project and keep old paths and valid material.
+Keep the current verdict, any pause or approval condition and the next action together in a short section, for example `## Current state and next action`. Preserve each key requirement beside its check in enough detail to resume without the original chat. Put detailed commands and acceptance checks in the adjacent work section. Fold resolved questions into the relevant decisions, preserving constraints and sources. Distinguish these decisions from the implementation route, which the agent may adjust within the agreed scope. Each required outcome needs a check or source of evidence and an honest current state. Work packages describe how to get there; finishing a package does not by itself pass the outcome's acceptance. Keep findings as reasons and progress as history, rather than duplicating this current state. Adapt headings to the project and keep old paths and valid material.
 
 ## Example: resume an interrupted import
 
@@ -31,7 +31,7 @@ Operators resume an interrupted input with the usual import command. Already acc
 | Another input is handled independently | Run the same rows under another input ID and verify both are applied | Unverified |
 
 ## Current state and next action
-Both checks are pending. First fix and verify same-input resume through the import command below.
+Both checks are pending. Wait for the operator's sample before testing. Once received, verify same-input resume through the import command below.
 
 ## Recommended route and work
 

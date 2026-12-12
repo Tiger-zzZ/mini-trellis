@@ -32,6 +32,13 @@ mini-trellis doctor
 
 `refresh --dry-run` 预览更新。需要确认覆盖时，`--json` 或非交互运行会列出相关文件并返回退出码 1；在终端运行 `mini-trellis refresh` 即可确认并完成这些更新。没有内容冲突的更新直接完成。
 
+<a id="check-capabilities"></a>
+### 核对已有安装
+
+使用 RC.1 之后的开发版 CLI，在项目中运行 `mini-trellis doctor`。`task-support` 警告可能表示旧安装尚无 Plan 和 Task。`managed-capabilities` 错误列出已识别宿主缺失的受管文件，包括任务脚本。Claude Code 的 remember 通过命令安装。Codex 与 Antigravity 共用技能文件。
+
+用目标版本执行 `mini-trellis refresh --dry-run`，审阅冲突再执行 `mini-trellis refresh`，随后复查 doctor。刷新保留原计划。开启新的宿主会话检查 Hook 是否生效。运行结果为 `unknown` 表示还没有可用的执行记录。
+
 ## 添加 Agent
 
 ```bash

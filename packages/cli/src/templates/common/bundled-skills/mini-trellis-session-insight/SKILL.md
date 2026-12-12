@@ -1,6 +1,6 @@
 ---
 name: mini-trellis-session-insight
-description: "Find project knowledge and earlier decisions. Check existing knowledge for conflicts, duplicates or broken sources on request (检查项目知识). Use for cross-session continuation or to organize selected past sessions or supplied Markdown/text exports into reusable project knowledge (整理历史会话、从聊天整理项目文档)."
+description: "Find project knowledge and earlier decisions. Check existing knowledge for conflicts, duplicates or broken sources on request (检查项目知识). Trace the sources and corrections needed to organize selected past sessions or supplied Markdown/text exports into reusable project knowledge (整理历史会话、从聊天整理项目文档)."
 ---
 
 # Session Insight
@@ -39,7 +39,7 @@ Use the cited passage when its subject, version and conditions apply to the curr
 
 A request to check is read-only. Within the requested scope, follow the catalog or recall hits to the source files. Compare apparently duplicate rules by subject, version and conditions. Check the cited paths and identify decisions or corrections that survive only in a journal. Report the affected paths, what the evidence establishes, any conflict and the part of the requested scope you could not check. Age alone cannot settle a conflict.
 
-When the user requests cleanup, update the owning topic only where the evidence resolves the issue. Preserve unique evidence and historical links before changing what is visible. Use the existing remember or update-spec guidance for the edit. A check or cleanup that finds no new knowledge needs no extra note or journal.
+When the user requests cleanup, update the owning topic only where the evidence resolves the issue. Preserve unique evidence and historical links before changing what is visible. Use remember for ordinary findings or update-spec for a durable contract, reusing the evidence already read. A check or cleanup that finds no new knowledge needs no extra note or journal.
 
 ## Organize selected history (only on request)
 

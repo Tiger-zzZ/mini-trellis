@@ -37,6 +37,8 @@ RC.1 之后的开发版按已有引用核对文件和来源。对一层 Markdown
 | `docs/` 和 `doc/` | Markdown 与 MDX，按文本读取 |
 | 相对 Markdown 链接 | 在仓库内进行一层有限扩展 |
 
+开发版支持从根 README 通过 `notes/%E7%BB%93%E8%AE%BA.md`、`notes/结论%201.md` 或 `<notes/结论 1.md>` 这样的地址链接文件。发现与 `read` 使用同一套地址解析。移除唯一有效链接后，旧引用不能再展开目标正文。仅在 `.trellis/index.md` 加入导航不会把子包纳入扫描。[日志关联](writing-notes_CN.md#journal-links)另有范围。
+
 普通文档遵循 `.gitignore`。运行状态、脚本、疑似密钥文件和依赖/构建目录被排除。发现过程设有文件数量、大小、深度和时间限制，部分搜索会通过告警与 `incomplete` 标明。
 
 本地对话读取支持 Claude Code、Codex、OpenCode V1、Pi、Factory Droid 和 Antigravity，平台差异见 [Agent 配置](agents_CN.md#capabilities)。

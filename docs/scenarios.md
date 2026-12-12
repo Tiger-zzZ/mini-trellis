@@ -12,7 +12,7 @@ Follow [installation](install.md), then save one convention rather than drafting
 
 Ask the agent to inspect the current README, architecture guide, and relevant code. Update the existing document's purpose, implemented capabilities, modules, and constraints. Use [session-insight](history.md) for selected earlier discussions that explain a design choice.
 
-**Check:** the documentation agrees with the code, and proposed work is clearly identified.
+For example, a retry setting can declare four attempts while only the idempotent callback handler reads it. Use remember to update the existing introduction. Cite the handler for implementation and the actual test receipt for verified cases. A planned rollout stays pending until there is deployment evidence.
 
 ## Preserve a bug fix
 

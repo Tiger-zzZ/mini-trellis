@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildDoctorReport } from "../../src/commands/doctor.js";
+import { runRefresh } from "../../src/commands/refresh.js";
 import { agentsMdContent } from "../../src/templates/markdown/index.js";
 
 const tempDirs: string[] = [];
@@ -28,6 +29,45 @@ afterEach(() => {
 });
 
 describe("doctor", () => {
+  it.each([
+    ["codex", "codex", ".agents"],
+    ["claude-code", "claude", ".claude"],
+    ["antigravity", "antigravity", ".agents"],
+  ])("reports and repairs missing managed commands, skills and helper for %s", (host, flag, folder) => {
+    const cwd = makeProject();
+    fs.unlinkSync(path.join(cwd, ".trellis/scripts/add_session.py"));
+    expect(runRefresh({ cwd, [flag]: true }).ok).toBe(true);
+    const source = path.join(cwd, ".trellis/work/order.md");
+    fs.mkdirSync(path.dirname(source), { recursive: true });
+    fs.writeFileSync(source, "# Preserve this plan\n");
+    const healthy = buildDoctorReport(cwd);
+    expect(healthy.platforms).toEqual([host]);
+    expect(healthy.ok).toBe(true);
+    const removed = [
+      host === "claude-code"
+        ? ".claude/commands/mini-trellis/remember.md"
+        : folder + "/skills/mini-trellis-remember/SKILL.md",
+      folder + "/skills/mini-trellis-session-insight/SKILL.md",
+      folder + "/skills/mini-trellis-update-spec/SKILL.md",
+      folder + "/skills/mini-trellis-plan/SKILL.md",
+      folder + "/skills/mini-trellis-task/SKILL.md",
+      ".trellis/scripts/task_record.py",
+    ];
+    for (const file of removed) fs.unlinkSync(path.join(cwd, file));
+    const damaged = buildDoctorReport(cwd);
+    expect(damaged.platforms).toEqual([host]);
+    expect(damaged.ok).toBe(false);
+    const detail = damaged.checks.filter((check) => check.level === "error")
+      .map((check) => check.detail).join("\n");
+    for (const file of removed) expect(detail).toContain(file);
+    expect(detail).toContain("mini-trellis refresh --dry-run");
+    expect(runRefresh({ cwd, dryRun: true }).ok).toBe(true);
+    expect(buildDoctorReport(cwd)).toEqual(damaged);
+    expect(runRefresh({ cwd }).ok).toBe(true);
+    expect(buildDoctorReport(cwd)).toEqual(healthy);
+    expect(fs.readFileSync(source, "utf8")).toBe("# Preserve this plan\n");
+  });
+
   it.each([
     [".trellis/workflow.md", "# Four phases\n"],
     [".claude/hooks/inject-workflow-state.py", "# stage injector\n"],
@@ -109,6 +149,9 @@ describe("doctor", () => {
     const report = buildDoctorReport(cwd);
     expect(report.ok).toBe(true);
     expect(report.platforms).toEqual(["claude-code"]);
+    expect(report.checks).toContainEqual(expect.objectContaining({
+      level: "warn", detail: expect.stringContaining("mini-trellis refresh --dry-run"),
+    }));
     expect(
       report.checks.some(
         (check) => check.name === "claude-code" && check.level === "ok",

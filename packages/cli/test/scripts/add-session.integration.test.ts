@@ -686,6 +686,8 @@ print('OUTCOMES=' + json.dumps([outcomes, b.returncode, stderr]))
     "docs/status.md",
     "doc/项目现状.md",
     "docs/status with spaces.md",
+    "docs/结论 1.mdx",
+    "doc/status.mdx",
   ])(
     "links a project description without changing its contents: %s",
     (relative) => {
@@ -727,6 +729,10 @@ print('OUTCOMES=' + json.dumps([outcomes, b.returncode, stderr]))
         "# Wrong extension\n",
       );
       fs.symlinkSync(foreign, path.join(tmp, "docs/outside.md"));
+      for (const file of ["README.mdx", "packages/core/README.md", ".trellis/work/order.md", ".trellis/spec/test.mdx"]) {
+        fs.mkdirSync(path.dirname(path.join(tmp, file)), { recursive: true });
+        fs.writeFileSync(path.join(tmp, file), "# Outside the accepted topic scope\n");
+      }
       const journal = readJournal(tmp);
       const index = fs.readFileSync(indexPath(tmp), "utf8");
       for (const invalid of [
@@ -734,6 +740,10 @@ print('OUTCOMES=' + json.dumps([outcomes, b.returncode, stderr]))
         "docs/status.txt",
         "docs/missing.md",
         "docs/outside.md",
+        "README.mdx",
+        "packages/core/README.md",
+        ".trellis/work/order.md",
+        ".trellis/spec/test.mdx",
         foreign,
       ]) {
         const result = tryAddSession(tmp, "invalid topic", [

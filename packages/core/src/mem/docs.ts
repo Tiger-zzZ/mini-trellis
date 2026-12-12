@@ -495,15 +495,22 @@ function walk(
   }
 }
 
-const LINK_RE = /\[[^\]]*\]\(([^)\s]+)\)/g;
+const LINK_RE = /\[[^\]\n]*\]\([ \t]*(?:<([^<>\r\n]+)>|([^<>\s)]+))(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?[ \t]*\)/g;
 
 /** Extract the same project-local Markdown edges for discovery and ref validation. */
 function* linkedPaths(root: string, file: string, text: string): Generator<string> {
   for (const match of text.matchAll(LINK_RE)) {
-    const raw = match[1];
-    if (!raw || raw.includes("://") || raw.startsWith("#")) continue;
-    const target = raw.split("#")[0];
-    if (!target || !MARKDOWN_EXT.has(path.extname(target).toLowerCase())) continue;
+    // Split before decoding so a literal %23 in a filename survives.
+    const raw = (match[1] ?? match[2]).split(/[?#]/, 1)[0];
+    if (!raw) continue;
+    let target: string;
+    try {
+      target = decodeURIComponent(raw);
+    } catch {
+      continue; // A malformed escape invalidates only this destination.
+    }
+    if (/^(?:[a-z][a-z\d+.-]*:|[/\\])/i.test(target) || target.includes("\0")) continue;
+    if (!MARKDOWN_EXT.has(path.extname(target).toLowerCase())) continue;
     const resolved = path.resolve(path.dirname(file), target);
     const rel = path.relative(root, resolved);
     if (!rel.startsWith("..") && !path.isAbsolute(rel)) yield resolved;

@@ -37,6 +37,8 @@ For an explicit `superseded_by` path, the development version also checks the su
 | `docs/` and `doc/` | Markdown and MDX, read as text |
 | Relative Markdown links | One bounded expansion level within the repository |
 
+In the development version, a link in the root README can use `notes/%E7%BB%93%E8%AE%BA.md`, `notes/结论%201.md` or `<notes/结论 1.md>`. Discovery and `read` interpret the destination the same way. Removing the only eligible link prevents an old ref from returning the target text. A navigation entry in `.trellis/index.md` alone does not add a package to the scan. [Journal links](writing-notes.md#journal-links) have a separate scope.
+
 Ordinary documents respect `.gitignore`. Runtime files, scripts, secret-like filenames, and dependency/build directories are excluded. Discovery has file, size, depth, and time limits. Warnings and `incomplete` identify a partial search.
 
 The local transcript readers cover Claude Code, Codex, OpenCode V1, Pi, Factory Droid, and Antigravity. Platform support is listed in [Agent setup](agents.md#capabilities).

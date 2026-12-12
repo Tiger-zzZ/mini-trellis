@@ -5,7 +5,11 @@ description: Create a task with mini (使用 mini 创建任务、建任务), or 
 
 ## Creating or redesigning a plan
 
-When the user asks to revise a specific plan, keep its original path, including a plan under `docs/`. To create a mini task, run `python3 .trellis/scripts/task_record.py list` to find existing candidates under `.trellis/work/`. If the list is incomplete, use the host's file search in that directory, including ignored paths. Look for the requested goal in the names and contents of single Markdown plans and grouped `task_plan.md` originals in this project. Check plausible originals for the same deliverable and reuse the matching plan. Flag any remaining gap that could hide the same task before creating another. When the task is new, create `.trellis/work/<MM-DD-goal-slug>/task_plan.md` using the user's local creation date, and link the source documents that informed it. Use mini-trellis-task to track or carry out an identified plan. Keep advice-only requests in the conversation.
+Revise a specific plan at its original path, including a plan under `docs/`. For a new mini task, check for an existing plan first. Use mini-trellis-task to track or execute a selected plan. Keep advice-only requests in the conversation.
+
+{{FIND_PLANS}}
+
+For a new goal, create `.trellis/work/<MM-DD-goal-slug>/task_plan.md` using the user's local creation date. Link the sources that informed it.
 
 Use the project knowledge already in context. If background is missing, follow the relevant entries in `.trellis/index.md`. For a remaining gap, use the session-insight interface: `mini-trellis mem recall "<topic>"` searches project documents by default. Read a returned ref with `mini-trellis mem read "<ref>"` if the excerpt leaves a condition unclear. Choose `--source history` for original wording, rejected options or an undocumented decision, and `--source all` when both documents and dialogue matter. Stop when the evidence answers the question. Check the relevant implementation, tests or existing plan to see where the evidence applies. Link the governing source where it affects a choice, work segment or acceptance check.
 

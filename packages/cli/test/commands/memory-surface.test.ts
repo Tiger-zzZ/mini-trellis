@@ -101,6 +101,20 @@ describe("remember-only command templates", () => {
 });
 
 describe("platform template maps", () => {
+  it("ships the same bounded discovery and continuation instructions in Plan and Task", () => {
+    const discovery = readFileSync(join(ROOT, "src/templates/common/find-plans.md"), "utf8").trimEnd();
+    for (const host of PLATFORM_IDS) {
+      const files = [...(collectPlatformTemplates(host) ?? [])];
+      for (const suffix of [
+        "mini-trellis-plan/SKILL.md",
+        "mini-trellis-task/references/file-operations.md",
+      ]) {
+        const file = files.find(([name]) => name.endsWith(suffix));
+        expect(file?.[1], host + " " + suffix).toContain(discovery);
+      }
+    }
+  });
+
   it("renders the same topic-writing guidance in both writers for every host", () => {
     const guidance = readFileSync(join(ROOT, "src/templates/common/write-topic.md"), "utf8").trimEnd();
     for (const host of PLATFORM_IDS) {

@@ -14,11 +14,15 @@ Deliver routine changes directly. For planned work, put the deliverable, evidenc
 
 ## Which skill should I use?
 
-Use `session-insight` to find evidence, `remember` to save a reusable finding and `update-spec` to maintain a lasting convention. Use `plan` to agree on the deliverable and its acceptance, and `task` to carry out the selected plan. See [Commands and skills](commands.md#skills).
+Use `session-insight` for evidence or a read-only knowledge check. For an authorized update, use `remember` for a project description or reusable finding, and `update-spec` for a durable contract. Keep the current rule in one place. Use `plan` to agree on an outcome and `task` to find the original, check progress or resume authorized work. [Commands and skills](commands.md#skills)
+
+## What if I have lost the plan path?
+
+Name the goal, or ask for an inventory of unfinished work. In the development version, Task can continue beyond the first batch and report unreadable or unchecked paths. A status check leaves selections untouched. If the selected original is missing or unreadable, resolve that path before switching. For a migrated task, start with the [retained requirements](migration.md#resume-legacy).
 
 ## Should I move existing documentation into .trellis?
 
-Keep it where it is maintained. Root README files and Markdown/MDX in `docs/` and `doc/` are discovered alongside `.trellis` knowledge. Ordinary documents respect `.gitignore`; [.trellis knowledge has its own discovery rules](recall.md#sources).
+Keep it where it is maintained. Root `README*.md` files and Markdown/MDX in `docs/` and `doc/` are discovered alongside `.trellis` knowledge. Ordinary documents respect `.gitignore`; [.trellis knowledge has its own discovery rules](recall.md#sources).
 
 ## Can I use more than one coding agent?
 
@@ -30,7 +34,7 @@ Native history readers cover Claude Code, Codex, OpenCode V1, Pi, Factory Droid 
 
 ## Why does doctor pass but the agent miss a saved rule?
 
-`doctor` checks configuration, files, and the last observed hook result. Next, open a new session and ask for `mem recall` using a distinctive phrase from the saved note. Verify the result and ask the agent to use it. This separates setup, search coverage, and use of the source. See [troubleshooting](troubleshooting.md).
+`doctor` checks configuration, installed files and observed hook runs. For missing files, [preview refresh and check again](upgrade.md#check-capabilities). A successful run alone cannot show which document the agent used. Next, open a new session and ask for `mem recall` using a distinctive phrase from the saved note. Verify the result and ask the agent to use it. This separates setup, search coverage, and use of the source. See [troubleshooting](troubleshooting.md).
 
 ## What if recall finds nothing?
 

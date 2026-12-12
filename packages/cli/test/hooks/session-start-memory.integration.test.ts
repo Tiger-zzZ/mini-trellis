@@ -712,6 +712,39 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
     expect(command("codex", "a", ["selected"]).status).toBe("unbound");
   });
 
+  it("keeps conditions with actions and distinguishes an unreadable selection from no selection", () => {
+    const file = path.join(tmpDir, "order.md");
+    fs.writeFileSync(file, "# 订单\n## 当前状态\n暂停，等数据复核。\n## 下一步\n提交报告。");
+    const select = spawnSync("python3", [
+      path.join(tmpDir, ".trellis/scripts/task_record.py"),
+      "select", "--host", "codex", "--source", "order.md",
+    ], { cwd: tmpDir, encoding: "utf8", env: { ...process.env, CODEX_THREAD_ID: "orders" } });
+    expect(JSON.parse(select.stdout).status).toBe("selected");
+    const resume = () => hook("codex", "orders", "resume").text;
+    expect(resume()).toContain("暂停，等数据复核。\n\n## 下一步\n提交报告。");
+    for (const body of [
+      "## 当前状态与待决定的问题\n暂停。\n## 下一步\n提交报告。",
+      "## Current status\n" + "data ".repeat(70) + "Wait.\n## Next step\n提交报告。",
+      "<!--\n## 下一步\n提交报告。\n-->",
+      "## Current state\nWaiting <!--\n## Next step\n提交报告。\n-->",
+      "暂停。\n## 下一步\n提交报告。",
+      "## 当前状态\n待办。\n## 复核条件\n必须等待。\n## 下一步\n提交报告。",
+    ]) {
+      fs.writeFileSync(file, "# 订单\n" + body);
+      const text = resume();
+      expect(text).not.toContain("提交报告。");
+      expect(text).toContain("Plan preview omitted");
+    }
+    fs.writeFileSync(file, Buffer.from([0xff]));
+    expect(resume()).toContain("selected plan is unreadable: order.md");
+    expect(hook("codex", "orders", "clear").text).not.toContain("order.md");
+    expect(hook("codex", "other", "resume").text).not.toContain("order.md");
+    fs.unlinkSync(file);
+    expect(resume()).toContain("selected plan is missing: order.md");
+    fs.writeFileSync(file, "# Order\n## Current status and next step\nWait for approval before delivery.");
+    expect(resume()).toContain("Wait for approval before delivery.");
+  });
+
   it("preserves the selected locator through plan and hook budgets", () => {
     const source = "docs/plan.md";
     const dest = path.join(tmpDir, source);
