@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 type JsonObject = Record<string, unknown>;
 
 interface PiExtensionContext {
+  cwd?: string;
   ui?: {
     notify?: (msg: string, type?: "info" | "warning" | "error") => void;
   };
@@ -76,7 +77,20 @@ function activeJournal(root: string): string | null {
   }
 }
 
-function buildStartupContext(root: string): string {
+interface BeforeAgentStartEvent {
+  systemPrompt?: string;
+  systemPromptOptions?: {
+    cwd?: string;
+    sections?: Record<string, string>;
+    forceSystemPrompt?: string;
+  };
+}
+
+const SECTION_NAME = "mini_trellis";
+const PREVIOUS_CONTEXT =
+  /(?:\n\n)?<session-context>\nmini-trellis memory is available on demand\.[\s\S]*?<\/session-context>/g;
+
+function buildStartupBody(root: string): string {
   const journal = activeJournal(root);
   let entry: string;
   try {
@@ -87,13 +101,11 @@ function buildStartupContext(root: string): string {
   } catch {
     entry = "Open .trellis/index.md if present, or the relevant .trellis/spec/ index.";
   }
-  return `<session-context>
-mini-trellis memory is available on demand. Do not announce this hook.
+  return `mini-trellis memory is available on demand. Do not announce this hook.
 Before a design, behavior change or project-specific answer, open the relevant entry if you need project knowledge.
 For remaining gaps use \`mini-trellis mem recall <query>\`. Expand missing context with \`mini-trellis mem read <ref>\`.
 If needed, try one rewrite using a term from the project. Stop when the evidence suffices. On a confirmed or corrected rule, run \`/mini-trellis-remember\` unless asked not to save.
-${[journal && `Journal: ${journal}`, entry].filter(Boolean).join("\n")}
-</session-context>`;
+${[journal && `Journal: ${journal}`, entry].filter(Boolean).join("\n")}`;
 }
 
 export default function trellisExtension(pi: {
@@ -103,14 +115,45 @@ export default function trellisExtension(pi: {
   ) => void;
 }): void {
   if (process.env.TRELLIS_SUBAGENT_CHILD === "1") return;
-  const root = findRoot(process.cwd() || homedir());
+  let cachedRoot: string | undefined;
+  let cachedBody: string | undefined;
 
-  pi.on?.("before_agent_start", (event) => {
-    const cur = (event as { systemPrompt?: string }).systemPrompt ?? "";
-    const startup = buildStartupContext(root);
-    const previous = /(?:\n\n)?<session-context>\nmini-trellis memory is available on demand\.[\s\S]*?<\/session-context>/g;
+  const resetCache = (): void => {
+    cachedRoot = undefined;
+    cachedBody = undefined;
+  };
+  const getStartupBody = (startDir?: string): string => {
+    const root = findRoot(startDir || process.cwd() || homedir());
+    if (cachedBody === undefined || cachedRoot !== root) {
+      cachedRoot = root;
+      cachedBody = buildStartupBody(root);
+    }
+    return cachedBody;
+  };
+
+  pi.on?.("session_start", resetCache);
+  pi.on?.("session_compact", resetCache);
+  pi.on?.("session_tree", resetCache);
+
+  pi.on?.("before_agent_start", (event, ctx) => {
+    const before = event as BeforeAgentStartEvent;
+    const options = before.systemPromptOptions;
+    const body = getStartupBody(ctx?.cwd || options?.cwd);
+    if (
+      options &&
+      typeof options.sections === "object" &&
+      options.sections !== null &&
+      !Array.isArray(options.sections) &&
+      options.forceSystemPrompt === undefined
+    ) {
+      options.sections[SECTION_NAME] = body;
+      return;
+    }
+
+    const cur = before.systemPrompt ?? "";
+    const startup = `<session-context>\n${body}\n</session-context>`;
     return {
-      systemPrompt: [cur.replace(previous, ""), startup].filter(Boolean).join("\n\n"),
+      systemPrompt: [cur.replace(PREVIOUS_CONTEXT, ""), startup].filter(Boolean).join("\n\n"),
     };
   });
 
