@@ -23,9 +23,9 @@ Illustrative output:
 
 Copy the actual `ref` from your output. One document hit can show two matching sections with source line numbers. `read` expands both from the same reference and reports a changed source. Excerpts from nested Markdown sections include the enclosing headings and as much of their introduction as the budget allows. Archive and supersession labels carry through to `read`. See [changed decisions](writing-notes.md#changed-decisions).
 
-In the development version after RC.1, `read` checks a known document at its recorded location. New refs from a Markdown link also identify the source document so that `read` can verify the link. Unrelated documents do not consume the discovery budget for those lookups. Older indirect refs may still need a bounded search. A `ref-scope-unverified` warning means that search could not confirm an eligible source.
+In RC.2, `read` checks a known document at its recorded location. New refs from a Markdown link also identify the source document so that `read` can verify the link. Unrelated documents do not consume the discovery budget for those lookups. Older indirect refs may still need a bounded search. A `ref-scope-unverified` warning means that search could not confirm an eligible source.
 
-For an explicit `superseded_by` path, the development version also checks the successor against the document source policy when the scan did not reach it. A scan can remain `incomplete` while returning the current successor. An unverified source reports `lineageFault: bounded`; a missing or excluded target reports `missing-target`.
+For an explicit `superseded_by` path, RC.2 also checks the successor against the document source policy when the scan did not reach it. A scan can remain `incomplete` while returning the current successor. An unverified source reports `lineageFault: bounded`; a missing or excluded target reports `missing-target`.
 
 <a id="sources"></a>
 ## Document sources
@@ -37,7 +37,7 @@ For an explicit `superseded_by` path, the development version also checks the su
 | `docs/` and `doc/` | Markdown and MDX, read as text |
 | Relative Markdown links | One bounded expansion level within the repository |
 
-In the development version, a link in the root README can use `notes/%E7%BB%93%E8%AE%BA.md`, `notes/结论%201.md` or `<notes/结论 1.md>`. Discovery and `read` interpret the destination the same way. Removing the only eligible link prevents an old ref from returning the target text. A navigation entry in `.trellis/index.md` alone does not add a package to the scan. [Journal links](writing-notes.md#journal-links) have a separate scope.
+In RC.2, a link in the root README can use `notes/%E7%BB%93%E8%AE%BA.md`, `notes/结论%201.md` or `<notes/结论 1.md>`. Discovery and `read` interpret the destination the same way. Removing the only eligible link prevents an old ref from returning the target text. A navigation entry in `.trellis/index.md` alone does not add a package to the scan. [Journal links](writing-notes.md#journal-links) have a separate scope.
 
 Ordinary documents respect `.gitignore`. Runtime files, scripts, secret-like filenames, and dependency/build directories are excluded. Discovery has file, size, depth, and time limits. Warnings and `incomplete` identify a partial search.
 

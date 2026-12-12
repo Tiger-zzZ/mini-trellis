@@ -64,7 +64,7 @@ README、`docs/` 和 `doc/` 中的项目文档也参与召回。具体发现规�
 <a id="journal-links"></a>
 ### 日志关联主题
 
-开发版的 `add_session.py --topic` 接受可读且非空的 `.trellis/spec/`、`.trellis/research/` 下的 `.md` 文件、根目录 `README*.md`，以及项目根目录 `docs/`、`doc/` 下的 `.md` 或 `.mdx`。子包 README 和任务计划超出该范围。允许文字引用时，在 `--summary` 写明实际路径，去掉不支持的参数。明确要求结构化关联时，报告这项缺口。参数被拒绝后要先修正输入。
+RC.2 的 `add_session.py --topic` 接受可读且非空的 `.trellis/spec/`、`.trellis/research/` 下的 `.md` 文件、根目录 `README*.md`，以及项目根目录 `docs/`、`doc/` 下的 `.md` 或 `.mdx`。子包 README 和任务计划超出该范围。允许文字引用时，在 `--summary` 写明实际路径，去掉不支持的参数。明确要求结构化关联时，报告这项缺口。参数被拒绝后要先修正输入。
 
 测试条目保留输入的实际结果，包括失败和未运行。没有提交依据只表示没有关联提交。记录器成功退出表示 journal 和 index 已核对，不证明主题语义正确或开发完成。
 

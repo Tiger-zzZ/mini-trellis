@@ -1,6 +1,6 @@
 # Agent setup
 
-All listed integrations can use project Markdown. Startup delivery, raw conversation reading, and compact recovery depend on the platform. The table describes the development branch after 0.5.0-rc.1.
+All listed integrations can use project Markdown. Startup delivery, raw conversation reading, and compact recovery depend on the platform. The table describes 0.5.0-rc.2.
 
 ## Capabilities
 
@@ -25,7 +25,7 @@ A dash means native transcripts are not parsed. You can supply Markdown/text exp
 
 ### Resuming a task
 
-Codex and Claude Code look up the selection by checkout and host session ID on startup, resume and compact. Ordinary Claude Code resume requires the hook registration added after RC.1. Clear skips this lookup. A missing or unreadable original leaves the selection intact. Open the original before acting, even with a short preview.
+Codex and Claude Code look up the selection by checkout and host session ID on startup, resume and compact. Ordinary Claude Code resume requires the hook registration added in RC.2. Clear skips this lookup. A missing or unreadable original leaves the selection intact. Open the original before acting, even with a short preview.
 
 On Antigravity, provide the original plan path. Its knowledge and compact handoff hooks do not restore a task selection. A shared `.agents/skills/` directory alone cannot identify which hosts are configured. [Plan and resume work](using.md#follow-a-plan)
 

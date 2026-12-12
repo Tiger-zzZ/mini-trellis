@@ -18,7 +18,7 @@ Use `session-insight` for evidence or a read-only knowledge check. For an author
 
 ## What if I have lost the plan path?
 
-Name the goal, or ask for an inventory of unfinished work. In the development version, Task can continue beyond the first batch and report unreadable or unchecked paths. A status check leaves selections untouched. If the selected original is missing or unreadable, resolve that path before switching. For a migrated task, start with the [retained requirements](migration.md#resume-legacy).
+Name the goal, or ask for an inventory of unfinished work. In RC.2, Task can continue beyond the first batch and report unreadable or unchecked paths. A status check leaves selections untouched. If the selected original is missing or unreadable, resolve that path before switching. For a migrated task, start with the [retained requirements](migration.md#resume-legacy).
 
 ## Should I move existing documentation into .trellis?
 

@@ -1,6 +1,6 @@
 # Agent 配置
 
-以下集成都可以使用项目 Markdown。启动入口、原始对话读取和 compact 恢复因平台而异。下表对应 0.5.0-rc.1 之后的开发分支。
+以下集成都可以使用项目 Markdown。启动入口、原始对话读取和 compact 恢复因平台而异。下表对应 0.5.0-rc.2。
 
 <a id="capabilities"></a>
 ## 平台能力
@@ -26,7 +26,7 @@
 
 ### 接续任务
 
-Codex 和 Claude Code 在 startup、resume 和 compact 时按当前工作区和宿主会话 ID 查找选定的原计划。Claude Code 的普通 resume 需要 RC.1 之后新增的 Hook 注册。clear 跳过查找。原件缺失或不可读时保留原绑定。即使能看到短预览，执行前仍要打开原件。
+Codex 和 Claude Code 在 startup、resume 和 compact 时按当前工作区和宿主会话 ID 查找选定的原计划。Claude Code 的普通 resume 需要 RC.2 新增的 Hook 注册。clear 跳过查找。原件缺失或不可读时保留原绑定。即使能看到短预览，执行前仍要打开原件。
 
 Antigravity 通过显式原路径接续任务。知识入口与 compact 交接不恢复任务绑定。仅凭共享的 `.agents/skills/` 目录无法判断项目配置了哪些宿主。[跨会话接续](using_CN.md#follow-a-plan)
 

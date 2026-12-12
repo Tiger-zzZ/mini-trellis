@@ -1,8 +1,8 @@
 # 文档
 
-mini-trellis 将项目知识保存在 Markdown 中，并可按需检索项目文档或本地编程 Agent 的对话。本文档对应 **v0.5.0-rc.1**。
+mini-trellis 将项目知识保存在 Markdown 中，并可按需检索项目文档或本地编程 Agent 的对话。本文档对应 **v0.5.0-rc.2**。
 
-Plan 和 Task 通过 [0.5 候选版](releases/v0.5.0-rc.1.md#中文)提供，默认 npm 安装取正式渠道。
+Plan 和 Task 通过 [0.5 候选版](releases/v0.5.0-rc.2.md#中文)提供，默认 npm 安装取正式渠道。
 
 ## 从这里开始
 

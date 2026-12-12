@@ -64,7 +64,7 @@ Write a short journal only on explicit request or when a milestone or handoff is
 <a id="journal-links"></a>
 ### Linking a journal to a topic
 
-In the development version, `add_session.py --topic` accepts a readable, nonempty `.md` file in `.trellis/spec/` or `.trellis/research/`, a root `README*.md`, or a `.md` or `.mdx` file in project-root `docs/` or `doc/`. A package README and a task plan are outside this set. When a text reference suffices, put the actual path in `--summary` and omit the unsupported argument. If a structured link is required, report that gap. Correct invalid input before retrying.
+In RC.2, `add_session.py --topic` accepts a readable, nonempty `.md` file in `.trellis/spec/` or `.trellis/research/`, a root `README*.md`, or a `.md` or `.mdx` file in project-root `docs/` or `doc/`. A package README and a task plan are outside this set. When a text reference suffices, put the actual path in `--summary` and omit the unsupported argument. If a structured link is required, report that gap. Correct invalid input before retrying.
 
 Test bullets retain the supplied outcome, including failures or tests not run. No commit evidence means only that there are no associated commits. A successful recorder exit verifies the journal and index, not the topic's meaning or the completion of development.
 

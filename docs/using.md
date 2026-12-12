@@ -61,7 +61,7 @@ Then confirm a correction to 4 total attempts for idempotent transient failures,
 <a id="follow-a-plan"></a>
 ## Plan and resume work across sessions
 
-You can create a plan and resume it by its original path in [0.5.0-rc.1](releases/v0.5.0-rc.1.md).
+You can create a plan and resume it by its original path in [0.5.0-rc.2](releases/v0.5.0-rc.2.md).
 
 In a project with Plan and Task installed, give the agent your goal and the scope of this request.
 
@@ -93,7 +93,7 @@ The Claude Code installation imports the shared project instructions when a proj
 
 ### Finding and closing the callback task
 
-For the retry limit, ask directly. For a task, try “Where is the payment callback plan?” or “Which tasks are still open across this project?” The development version after RC.1 checks `.trellis/work/*/task_plan.md` and older `.trellis/work/*.md` files. An inventory [continues across batches](commands.md#skills) without a keyword. The agent reads the originals, reports gaps and leaves files and selections alone. Supply a path for a plan elsewhere, such as `docs/plans/payment.md`. Name the goal to resume work. A fresh session with only “continue” needs a target.
+For the retry limit, ask directly. For a task, try “Where is the payment callback plan?” or “Which tasks are still open across this project?” RC.2 checks `.trellis/work/*/task_plan.md` and older `.trellis/work/*.md` files. An inventory [continues across batches](commands.md#skills) without a keyword. The agent reads the originals, reports gaps and leaves files and selections alone. Supply a path for a plan elsewhere, such as `docs/plans/payment.md`. Name the goal to resume work. A fresh session with only “continue” needs a target.
 
 If the blue export passes and the retry test fails, keep the export receipt, fix the retry behavior and repeat the affected check. Waiting for user acceptance stays open. A checked phase with no receipt remains unclear. A different implementation or a change to one condition keeps the same plan. A cancellation or full replacement ends the old goal without counting it as accepted. Save and verify the reason and any replacement link before clearing this session's matching selection. A replacement needs its own authorization.
 
