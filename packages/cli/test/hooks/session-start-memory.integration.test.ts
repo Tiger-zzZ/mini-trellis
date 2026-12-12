@@ -556,7 +556,7 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
     }
   });
 
-  it("Pi reuses present context and restores it after compaction", () => {
+  it("Pi reuses present context and refreshes after session lifecycle boundaries", () => {
     const source = fs.readFileSync(
       path.join(
         CLI_ROOT,
@@ -580,18 +580,105 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
         const repeated = fire(first);
         const fs = await import('node:fs');
         fs.writeFileSync('.trellis/index.md', '- .trellis/spec/guides/mini-memory.md — new entry');
-        process.stdout.write(JSON.stringify({ first, repeated, changed: fire(first), compacted: fire('compacted') }));
+        const midSession = fire(first);
+        handlers.session_compact();
+        const compacted = fire('compacted');
+        process.stdout.write(JSON.stringify({ first, repeated, midSession, compacted }));
       `,
     });
     const value = JSON.parse(result);
     expect(value.repeated).toBe(value.first);
-    expect(value.changed.match(/mini-trellis memory is available/g)).toHaveLength(1);
-    expect(value.changed).toContain("mini-memory.md — new entry");
+    expect(value.midSession).toBe(value.first);
+    expect(value.midSession.match(/mini-trellis memory is available/g)).toHaveLength(1);
+    expect(value.compacted.match(/mini-trellis memory is available/g)).toHaveLength(1);
+    expect(value.compacted).toContain("mini-memory.md — new entry");
     assertMemoryPayload(value.compacted);
     expect(value.first).toContain("/mini-trellis-remember");
     expect(value.compacted).toContain("/mini-trellis-remember");
     expect(value.compacted).not.toContain("/mini-trellis:remember");
     expect(value.compacted.startsWith("compacted")).toBe(true);
+  });
+
+  it("Pi writes structured systemPromptOptions.sections without forcing prompt replacement", () => {
+    const source = fs.readFileSync(
+      path.join(
+        CLI_ROOT,
+        "src/templates/pi/extensions/mini-trellis/index.ts.txt",
+      ),
+      "utf8",
+    );
+    const code = transpileModule(source, {
+      compilerOptions: { module: ModuleKind.ESNext },
+    }).outputText;
+    const result = execFileSync(process.execPath, ["--input-type=module"], {
+      cwd: tmpDir,
+      encoding: "utf8",
+      env: { ...process.env, TRELLIS_SUBAGENT_CHILD: "0" },
+      input: `
+        const { default: extension } = await import(${JSON.stringify(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`)});
+        const handlers = {};
+        extension({ on(name, handler) { handlers[name] = handler; } });
+        const fireSections = (extraSections = {}) => {
+          const systemPromptOptions = { sections: { ...extraSections } };
+          let getterCalls = 0;
+          const event = {
+            systemPromptOptions,
+            get systemPrompt() { getterCalls += 1; return 'rendered'; },
+          };
+          const ret = handlers.before_agent_start(event);
+          return { ret, sections: systemPromptOptions.sections, getterCalls };
+        };
+        const first = fireSections({ other: 'keep-me' });
+        const fs = await import('node:fs');
+        fs.writeFileSync('.trellis/index.md', '- .trellis/spec/guides/mini-memory.md — after compact');
+        const midSession = fireSections({ other: 'keep-me' });
+        handlers.session_compact();
+        const afterCompact = fireSections({ other: 'keep-me' });
+        fs.writeFileSync('.trellis/index.md', '- .trellis/spec/guides/index.md — after start');
+        handlers.session_start();
+        const afterStart = fireSections();
+        fs.writeFileSync('.trellis/index.md', '- .trellis/spec/guides/mini-memory.md — after tree');
+        handlers.session_tree();
+        const afterTree = fireSections();
+        const forcedSections = { other: 'keep-me' };
+        const forcedRet = handlers.before_agent_start({
+          systemPrompt: 'already forced',
+          systemPromptOptions: { sections: forcedSections, forceSystemPrompt: 'already forced' },
+        });
+        process.stdout.write(JSON.stringify({
+          first,
+          midSession,
+          afterCompact,
+          afterStart,
+          afterTree,
+          forcedRet,
+          forcedSections,
+        }));
+      `,
+    });
+    const value = JSON.parse(result);
+    expect(value.first.ret).toBeUndefined();
+    expect(value.first.getterCalls).toBe(0);
+    expect(value.first.sections.other).toBe("keep-me");
+    assertMemoryPayload(value.first.sections.mini_trellis);
+    expect(value.first.sections.mini_trellis).not.toContain("<session-context>");
+    expect(value.midSession.ret).toBeUndefined();
+    expect(value.midSession.sections.mini_trellis).toBe(
+      value.first.sections.mini_trellis,
+    );
+    expect(value.afterCompact.sections.mini_trellis).toContain(
+      "mini-memory.md — after compact",
+    );
+    expect(value.afterStart.sections.mini_trellis).toContain(
+      "guides/index.md — after start",
+    );
+    expect(value.afterTree.sections.mini_trellis).toContain(
+      "mini-memory.md — after tree",
+    );
+    expect(value.forcedSections.mini_trellis).toBeUndefined();
+    expect(value.forcedRet.systemPrompt).toContain("already forced");
+    expect(value.forcedRet.systemPrompt).toContain("<session-context>");
+    expect(value.forcedRet.systemPrompt).toContain("mini-memory.md — after tree");
   });
 
   it("keeps the startup entry bounded with a large research directory", () => {
