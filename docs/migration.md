@@ -43,6 +43,17 @@ If a topic destination already exists under `.trellis/research/`, or a task root
 
 Before migration, back up project knowledge and custom configuration, including Git-ignored files. The migration command does not create backups; files selected for deletion are permanently removed.
 
+<a id="resume-legacy"></a>
+## Resume one unfinished task
+
+Suppose migration kept `.trellis/research/12-03-order-export/legacy/prd.md`. The original request covered CSV and JSON. CSV has a receipt and JSON needs a sample. Ask the agent to continue the order export and preserve the accepted CSV work.
+
+1. Read the retained requirements, design and actual CSV output. Check the receipt against current inputs and confirm what remains authorized. If the PRD was deleted, recover the requirements from a backup or ask for the missing decision.
+2. [Find the original plan](using.md#follow-a-plan) under `.trellis/work/` and reuse it for the same deliverable. If none matches, use Plan to create just this task, for example `.trellis/work/12-12-order-export/task_plan.md`. Link the PRD and receipt. Leave the archive intact.
+3. Record the sample as the condition for continuing. Once supplied, use Task to check JSON against the original requirement and record the result. Reuse the CSV receipt while it still applies.
+
+Migration leaves historical material in research. Only the selected goal enters active work. Review proposed project rules separately.
+
 ## After migration
 
 - `.trellis/spec/`, `research/`, and `workspace/` are left alone. Your spec content survives, including any `backend/`/`frontend/` docs Trellis wrote; these remain searchable. SessionStart supplies a short entry, and articles are retrieved on demand.

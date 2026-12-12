@@ -12,12 +12,22 @@ Read the selected plan for the goal, scope and deferred work. Read the relevant 
 | An effect may have occurred before the acknowledgment was lost | Look up the effect. Retry only when the operation itself is safe to repeat under the same request. Ask when a consequential outcome cannot be resolved safely. |
 | Implementation exists and validation is pending | Run the relevant check if authorized. Report the observed result and scope. |
 
-For a newly confirmed reusable business rule, update the document that owns it through the existing remember workflow. Link it where it changes the plan's scope or acceptance. A durable business receipt can serve as the execution record. Add a progress entry when a later session needs extra context to interpret it. If one write fails, report the actual files saved and resume the missing step. A different approach to the same goal stays in its plan. Preserve both goals and link them when the user asks to split the work.
+At handoff, check whether future work needs a changed rule or finding. If so, update its owning topic once and link it where it affects this plan. Otherwise the plan and its receipts suffice. Add a progress entry only for context a later session needs to interpret a result. If one write fails, report the files saved and resume the missing step.
 
 ## Review, pause and completion
 
 For example, the plan calls for more accurate extraction with less maintenance. A trial and its report are finished, but the candidate fails on new inputs. Keep the trial complete and the improvement criteria open. Locate the failure, revise the approach where supported, check affected behavior and use eligible independent inputs within the agreed scope. Updating the next-step text alone is not execution. If the approved calls are exhausted, finish feasible offline checks and report the remaining gap and the decision needed. A request only to assess that route can end with a supported negative verdict. On a status-only request, describe the evidence without running the next check.
 
-An old plan can still be valid. Inspect its governing rule, input and actual deliverable. Only a concrete change such as cancellation, replacement or an invalidated assumption makes the affected work unusable. For a partial change keep the valid results and revise the affected segment. Link a replacement when one exists.
+Compare the original requirements with the real deliverables and applicable receipts at the normal entry. Include each goal once in inventory totals. Use the following distinctions for both queries and execution. Only write or clear a selection when authorized to act.
 
-Check the user's original requirements alongside the plan so an omitted requirement cannot disappear at completion. Verify at the normal entry point with the real artifacts or applicable receipts. Write what passed, what remains and the evidence location in the plan or linked progress record. A checked box alone establishes no result. When paused, record the blocker or resumption condition. A commit, archive or journal entry is required only if the project or the user requires it.
+| Evidence | Status and follow-up |
+| --- | --- |
+| The full requested outcome has evidence | Accepted within that scope. Opening a PR can satisfy a request to submit one. A release requires its own evidence. |
+| A passed and B failed, or only a condition or method changed | Work remains. Keep A where it still applies. Adjust and recheck B against the original requirement. |
+| Paused, missing input or awaiting required user acceptance | Waiting. Keep the remaining work and state what permits resumption. |
+| The user cancelled the entire goal or explicitly replaced it in full | Terminated. Exclude it from both accepted and outstanding work. Preserve the reason, source and replacement link when applicable. Do not resume it or automatically switch goals. |
+| Only a phase was checked off, the artifact is missing or scope is unclear | Unclear. Report what is unconfirmed and check the original evidence. Age alone cannot close a task. |
+
+For an accepted or terminated goal, save the outcome and evidence in the original and verify the passage. Then clear only this session's matching path with `unselect --host … --source …`. A failed save leaves the binding intact. If only cleanup failed, retry only cleanup. A later execution session finding a verified cancellation or replacement clears its own matching selection without reviving the task. Archive, commit or write a journal only when requested or required by the project.
+
+For an already accepted goal, read the original plan's final outcome. When the saved receipt covers the current requirements and artifacts, finish from that receipt. Repeat an acceptance check only for a specific change or missing result that affects it. On a progress query, report the outcome. On a resume request, clear this session's matching binding and report completion.

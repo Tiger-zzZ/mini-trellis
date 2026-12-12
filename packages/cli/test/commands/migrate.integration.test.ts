@@ -442,7 +442,7 @@ describe("migrate", () => {
     expect(claude).not.toMatch(/inject-|statusline\.py|Loading Trellis context/);
     expect(claude).toContain("USER_KEEP");
     expect(claude).toContain("echo keep-claude");
-    expect(claude.match(/session-start\.py/g)).toHaveLength(3);
+    expect(claude.match(/session-start\.py/g)).toHaveLength(4);
     expect(claude).not.toContain('"statusLine"');
 
     const codex = fs.readFileSync(
@@ -616,7 +616,7 @@ describe("migrate", () => {
         "utf-8",
       );
       expect(claudeText).not.toContain("inject-spec-context.py");
-      expect(claudeText.match(/session-start\.py/g)).toHaveLength(3);
+      expect(claudeText.match(/session-start\.py/g)).toHaveLength(4);
 
       const parsed = JSON.parse(claudeText) as {
         model: string;
@@ -631,6 +631,7 @@ describe("migrate", () => {
       expect(parsed.env.USER_KEEP).toBe("1");
       expect(parsed.hooks.SessionStart.map((g) => g.matcher)).toEqual([
         "startup",
+        "resume",
         "clear",
         "compact",
       ]);

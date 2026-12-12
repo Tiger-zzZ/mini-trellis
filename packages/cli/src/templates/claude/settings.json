@@ -15,6 +15,16 @@
         ]
       },
       {
+        "matcher": "resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{{PYTHON_CMD}} .claude/hooks/session-start.py",
+            "timeout": 30
+          }
+        ]
+      },
+      {
         "matcher": "clear",
         "hooks": [
           {

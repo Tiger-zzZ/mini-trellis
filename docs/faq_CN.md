@@ -6,19 +6,23 @@
 
 ## 哪些操作自动发生，哪些需要主动提出？
 
-完成安装及必要的信任设置后，支持启动集成的平台会提供简短知识入口。Agent 可以在开发中使用项目指引和技能。某条决定必须保存，或某项来源必须核对时，直接明确提出请求。[快速开始](install_CN.md)展示了一次完整的记录与召回。
+安装并完成宿主要求的信任设置后，支持启动集成的平台会提供项目知识入口。你确认或纠正长期规则时，Agent 会更新负责这条规则的原文。需要查任务进度或继续实施时，在请求中说清这次要做哪件事。[快速开始](install_CN.md)展示了一次完整的记录与召回。
 
 ## 每次会话都要记录吗？
 
-记录能帮助后续开发的决定、调研和修复经验。没有新增可复用结论的普通修改，沿用日常开发方式即可。
+普通修改直接交付。按计划做的工作，把产物、验收证据和余项写回原计划。已有规则足以解释结果时，到这里就能收尾。需要按日期追溯的重要事件、交接或你明确要求的记录才写 journal。
 
 ## 技能应该怎么选？
 
-`remember` 用于更新主题并记录本次会话，`update-spec` 用于维护长期项目约定，`session-insight` 用于整理选定历史材料，`plan` 用于结合项目现状规划，`task` 用于跟进选定计划。详见[命令与技能](commands_CN.md#skills)。
+查依据或只读体检用 `session-insight`。获准更新时，项目介绍和可复用结论用 `remember`，长期契约用 `update-spec`。现行规则只维护一处。用 `plan` 约定目标和验收，用 `task` 找原计划、查进度或接续获准的工作。详见[命令与技能](commands_CN.md#skills)。
+
+## 不记得计划路径怎么办？
+
+说出目标，或请 Agent 盘点项目还有哪些任务未完成。RC.2 的 Task 可以续查首批之后的项目，说明不可读或未覆盖的路径。查进度保留原绑定。已选原件缺失或不可读时，先核对该路径。迁入的旧任务从[保留的需求](migration_CN.md#resume-legacy)查起。
 
 ## 需要把已有文档搬进 .trellis 吗？
 
-继续在原位置维护即可。根目录 README、`docs/` 与 `doc/` 中的 Markdown/MDX 会和 `.trellis` 知识一起被发现。普通文档遵循 `.gitignore`，`.trellis` 知识有对应的[发现规则](recall_CN.md#sources)。
+继续在原位置维护即可。根目录 `README*.md` 以及 `docs/` 和 `doc/` 中的 Markdown/MDX 会和 `.trellis` 知识一起被发现。普通文档遵循 `.gitignore`，`.trellis` 知识有对应的[发现规则](recall_CN.md#sources)。
 
 ## 一个项目能使用多个编程 Agent 吗？
 
@@ -26,11 +30,11 @@
 
 ## 支持某个 Agent，就意味着能读取它的历史聊天吗？
 
-需要分别查看这两项能力。v0.3.8 读取 Claude Code、Codex、OpenCode V1 和 Pi 的原始历史。其他已接入平台可以使用项目知识，也可以通过 [session-insight](history_CN.md) 整理明确提供的文本导出。
+当前历史读取器支持 Claude Code、Codex、OpenCode V1、Pi、Factory Droid 和 Antigravity。其他已接入平台可以使用项目知识，也可以通过 [session-insight](history_CN.md) 整理明确提供的文本导出。
 
 ## doctor 通过了，为什么 Agent 仍没用到保存的规则？
 
-`doctor` 检查配置、文件和最近观察到的 Hook 结果。接着新开会话，用笔记中有辨识度的词要求执行 `mem recall`，核对返回内容，再让 Agent 据此处理任务。这样可以分别定位安装、检索覆盖和来源使用的问题。详见[故障排查](troubleshooting_CN.md)。
+`doctor` 检查配置、安装文件和最近观察到的 Hook 结果。缺件时先[预览刷新并复查](upgrade_CN.md#check-capabilities)。Hook 执行成功也不能说明 Agent 采用了哪份文档。接着新开会话，用笔记中有辨识度的词要求执行 `mem recall`，核对返回内容，再让 Agent 据此处理任务。这样可以分别定位安装、检索覆盖和来源使用的问题。详见[故障排查](troubleshooting_CN.md)。
 
 ## recall 没有结果时怎么处理？
 

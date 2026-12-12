@@ -1586,6 +1586,153 @@ function docRef(rel: string): string {
 }
 
 describe("review regressions: source boundaries and evidence", () => {
+  it("locates a declared successor chain after discovery exhausts its file budget", () => {
+    write(".trellis/spec/retention.md",
+      "---\nstatus: superseded\nsuperseded_by: docs/retention-new.md\n---\n\n# Cedar retention\nThirty days.\n");
+    write("docs/retention-new.md",
+      "---\nstatus: superseded\nsuperseded_by: docs/retention-current.md\n---\n\n# Intermediate\nFourteen days.\n");
+    write("docs/retention-current.md", "# Current\nSeven days.\n");
+    for (let i = 0; i < 1000; i++) write(`.trellis/research/experiments/snapshot-${i}.md`, "unrelated");
+
+    const result = recallMem({ cwd: root, query: "cedar retention" });
+    const hit = result.hits[0];
+    expect(result.incomplete).toBe(true);
+    expect(result.warnings.filter(w => w.code === "doc-search-incomplete")).toHaveLength(1);
+    expect(hit?.path).toBe(".trellis/spec/retention.md");
+    expect(hit?.supersededBy).toBe("docs/retention-current.md");
+    expect(hit?.successorExcerpt).toContain("Seven days.");
+    expect(hit?.lineageFault).toBeUndefined();
+    expect(result.hits).toHaveLength(1);
+    const read = readMemRefs({ cwd: root, refs: [hit?.ref ?? ""] }).reads[0];
+    expect(read?.changed).toBe(false);
+    expect(read?.supersededBy).toBe(hit?.supersededBy);
+    expect(read?.lineageFault).toBeUndefined();
+  });
+
+  it.each([
+    ["docs/absent.md", "missing-target"],
+    ["docs/ignored.md", "missing-target"],
+    ["notes/unverified.md", "bounded"],
+    ["docs/cycle.md", "cycle"],
+  ])("classifies successor %s after discovery is truncated", (target, fault) => {
+    write(".gitignore", ".trellis/\ndocs/ignored.md\n");
+    write(".trellis/spec/retention.md",
+      `---\nstatus: superseded\nsuperseded_by: ${target}\n---\n\n# Cedar retention\nThirty days.\n`);
+    write("docs/ignored.md", "Excluded rule");
+    write("notes/unverified.md", "Indirect rule");
+    write("docs/index.md", "[rule](../notes/unverified.md)");
+    write("docs/cycle.md",
+      "---\nstatus: superseded\nsuperseded_by: .trellis/spec/retention.md\n---\n\n# Cycle\n");
+    for (let i = 0; i < 1000; i++) write(`.trellis/research/experiments/snapshot-${i}.md`, "unrelated");
+
+    const result = recallMem({ cwd: root, query: "cedar retention" });
+    const hit = result.hits[0];
+    expect(result.incomplete).toBe(true);
+    expect(result.warnings.filter(w => w.code === "doc-search-incomplete")).toHaveLength(1);
+    expect(hit?.path).toBe(".trellis/spec/retention.md");
+    expect(hit?.lineageFault).toBe(fault);
+    expect(hit?.successorExcerpt).toBeUndefined();
+    const read = readMemRefs({ cwd: root, refs: [hit?.ref ?? ""] }).reads[0];
+    expect(read?.lineageFault).toBe(fault);
+    expect(read?.changed).toBe(false);
+  });
+
+  it.each([
+    ["notes/结论.md", "notes/结论.md"],
+    ["notes/%E7%BB%93%E8%AE%BA.md#scope", "notes/结论.md"],
+    ["notes/结论%201.md", "notes/结论 1.md"],
+    ['<notes/结论 1.md> "evidence"', "notes/结论 1.md"],
+    ["notes/file%23a%2520.mdx", "notes/file#a%20.mdx"],
+  ])("discovers and rechecks a local Markdown destination %s", (destination, file) => {
+    write("README.md", "[conclusion](" + destination + ")");
+    write(file, "KestrelVerify\n[more](other.md)");
+    write("notes/other.md", "SecondHopReceipt");
+    const result = recallMem({ cwd: root, query: "KestrelVerify" });
+    expect(result.hits.map((hit) => hit.path)).toEqual([file]);
+    const refs = [result.hits[0].ref];
+    expect(readMemRefs({ cwd: root, refs }).reads[0]).toMatchObject({ path: file, changed: false });
+    expect(discoverDocs(root).docs.map((doc) => doc.relPath)).not.toContain("notes/other.md");
+    write("README.md", "# Link removed");
+    expect(readMemRefs({ cwd: root, refs }).reads).toEqual([]);
+  });
+
+  it("keeps invalid, ignored, unrelated and out-of-scope paths out of decoded links", () => {
+    write(".gitignore", "notes/hidden file.md\n");
+    write("notes/hidden file.md", "Ignored");
+    write("notes/other.md", "Unlinked");
+    write(".trellis/work/plan.md", "Task only");
+    write("README.md", [
+      "[invalid](notes/%FF.md)", "[ignored](notes/hidden%20file.md)",
+      "[other](https%3A%2F%2Fexample.org/notes/other.md)",
+      "[absolute](" + encodeURI(path.join(root, "notes/other.md")) + ")",
+      "[task](%2Etrellis/work/plan.md)", "[invalid](notes/bad%00path.md)",
+      "[valid](notes/real%20file.md)",
+    ].join("\n"));
+    write("notes/real file.md", "Local");
+    expect(discoverDocs(root).docs.map((doc) => doc.relPath).sort())
+      .toEqual(["README.md", "notes/real file.md"]);
+  });
+
+  it("rechecks a known document and its one-hop link after unrelated files exhaust discovery", () => {
+    write("docs/release.md", "# ReleaseLocator\n[receipt](../notes/receipt.md)\n");
+    write("notes/receipt.md", "# SignedReceipt\nThis decision was accepted.\n");
+    const direct = recallMem({ cwd: root, query: "ReleaseLocator" }).hits[0]?.ref ?? "";
+    const linked = recallMem({ cwd: root, query: "SignedReceipt" }).hits[0]?.ref ?? "";
+    // Earlier v1 refs have no link provenance; validate those via discovery.
+    const legacy = JSON.parse(Buffer.from(linked.slice("doc:v1:".length), "base64url").toString()) as Record<string, unknown>;
+    delete legacy.linkedFrom;
+    const oldRef = `doc:v1:${Buffer.from(JSON.stringify(legacy)).toString("base64url")}`;
+    expect(readMemRefs({ cwd: root, refs: [oldRef] }).reads[0]?.path).toBe("notes/receipt.md");
+    for (let i = 0; i < 1001; i++) write(`.trellis/research/filler-${i}.md`, "unrelated");
+
+    const expanded = readMemRefs({ cwd: root, refs: [direct, linked] });
+    expect(expanded.reads.map(r => r.path)).toEqual(["docs/release.md", "notes/receipt.md"]);
+    expect(expanded.warnings).toEqual([]);
+    const partial = readMemRefs({ cwd: root, refs: [oldRef, docRef("docs/gone.md")] });
+    expect(partial.reads).toEqual([]);
+    expect(partial.warnings.map(w => w.code)).toEqual([
+      "doc-search-incomplete", "ref-scope-unverified", "ref-outside-project",
+    ]);
+
+    write("docs/release.md", "# ReleaseLocator\nThe receipt link was removed.\n");
+    const changed = readMemRefs({ cwd: root, refs: [direct, linked] });
+    expect(changed.reads).toMatchObject([{ path: "docs/release.md", changed: true, text: "" }]);
+    write("docs/release.md", "[receipt](../notes/receipt.md)");
+    write(".gitignore", "docs/release.md\n");
+    expect(readMemRefs({ cwd: root, refs: [direct, linked] }).reads).toEqual([]);
+  });
+
+  it("revalidates surviving direct and linked sources when a recorded alias disappears", () => {
+    write("docs/rule.md", "DirectReceipt");
+    write("notes/rule.md", "LinkedReceipt");
+    fs.symlinkSync("docs/rule.md", path.join(root, "README.md"));
+    fs.symlinkSync("../notes/rule.md", path.join(root, "docs/alias.md"));
+    const direct = recallMem({ cwd: root, query: "DirectReceipt" }).hits[0]?.ref ?? "";
+    const linked = recallMem({ cwd: root, query: "LinkedReceipt" }).hits[0]?.ref ?? "";
+    fs.unlinkSync(path.join(root, "README.md"));
+    fs.unlinkSync(path.join(root, "docs/alias.md"));
+    write("README.md", "[receipt](notes/rule.md)");
+    expect(readMemRefs({ cwd: root, refs: [direct, linked] }).reads.map(r => r.path))
+      .toEqual(["docs/rule.md", "notes/rule.md"]);
+    write("README.md", "No receipt");
+    expect(readMemRefs({ cwd: root, refs: [linked] }).reads).toEqual([]);
+    fs.unlinkSync(path.join(root, "docs/rule.md"));
+    fs.symlinkSync("../notes/rule.md", path.join(root, "docs/rule.md"));
+    expect(readMemRefs({ cwd: root, refs: [direct] }).reads[0])
+      .toMatchObject({ path: "docs/rule.md", changed: true, text: "" });
+  });
+
+  it("only accepts a recorded edge from a directly admitted seed", () => {
+    write("docs/index.md", "[note](../notes/linked.md)");
+    write("notes/linked.md", "[other](other.md)");
+    write("notes/other.md", "Second-level material");
+    const forged = `doc:v1:${Buffer.from(JSON.stringify({
+      kind: "doc", path: "notes/other.md", linkedFrom: "notes/linked.md",
+      start: 0, end: 1, hash: "0".repeat(24),
+    })).toString("base64url")}`;
+    expect(readMemRefs({ cwd: root, refs: [forged] }).reads).toEqual([]);
+  });
+
   it("applies ignore and exclusion policy to links, root files and aliases", () => {
     write(".gitignore", "docs/private.md\nCLAUDE.md\n");
     write("docs/private.md", "secret notes");

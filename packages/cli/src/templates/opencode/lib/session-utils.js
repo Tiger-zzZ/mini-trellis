@@ -261,7 +261,7 @@ mini-trellis SessionStart context. Orient from journal, spec, and research.
   parts.push(
     "Before a design, behavior change or project-specific answer, open the relevant entry if you need project knowledge. " +
     "For remaining gaps use `mini-trellis mem recall <query>`. Expand missing context with `mini-trellis mem read <ref>`. " +
-    "If needed, try one rewrite using a term from the project. Stop when the evidence suffices. On a confirmed or corrected rule, run `/mini-trellis:remember` unless asked not to save."
+    "If needed, try one rewrite using a term from the project. Stop when the evidence suffices. For confirmed project knowledge, use `/mini-trellis:remember` or update-spec for a contract, unless asked not to save."
   )
 
   parts.push("</guidelines>")

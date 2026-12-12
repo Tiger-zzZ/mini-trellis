@@ -18,7 +18,7 @@ From v0.4.5, the refreshed remember skill makes journals optional. If your stock
 
 `refresh` preserves your project's `.trellis/spec/guides/mini-memory.md`. If its Recall row says conversations are searched by default, update just that row to say “Project Markdown by default, `--source history` for original turns” and keep your other edits.
 
-Stable installations update from `latest`. To try 0.5 RC, use `mini-trellis upgrade --tag rc`. RC installations continue on `rc` during ordinary upgrades; `mini-trellis upgrade --tag latest` switches to stable. You can also select an exact version with `--tag 0.5.0-rc.1`. `--dry-run` previews the steps. [Candidate guide](releases/v0.5.0-rc.1.md)
+Stable installations update from `latest`. To try 0.5 RC, use `mini-trellis upgrade --tag rc`. RC installations continue on `rc` during ordinary upgrades; `mini-trellis upgrade --tag latest` switches to stable. You can also select an exact version with `--tag 0.5.0-rc.2`. `--dry-run` previews the steps. [Candidate guide](releases/v0.5.0-rc.2.md)
 
 After `npm install -g mini-trellis@latest`, or an `upgrade` started by 0.3.7 or earlier, refresh the project once:
 
@@ -31,6 +31,13 @@ mini-trellis doctor
 Normal updates to recorded templates run directly. When local edits or missing previous-version records cause a content conflict, refresh lists the files and asks once `[y/N]`. Enter `Y` to replace the listed files and complete the update. `N`, Enter or EOF leaves the project unchanged. Shared JSON settings are merged, `AGENTS.md` keeps instructions outside the managed block, and project knowledge stays in place. A missing or damaged manifest can be rebuilt through the same confirmation.
 
 `refresh --dry-run` previews the changes. For replacements requiring confirmation, `--json` and non-interactive runs report the affected files and return exit code 1; run `mini-trellis refresh` in a terminal to confirm and complete those replacements. Updates without content conflicts complete directly.
+
+<a id="check-capabilities"></a>
+### Check an existing installation
+
+With RC.2, run `mini-trellis doctor` in the project. A `task-support` warning can mean the installation predates Plan and Task. A `managed-capabilities` error names missing files for detected hosts, including a missing task helper. Claude Code installs remember as a command. Codex and Antigravity share skill files.
+
+Preview `mini-trellis refresh --dry-run` with the intended CLI version. Review conflicts, run `mini-trellis refresh`, then run doctor again. Refresh keeps existing plans. Start a new host session to check the updated hook. A runtime result of `unknown` means no usable observation is available yet.
 
 ## Add an agent
 

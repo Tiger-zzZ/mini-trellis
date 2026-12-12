@@ -67,11 +67,17 @@ mini-trellis mem search "回调" --cwd /path/to/project
 
 | 技能 | 用途 |
 | --- | --- |
-| `mini-trellis-remember` | 更新所属主题，按需记录有追溯价值的日志 |
+| `mini-trellis-remember` | 将已确认的更正、调研发现或项目介绍写回所属原文，按需记录有追溯价值的日志。 |
 | `mini-trellis-plan` | 调查项目现状，澄清范围并形成有验收条件的计划。 |
-| `mini-trellis-task` | 明确跟进、接续或交接选定的计划。[示例](using_CN.md#follow-a-plan) |
-| `mini-trellis-update-spec` | 维护长期项目约定 |
-| `mini-trellis-session-insight` | 将选定对话或文本导出整理成项目文档 |
+| `mini-trellis-task` | 跟进、接续或交接原计划。RC.2 还支持按需查找候选、核对原文进度。[示例](using_CN.md#follow-a-plan) |
+| `mini-trellis-update-spec` | 维护长期契约和索引。已有 docs 承载契约时直接维护原文。 |
+| `mini-trellis-session-insight` | 查找项目依据，按要求整理选定的历史材料。RC.2 还可只读核对现有知识的冲突、重复和断链。 |
+
+### 用已安装的脚本查找计划
+
+使用 RC.2 时可在项目根目录运行 `python3 .trellis/scripts/task_record.py list`。每批检查最多 100 个目录项。`truncated` 为真时，用返回的 `next_offset` 代入下次命令，例如 `python3 .trellis/scripts/task_record.py list --offset 100`。偏移量也计入跳过的文件。按原路径合并各批结果，期间目录有变动就重新盘点。检查 `issues` 中不可读或缺失的原件。列表无需会话 ID，也不改变绑定。[Task 如何判读结果](using_CN.md#follow-a-plan)
+
+### 各宿主保存入口
 
 | Agent | 记录入口 |
 | --- | --- |

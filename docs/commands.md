@@ -67,11 +67,17 @@ These are instructions used inside the coding agent, rather than additional `min
 
 | Skill | Use it for |
 | --- | --- |
-| `mini-trellis-remember` | Update the owning topic. Add a dated journal only when useful or requested |
+| `mini-trellis-remember` | Save a confirmed correction, research finding or project description in its owning document. Add a dated journal only when useful or requested. |
 | `mini-trellis-plan` | Ground a plan in the project, clarify decisions and define acceptance. |
-| `mini-trellis-task` | Track an explicitly selected plan, resume it in a new session, or give a handoff. [Example](using.md#follow-a-plan) |
-| `mini-trellis-update-spec` | Maintain a durable project convention |
-| `mini-trellis-session-insight` | Organize selected conversations or text exports into project documents |
+| `mini-trellis-task` | Resume a selected plan or give a handoff. RC.2 can also find candidates and check their status in the original plans. [Example](using.md#follow-a-plan) |
+| `mini-trellis-update-spec` | Maintain a durable contract and its index. Keep an existing docs contract in place. |
+| `mini-trellis-session-insight` | Find project evidence or organize selected historical material. RC.2 can also check existing notes for conflicts, duplication and broken links on request. |
+
+### Finding plans with the installed helper
+
+In RC.2, run `python3 .trellis/scripts/task_record.py list` from the project root. It checks up to 100 directory entries per batch. When `truncated` is true, pass the returned `next_offset` to `python3 .trellis/scripts/task_record.py list --offset 100`, replacing 100 with that value. The offset includes skipped files. Combine the original paths across batches and restart if the directory changes. Review `issues` for unreadable or missing originals. Listing works without a session ID and leaves selections unchanged. [How Task reviews the results](using.md#follow-a-plan)
+
+### Recording by host
 
 | Agent | Recording entry |
 | --- | --- |

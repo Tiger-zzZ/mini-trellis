@@ -19,7 +19,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 function readTemplate(relativePath: string): string {
-  return readFileSync(join(__dirname, relativePath), "utf-8");
+  return readFileSync(join(__dirname, relativePath), "utf-8")
+    .replace("{{WRITE_TOPIC}}", () => readTemplate("write-topic.md").trimEnd())
+    .replace("{{FIND_PLANS}}", () => readTemplate("find-plans.md").trimEnd());
 }
 
 function listMarkdownFiles(dir: string): string[] {
@@ -109,7 +111,7 @@ function listBundledSkillFiles(skillDir: string): CommonBundledSkillFile[] {
       } else {
         files.push({
           relativePath: toPosixRelativePath(root, fullPath),
-          content: readFileSync(fullPath, "utf-8"),
+          content: readTemplate(relative(__dirname, fullPath)),
         });
       }
     }

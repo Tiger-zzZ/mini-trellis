@@ -43,7 +43,7 @@ Check the updated topic. Keep test runs in the plan or report. Write a journal i
 
 ## Keep the project description current
 
-Update the relevant section of the existing README, docs page, or spec. Check implemented behavior against current code or tests. Put agreed future work in a clearly identified section. Keep the file's original language, and update paths or symbol names affected by a rename.
+Use remember to update the project introduction in place. A retry limit in configuration establishes the declared value. Trace the callback handler to describe which requests actually use it. Cite a test result or receipt for the cases you call verified. Keep agreed future work separate. Preserve the document's language and update renamed paths or symbols.
 
 A formatting change or rename can be handled as a normal documentation edit. Save reusable conclusions in their owning topic. See [writing and updating knowledge](writing-notes.md).
 
@@ -61,7 +61,7 @@ Then confirm a correction to 4 total attempts for idempotent transient failures,
 <a id="follow-a-plan"></a>
 ## Plan and resume work across sessions
 
-Available in [0.5 RC](releases/v0.5.0-rc.1.md).
+You can create a plan and resume it by its original path in [0.5.0-rc.2](releases/v0.5.0-rc.2.md).
 
 In a project with Plan and Task installed, give the agent your goal and the scope of this request.
 
@@ -87,9 +87,17 @@ In a fresh session ask “Continue `.trellis/work/12-07-payment-callbacks/task_p
 
 Before repeating a saved check, compare the code, inputs and acceptance it covered with the current work. Reuse results that still apply; validate changed behavior and new entry points, and complete required project checks. Other notes can link to the current plan instead of copying its status.
 
-In Claude Code and Codex, the session can remember an explicitly selected plan path when the host provides a reliable session ID. The SessionStart hook restores that location and can include complete current sections from the original file. When the preview is too large or the current sections cannot be identified reliably, it marks the omission and keeps a way to read the original. Large files remain selectable after the path and regular-file checks, with their contents left for the host to read. Use the original path if identity or hook context is unavailable. Select the same file again when moving to another host. A fresh session needs a target for a bare “continue”.
+In Claude Code and Codex, a reliable session ID lets the hook locate the selected plan. Keep a pause and its next action together, for example “Waiting for the blue sample. Check the export after it arrives.” A short preview can include both. Ambiguous, hidden or oversized sections can leave only a pointer and an omission notice. Open the original before acting. If it is missing or unreadable, recover that path. The selection stays in place. Use the original path across hosts or when a session ID is unavailable.
 
 The Claude Code installation imports the shared project instructions when a project already has its own `CLAUDE.md`. For other agents, give the original plan path when resuming work.
+
+### Finding and closing the callback task
+
+For the retry limit, ask directly. For a task, try “Where is the payment callback plan?” or “Which tasks are still open across this project?” RC.2 checks `.trellis/work/*/task_plan.md` and older `.trellis/work/*.md` files. An inventory [continues across batches](commands.md#skills) without a keyword. The agent reads the originals, reports gaps and leaves files and selections alone. Supply a path for a plan elsewhere, such as `docs/plans/payment.md`. Name the goal to resume work. A fresh session with only “continue” needs a target.
+
+If the blue export passes and the retry test fails, keep the export receipt, fix the retry behavior and repeat the affected check. Waiting for user acceptance stays open. A checked phase with no receipt remains unclear. A different implementation or a change to one condition keeps the same plan. A cancellation or full replacement ends the old goal without counting it as accepted. Save and verify the reason and any replacement link before clearing this session's matching selection. A replacement needs its own authorization.
+
+For the blue callback batch above, Task checks the actual receipt against the original request. It saves and verifies the outcome in that plan before clearing this session’s matching selection. Another session working from the same plan can see the result and reuse the receipt. This delivery applied an existing retry rule, so the receipt and plan update finish the task. If the retry condition changes, update the rule in its owning document as well.
 
 ## More guides
 

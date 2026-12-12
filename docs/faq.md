@@ -6,19 +6,23 @@ Those files remain project entry points. mini-trellis adds a managed block, topi
 
 ## What happens automatically, and what do I ask the agent to do?
 
-After setup and any required trust approval, supported integrations provide a short knowledge entry. The agent can use its instructions and skills during development. Ask explicitly when a particular decision must be recorded or a source must be checked. [Quick start](install.md) shows a complete record-and-recall example.
+After setup and any required trust approval, supported integrations provide a short knowledge entry. When you confirm or correct a lasting rule, the agent updates the document that owns it. For a task, say whether you want a status check or want work to continue. [Quick start](install.md) shows a complete record-and-recall example.
 
 ## Do I need to record every session?
 
-Record decisions, investigations, and fixes that will help a later change. A routine edit with no new reusable conclusion can use your normal workflow.
+Deliver routine changes directly. For planned work, put the deliverable, evidence and remaining work in the original plan. When existing knowledge covers the result, the task can end there. Write a journal entry on request or for a milestone or handoff worth finding by date.
 
 ## Which skill should I use?
 
-Use `remember` to update a topic and record the session, `update-spec` for durable project conventions, `session-insight` to organize selected historical material, `plan` for project-grounded planning, and `task` for continuing selected work across sessions. See [Commands and skills](commands.md#skills).
+Use `session-insight` for evidence or a read-only knowledge check. For an authorized update, use `remember` for a project description or reusable finding, and `update-spec` for a durable contract. Keep the current rule in one place. Use `plan` to agree on an outcome and `task` to find the original, check progress or resume authorized work. [Commands and skills](commands.md#skills)
+
+## What if I have lost the plan path?
+
+Name the goal, or ask for an inventory of unfinished work. In RC.2, Task can continue beyond the first batch and report unreadable or unchecked paths. A status check leaves selections untouched. If the selected original is missing or unreadable, resolve that path before switching. For a migrated task, start with the [retained requirements](migration.md#resume-legacy).
 
 ## Should I move existing documentation into .trellis?
 
-Keep it where it is maintained. Root README files and Markdown/MDX in `docs/` and `doc/` are discovered alongside `.trellis` knowledge. Ordinary documents respect `.gitignore`; [.trellis knowledge has its own discovery rules](recall.md#sources).
+Keep it where it is maintained. Root `README*.md` files and Markdown/MDX in `docs/` and `doc/` are discovered alongside `.trellis` knowledge. Ordinary documents respect `.gitignore`; [.trellis knowledge has its own discovery rules](recall.md#sources).
 
 ## Can I use more than one coding agent?
 
@@ -26,11 +30,11 @@ Yes. Combine init flags or add another integration later. The agents share proje
 
 ## Does support for an agent include reading its chat history?
 
-Check the two capabilities separately. v0.3.8 reads native Claude Code, Codex, OpenCode V1, and Pi history. Other supported integrations use project knowledge, and can organize a supplied text export through [session-insight](history.md).
+Native history readers cover Claude Code, Codex, OpenCode V1, Pi, Factory Droid and Antigravity. Other supported integrations use project knowledge, and can organize a supplied text export through [session-insight](history.md).
 
 ## Why does doctor pass but the agent miss a saved rule?
 
-`doctor` checks configuration, files, and the last observed hook result. Next, open a new session and ask for `mem recall` using a distinctive phrase from the saved note. Verify the result and ask the agent to use it. This separates setup, search coverage, and use of the source. See [troubleshooting](troubleshooting.md).
+`doctor` checks configuration, installed files and observed hook runs. For missing files, [preview refresh and check again](upgrade.md#check-capabilities). A successful run alone cannot show which document the agent used. Next, open a new session and ask for `mem recall` using a distinctive phrase from the saved note. Verify the result and ask the agent to use it. This separates setup, search coverage, and use of the source. See [troubleshooting](troubleshooting.md).
 
 ## What if recall finds nothing?
 

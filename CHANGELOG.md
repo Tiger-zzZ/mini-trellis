@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.5.0-rc.2 — 2026-12-12
+
+- Plan and Task can find an existing task by goal and continue a read-only inventory beyond the first 100 directory entries. Scope changes and acceptance results stay in the original plan.
+- Session previews keep pause conditions with the next action. Claude Code also restores the selected plan on ordinary resume after refreshing the hook.
+- `doctor` identifies missing managed capability files and points to the refresh preview. Older installations without task support get a separate warning.
+- Recall resolves known successors after discovery reaches its limit. Linked documents with encoded Chinese characters or spaces open through their verified source. Journal topics now include supported MDX pages.
+- Remember and Update Spec share guidance for maintaining the current rule. Session Insight can check notes for conflicts, duplicate rules and broken links before editing.
+
+[Changes since RC.1 and setup](docs/releases/v0.5.0-rc.2.md).
+
 ## v0.5.0-rc.1 — 2026-12-10
 
 - Plan turns discussion and project knowledge into an executable plan. It asks about choices that affect the outcome and records the agreed scope and acceptance.

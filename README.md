@@ -30,7 +30,7 @@
 
 **New in v0.4.6.** Repairs leftover Trellis hook registrations during migration, including calls with script arguments and registrations whose scripts are already missing. [Release notes](docs/releases/v0.4.6.md)
 
-**Try 0.5.0-rc.1.** Plan uses your project knowledge to define a task and its acceptance. Task carries the original plan across sessions through to a verifiable result. Install the candidate with `mini-trellis@rc`. [Release notes and setup](docs/releases/v0.5.0-rc.1.md)
+**Try 0.5.0-rc.2.** Ask your agent to find an unfinished task by its goal, check the original plan and resume from the last verified result. Install with `mini-trellis@rc`. [Release notes and setup](docs/releases/v0.5.0-rc.2.md)
 
 | Capability | How you use it |
 | --- | --- |

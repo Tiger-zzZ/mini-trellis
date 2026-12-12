@@ -1,13 +1,13 @@
 # Agent setup
 
-All listed integrations can use project Markdown. Startup delivery, raw conversation reading, and compact recovery depend on the platform. This page covers v0.5.0-rc.1.
+All listed integrations can use project Markdown. Startup delivery, raw conversation reading, and compact recovery depend on the platform. The table describes 0.5.0-rc.2.
 
 ## Capabilities
 
 | Agent | Init flag | Knowledge entry | Local history | Compact handoff |
 | --- | --- | --- | --- | --- |
-| Claude Code | `--claude` | SessionStart | Yes | Current session / boundary |
-| Codex | `--codex` | Project hook, after trust | Yes | Current session / boundary |
+| Claude Code | `--claude` | SessionStart, including resume | Yes | Current session / boundary |
+| Codex | `--codex` | Trusted project hook, including resume | Yes | Current session / boundary |
 | Cursor | `--cursor` | Local sessionStart and skills | — | Saved project documents |
 | Trae IDE | `--trae` | Startup SessionStart and skills | — | Saved project documents |
 | OpenCode V1 | `--opencode --opencode-version 1` | Plugin | Yes | Select session manually |
@@ -18,10 +18,16 @@ All listed integrations can use project Markdown. Startup delivery, raw conversa
 | DeepSeek Harness | `--dsh` | Instructions and skills | — | Saved project documents |
 | CodeBuddy CLI / IDE | `--codebuddy` | SessionStart and skills | — | Saved project documents |
 | ZCode | `--zcode` | SessionStart, after trust | — | Saved project documents |
-| Google Antigravity | `--antigravity` | SessionStart and skills | Yes | Current session / boundary |
+| Google Antigravity | `--antigravity` | SessionStart, PreInvocation and skills | Yes | Current session / boundary |
 | Factory Droid | `--droid` | SessionStart and skills | Yes | Current session / boundary |
 
 A dash means native transcripts are not parsed. You can supply Markdown/text exports to [session-insight](history.md). Combine init flags to use more than one agent in a repository.
+
+### Resuming a task
+
+Codex and Claude Code look up the selection by checkout and host session ID on startup, resume and compact. Ordinary Claude Code resume requires the hook registration added in RC.2. Clear skips this lookup. A missing or unreadable original leaves the selection intact. Open the original before acting, even with a short preview.
+
+On Antigravity, provide the original plan path. Its knowledge and compact handoff hooks do not restore a task selection. A shared `.agents/skills/` directory alone cannot identify which hosts are configured. [Plan and resume work](using.md#follow-a-plan)
 
 <a id="claude"></a>
 ## Claude Code
@@ -83,7 +89,7 @@ mini-trellis init -u your-name --trae
 mini-trellis doctor
 ```
 
-Open the project in Trae, trust its directory, and enable the configured hooks under Settings → Hooks → Project. Review the SessionStart command, then start a new conversation and send its first message. Run `mini-trellis doctor` again to check the observed hook execution. Init writes three project skills under `.trae/skills/` and one SessionStart registration in `.trae/hooks.json`. Use `/mini-trellis-remember` to save confirmed knowledge; `mem recall` and `mem read` find the project documents in later sessions.
+Open the project in Trae, trust its directory, and enable the configured hooks under Settings → Hooks → Project. Review the SessionStart command, then start a new conversation and send its first message. Run `mini-trellis doctor` again to check the observed hook execution. Init writes five project skills under `.trae/skills/` and one SessionStart registration in `.trae/hooks.json`. Use `/mini-trellis-remember` to save confirmed knowledge; `mem recall` and `mem read` find the project documents in later sessions.
 
 Trae currently documents SessionStart for new sessions (`source: startup`). Native conversation history and compression boundaries are not parsed; saved Markdown remains available across sessions. If Trae's built-in project memory conflicts with an updated document, check the document's latest confirmed rule and correction record.
 
@@ -248,7 +254,7 @@ mini-trellis init -u your-name --droid -y
 droid
 ```
 
-Run both commands from the project root. Init installs remember, session-insight and update-spec under `.factory/skills/`, the hook script `.factory/hooks/session-start.py`, and a SessionStart registration (`startup|resume|clear|compact`) in the project’s active hook configuration. New projects use `.factory/hooks.json`. When `SessionStart` already comes from `.factory/settings.json` or the legacy `.factory/hooks/hooks.json`, mini-trellis updates it there. The hook command uses a project-relative path, so start `droid` from the project root. Check the entry in `/hooks`, then open a new session.
+Run both commands from the project root. Init installs remember, session-insight, update-spec, plan and task under `.factory/skills/`, the hook script `.factory/hooks/session-start.py`, and a SessionStart registration (`startup|resume|clear|compact`) in the project’s active hook configuration. New projects use `.factory/hooks.json`. When `SessionStart` already comes from `.factory/settings.json` or the legacy `.factory/hooks/hooks.json`, mini-trellis updates it there. The hook command uses a project-relative path, so start `droid` from the project root. Check the entry in `/hooks`, then open a new session.
 
 Record with `/mini-trellis-remember`. Local history is read from `~/.factory/sessions/`. Subagent sessions list their parent session, and injected reminders, skill bodies and UI notices are left out of the dialogue. The compact handoff includes the session ID; use it with `mini-trellis mem context <full-session-id> --platform droid`.
 

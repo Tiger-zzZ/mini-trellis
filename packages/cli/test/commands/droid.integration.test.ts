@@ -123,7 +123,7 @@ describe("Factory Droid project integration", () => {
     );
     expect(managedCommand()).toContain(hook);
     expect(read(".factory/settings.json")).toBe('{"model":"user"}\n');
-    expect(read("AGENTS.md")).toContain("Droid");
+    expect(read("AGENTS.md")).toContain("`mini-trellis-remember`");
     expect(buildDoctorReport(cwd).checks).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: "droid-runtime", level: "unknown" }),
