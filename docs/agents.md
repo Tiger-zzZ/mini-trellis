@@ -188,6 +188,8 @@ omp
 
 Run these commands from the project root. Pi uses `.pi/extensions/` and `.pi/prompts/`, with shared skills under `.agents/skills/`. OMP uses its native `.omp/extensions/`, `.omp/prompts/` and `.omp/skills/`. Both load the same short memory entry through `before_agent_start`; OMP discovers the installed assets automatically. To use both in one project, initialize with `--pi --omp`.
 
+Pi uses a dedicated prompt section when available. OMP keeps the memory entry in its own prompt block. Both reuse the entry during a session and refresh it after compaction or a session change. To see edits to the knowledge catalog immediately, open `.trellis/index.md` directly.
+
 For an existing mini-trellis project, update its host assets with the new CLI:
 
 ```bash
