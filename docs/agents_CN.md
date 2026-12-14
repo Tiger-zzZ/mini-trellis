@@ -1,6 +1,6 @@
 # Agent 配置
 
-以下集成都可以使用项目 Markdown。启动入口、原始对话读取和 compact 恢复因平台而异。本页对应 v0.4.5。
+以下集成都可以使用项目 Markdown。启动入口、原始对话读取和 compact 恢复因平台而异。本页对应 v0.4.7。
 
 <a id="capabilities"></a>
 ## 平台能力
@@ -191,6 +191,8 @@ omp
 ```
 
 在项目根目录执行。Pi 使用 `.pi/extensions/`、`.pi/prompts/` 和共享的 `.agents/skills/`；OMP 使用原生 `.omp/extensions/`、`.omp/prompts/`、`.omp/skills/`。两者通过 `before_agent_start` 加载同一份简短记忆入口，OMP 会自动发现安装的资源。同一项目使用两者时，初始化加上 `--pi --omp`。
+
+Pi 在支持时使用独立的系统提示段，OMP 将记忆入口放在单独的提示块中。两者在同一会话内复用入口，压缩或切换会话后重新加载。需要立即查看刚修改的知识目录时，直接打开 `.trellis/index.md`。
 
 已有 mini-trellis 项目，使用新版本 CLI 更新宿主资源：
 

@@ -28,7 +28,7 @@
 
 ## 为下一次开发留下依据
 
-**v0.4.6 更新。** 修复从 Trellis 迁移后残留的 hook 注册，支持带脚本参数的调用，旧脚本已删除时也能修复。[版本说明](docs/releases/v0.4.6.md)
+**v0.4.7 更新。** 修复 Pi 中其他扩展的指令丢失问题，保留 Oh My Pi 的提示分段。两个宿主都在同一会话内复用记忆入口。[版本说明](https://github.com/Tiger-zzZ/mini-trellis/blob/v0.4.7/docs/releases/v0.4.7.md)
 
 | 能力 | 用法 |
 | --- | --- |
