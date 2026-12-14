@@ -78,7 +78,7 @@ function activeJournal(root: string): string | null {
 }
 
 interface BeforeAgentStartEvent {
-  systemPrompt?: string;
+  systemPrompt?: string | string[];
   systemPromptOptions?: {
     cwd?: string;
     sections?: Record<string, string>;
@@ -90,17 +90,20 @@ const SECTION_NAME = "mini_trellis";
 const PREVIOUS_CONTEXT =
   /(?:\n\n)?<session-context>\nmini-trellis memory is available on demand\.[\s\S]*?<\/session-context>/g;
 
-function buildStartupBody(root: string): string {
-  const journal = activeJournal(root);
-  let entry: string;
+function readCatalog(root: string): string | undefined {
   try {
     const script = join(root, ".trellis", "scripts", "common", "knowledge_catalog.py");
-    entry = execFileSync(process.platform === "win32" ? "python" : "python3", ["-I", "-X", "utf8", script], {
+    return execFileSync(process.platform === "win32" ? "python" : "python3", ["-I", "-X", "utf8", script], {
       cwd: root, input: specIndexes(root).join("\n"), encoding: "utf8", timeout: 3000,
     }).trimEnd();
   } catch {
-    entry = "Open .trellis/index.md if present, or the relevant .trellis/spec/ index.";
+    return undefined;
   }
+}
+
+function buildStartupBody(root: string, catalog: string | undefined): string {
+  const journal = activeJournal(root);
+  const entry = catalog ?? "Open .trellis/index.md if present, or the relevant .trellis/spec/ index.";
   return `mini-trellis memory is available on demand. Do not announce this hook.
 Before a design, behavior change or project-specific answer, open the relevant entry if you need project knowledge.
 For remaining gaps use \`mini-trellis mem recall <query>\`. Expand missing context with \`mini-trellis mem read <ref>\`.
@@ -115,25 +118,27 @@ export default function trellisExtension(pi: {
   ) => void;
 }): void {
   if (process.env.TRELLIS_SUBAGENT_CHILD === "1") return;
-  let cachedRoot: string | undefined;
-  let cachedBody: string | undefined;
+  let cache: { root: string; body: string } | undefined;
 
   const resetCache = (): void => {
-    cachedRoot = undefined;
-    cachedBody = undefined;
+    cache = undefined;
   };
   const getStartupBody = (startDir?: string): string => {
     const root = findRoot(startDir || process.cwd() || homedir());
-    if (cachedBody === undefined || cachedRoot !== root) {
-      cachedRoot = root;
-      cachedBody = buildStartupBody(root);
-    }
-    return cachedBody;
+    if (cache?.root === root) return cache.body;
+    const catalog = readCatalog(root);
+    const body = buildStartupBody(root, catalog);
+    cache = catalog === undefined ? undefined : { root, body };
+    return body;
   };
 
   pi.on?.("session_start", resetCache);
   pi.on?.("session_compact", resetCache);
   pi.on?.("session_tree", resetCache);
+  // OMP can switch or clear sessions without another session_start.
+  pi.on?.("session_switch", resetCache);
+  pi.on?.("session_branch", resetCache);
+  pi.on?.("session_clear", resetCache);
 
   pi.on?.("before_agent_start", (event, ctx) => {
     const before = event as BeforeAgentStartEvent;
@@ -152,6 +157,13 @@ export default function trellisExtension(pi: {
 
     const cur = before.systemPrompt ?? "";
     const startup = `<session-context>\n${body}\n</session-context>`;
+    if (Array.isArray(cur)) {
+      // OMP keeps the tool catalog and routing instructions in separate blocks.
+      const blocks = cur.slice();
+      const index = blocks.findIndex((block) => block.match(PREVIOUS_CONTEXT)?.[0] === block);
+      blocks[index < 0 ? blocks.length : index] = startup;
+      return { systemPrompt: blocks };
+    }
     return {
       systemPrompt: [cur.replace(PREVIOUS_CONTEXT, ""), startup].filter(Boolean).join("\n\n"),
     };
