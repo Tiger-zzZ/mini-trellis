@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.7 — 2026-12-14
+
+- Pi adds the mini-trellis memory entry as a prompt section when available, preserving instructions added by other extensions.
+- Oh My Pi (OMP) keeps its prompt blocks in order and updates only the mini-trellis block.
+- Both hosts reuse the entry across turns, refresh it after compaction or session changes, and retry a failed catalog read on the next turn.
+
+[Release notes and upgrade steps](docs/releases/v0.4.7.md).
+
 ## v0.4.6 — 2026-12-08
 
 - Aligns legacy hook deletion, detection, and configuration cleanup during Trellis migration for Claude Code, Codex, and CodeBuddy.

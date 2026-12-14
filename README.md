@@ -28,7 +28,7 @@
 
 ## Carry the useful parts forward
 
-**New in v0.4.6.** Repairs leftover Trellis hook registrations during migration, including calls with script arguments and registrations whose scripts are already missing. [Release notes](docs/releases/v0.4.6.md)
+**New in v0.4.7.** Pi keeps instructions from other extensions, and Oh My Pi preserves separate prompt blocks. Both reuse the memory entry across turns. [Release notes](https://github.com/Tiger-zzZ/mini-trellis/blob/v0.4.7/docs/releases/v0.4.7.md)
 
 | Capability | How you use it |
 | --- | --- |
