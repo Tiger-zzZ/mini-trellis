@@ -23,6 +23,54 @@ afterEach(() => {
 });
 
 describe("refresh", () => {
+  it("keeps a user Claude hook in the same group without appending another startup", () => {
+    const cwd = project();
+    expect(runRefresh({ cwd, claude: true }).ok).toBe(true);
+    const file = path.join(cwd, ".claude/settings.json");
+    const config = JSON.parse(fs.readFileSync(file, "utf8"));
+    config.hooks.SessionStart[0].hooks.push({ type: "command", command: "echo user" });
+    fs.writeFileSync(file, JSON.stringify(config));
+    expect(runRefresh({ cwd }).ok).toBe(true);
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual(config);
+  });
+
+  it("keeps unrelated host settings out of an unscoped refresh", () => {
+    const cwd = project();
+    const settings = {
+      ".cursor/hooks.json": { version: 1 },
+      ".codex/hooks.json": { hooks: {} },
+      ".pi/settings.json": { extensions: ["./extensions/my-plugin.ts"] },
+      ".codebuddy/settings.json": { theme: "light" },
+      ".zcode/config.json": { preferences: { theme: "dark" } },
+    };
+    for (const [file, value] of Object.entries(settings)) {
+      fs.mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
+      fs.writeFileSync(path.join(cwd, file), JSON.stringify(value));
+    }
+    expect(runRefresh({ cwd, claude: true }).ok).toBe(true);
+    const preview = runRefresh({ cwd, dryRun: true });
+    expect(preview.platforms).toEqual(["claude-code"]);
+    expect(runRefresh({ cwd }).platforms).toEqual(preview.platforms);
+    for (const [file, value] of Object.entries(settings)) {
+      expect(fs.readFileSync(path.join(cwd, file), "utf8")).toBe(
+        JSON.stringify(value),
+      );
+    }
+  });
+
+  it("recovers a missing Codex script from a managed install or surviving registration", () => {
+    const cwd = project();
+    expect(runRefresh({ cwd, codex: true }).ok).toBe(true);
+    const script = path.join(cwd, ".codex/hooks/session-start.py");
+    fs.unlinkSync(script);
+    fs.unlinkSync(path.join(cwd, ".codex/hooks.json"));
+    expect(runRefresh({ cwd }).platforms).toEqual(["codex"]);
+    expect(fs.existsSync(script)).toBe(true);
+    fs.unlinkSync(script);
+    fs.unlinkSync(path.join(cwd, ".trellis/.mini-trellis-manifest.json"));
+    expect(runRefresh({ cwd, dryRun: true }).platforms).toEqual(["codex"]);
+  });
+
   it("updates a previously managed asset and leaves an unclaimed edit alone", () => {
     const cwd = project();
     const templates = collectTrellisScriptTemplates();

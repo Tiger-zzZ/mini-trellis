@@ -5,7 +5,7 @@ import {
   collectSkillTemplates,
   resolveAllAsSkills,
   resolveBundledSkills,
-  resolvePlaceholders,
+  resolveHookConfig,
 } from "./shared.js";
 
 const CURSOR_SKILL_NOTE = `
@@ -35,6 +35,6 @@ export function collectCursorTemplates(): Map<string, string> {
   )) {
     files.set(relPath, content);
   }
-  files.set(".cursor/hooks.json", resolvePlaceholders(getHooksConfig(), ctx));
+  files.set(".cursor/hooks.json", resolveHookConfig(getHooksConfig()));
   return files;
 }

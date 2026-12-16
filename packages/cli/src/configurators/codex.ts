@@ -1,7 +1,7 @@
 import { AI_TOOLS } from "../types/ai-tools.js";
 import { getConfigTemplate, getHooksConfig } from "../templates/codex/index.js";
 import {
-  resolvePlaceholders,
+  resolveHookConfig,
   resolveAllAsSkillsNeutral,
   resolveBundledSkills,
   collectSkillTemplates,
@@ -23,7 +23,7 @@ export function collectCodexTemplates(): Map<string, string> {
   for (const [k, v] of collectSharedHooks(".codex/hooks", "codex")) {
     files.set(k, v);
   }
-  files.set(".codex/hooks.json", resolvePlaceholders(getHooksConfig()));
+  files.set(".codex/hooks.json", resolveHookConfig(getHooksConfig()));
   const config = getConfigTemplate();
   files.set(`.codex/${config.targetPath}`, config.content);
   return files;

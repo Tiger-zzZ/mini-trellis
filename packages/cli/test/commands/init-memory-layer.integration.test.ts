@@ -145,6 +145,20 @@ describe.skipIf(!canRun)("init memory-layer skeleton", () => {
     expect(fs.readFileSync(custom, "utf8")).toBe("# local script edit\n");
   });
 
+  it("rejects an invalid developer directory before a fresh or incremental install writes files", async () => {
+    const project = fs.mkdtempSync(path.join(tmpDir, "blank-"));
+    vi.spyOn(process, "cwd").mockReturnValue(project);
+    const invalid = { yes: true, user: "Team/Service", codex: true };
+    await expect(init(invalid)).rejects.toThrow(/workspace directory name/);
+    expect(fs.readdirSync(project)).toEqual([]);
+    await init({ yes: true, user: "Valid Name", claude: true });
+    const before = walkFiles(project);
+    await expect(init(invalid)).rejects.toThrow(/workspace directory name/);
+    expect(walkFiles(project)).toEqual(before);
+    await init({ ...invalid, user: "Valid Name" });
+    expect(exists(project, ".codex/hooks.json")).toBe(true);
+  });
+
   it("keeps an invalid identity file and reports a failed developer setup", async () => {
     const project = path.join(tmpDir, "partial");
     const identity = path.join(project, ".trellis/.developer");

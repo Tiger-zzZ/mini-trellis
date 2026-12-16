@@ -1,3 +1,4 @@
+import { splitCommandArgs } from "../utils/uninstall-scrubbers.js";
 import { AI_TOOLS } from "../types/ai-tools.js";
 import {
   collectSharedHooks,
@@ -10,7 +11,7 @@ import {
 /** Project skills and one trusted SessionStart entry; no user-level writes. */
 export function collectZCodeTemplates(): Map<string, string> {
   const ctx = AI_TOOLS.zcode.templateContext;
-  const python = getPythonCommandForPlatform();
+  const [python, ...args] = splitCommandArgs(getPythonCommandForPlatform());
   const files = collectSkillTemplates(
     ".agents/skills",
     resolveAllAsSkillsNeutral(ctx),
@@ -31,9 +32,9 @@ export function collectZCodeTemplates(): Map<string, string> {
                 hooks: [
                   {
                     type: "process",
-                    command: python === "py -3" ? "py" : python,
+                    command: python,
                     args: [
-                      ...(python === "py -3" ? ["-3"] : []),
+                      ...args,
                       "${ZCODE_PROJECT_DIR}/.zcode/hooks/session-start.py",
                     ],
                     timeoutMs: 30000,

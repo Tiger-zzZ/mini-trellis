@@ -235,6 +235,91 @@ describe.skipIf(process.platform === "win32")("interactive refresh CLI", () => {
 });
 
 describe("non-interactive refresh CLI", () => {
+  it("keeps maintenance commands out of a legacy Trellis checkout", () => {
+    const project = path.join(cwd, "legacy");
+    write("legacy/.trellis/workflow.md", "# Original workflow\n");
+    write("legacy/AGENTS.md", "<!-- TRELLIS:START -->\nRead workflow.md\n<!-- TRELLIS:END -->\n");
+    const before = snapshot();
+    for (const args of [["refresh", "--json"], ["uninstall", "--dry-run"]]) {
+      const result = spawnSync(process.execPath, [cli, ...args], {
+        cwd: project, encoding: "utf8",
+      });
+      expect(result.status).toBe(1);
+      expect(result.stdout + result.stderr).toContain("migrate --dry-run");
+      expect(snapshot()).toEqual(before);
+    }
+  });
+
+  it("does not bootstrap the home directory or an empty checkout on refresh", () => {
+    const home = path.join(cwd, "home");
+    const project = path.join(cwd, "empty");
+    fs.mkdirSync(home);
+    fs.mkdirSync(project);
+    for (const dir of [home, project]) {
+      const result = spawnSync(process.execPath, [cli, "refresh", "--json"], {
+        cwd: dir,
+        env: { ...process.env, HOME: home, USERPROFILE: home, TRELLIS_ALLOW_HOMEDIR: "" },
+        encoding: "utf8",
+      });
+      expect(result.status).toBe(1);
+      const report = JSON.parse(result.stdout);
+      expect(report.ok).toBe(false);
+      expect(report.items[0].detail).toContain(dir === home ? "home directory" : "mini-trellis init");
+      expect(fs.readdirSync(dir)).toEqual([]);
+    }
+  });
+
+  it("resolves the same Python launcher across init, refresh and migration processes", () => {
+    const project = path.join(cwd, "fresh checkout");
+    fs.mkdirSync(project);
+    const launcher = "python3 -B";
+    const invoke = (...args: string[]) =>
+      execFileSync(process.execPath, [cli, ...args], {
+        cwd: project,
+        encoding: "utf8",
+        env: { ...process.env, TRELLIS_PYTHON_CMD: launcher },
+      });
+    invoke("init", "-y", "-u", "tester", "--codex", "--claude", "--zcode");
+    const first = snapshot();
+    invoke("refresh", "--json");
+    expect(snapshot()).toEqual(first);
+    const hooks = JSON.parse(read("fresh checkout/.codex/hooks.json"));
+    expect(hooks.hooks.SessionStart[0].hooks[0].command).toBe(
+      launcher + " -X utf8 .codex/hooks/session-start.py",
+    );
+    const zcode = JSON.parse(read("fresh checkout/.zcode/config.json"));
+    expect(zcode.hooks.events.SessionStart[0].hooks[0]).toMatchObject({
+      command: "python3",
+      args: ["-B", "${ZCODE_PROJECT_DIR}/.zcode/hooks/session-start.py"],
+    });
+    invoke("doctor", "--json");
+    write("fresh checkout/.trellis/workflow.md", "# Legacy\n");
+    invoke("migrate", "-y");
+    const after = JSON.parse(read("fresh checkout/.codex/hooks.json"));
+    expect(after.hooks.SessionStart).toEqual(hooks.hooks.SessionStart);
+  });
+
+  it("repairs only the repeated RC.2 launcher in shared startup settings", () => {
+    const env = { ...process.env, TRELLIS_PYTHON_CMD: "python3 -B" };
+    const invoke = (...args: string[]) =>
+      execFileSync(process.execPath, [cli, ...args], { cwd, env, encoding: "utf8" });
+    const config = JSON.parse(read(".codex/hooks.json"));
+    const hooks = config.hooks.SessionStart[0].hooks;
+    hooks[0].command = "python3 -B -B -B -X utf8 " + hook;
+    hooks[0].timeout = 42;
+    hooks.push({ type: "command", command: "python3 -B -B -B custom.py" });
+    write(".codex/hooks.json", JSON.stringify(config));
+    const before = snapshot();
+    invoke("refresh", "--dry-run", "--json");
+    expect(snapshot()).toEqual(before);
+    invoke("refresh", "--json");
+    hooks[0].command = "python3 -B -X utf8 " + hook;
+    expect(JSON.parse(read(".codex/hooks.json"))).toEqual(config);
+    const after = snapshot();
+    invoke("refresh", "--json");
+    expect(snapshot()).toEqual(after);
+  });
+
   it("does not accept piped Y as overwrite confirmation", () => {
     write(hook, "# local edit\n");
     const before = snapshot();

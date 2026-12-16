@@ -1,6 +1,6 @@
 import chalk from "chalk";
 import { Command } from "commander";
-import { init } from "../commands/init.js";
+import { init, resolveSupportedPython } from "../commands/init.js";
 import { migrate } from "../commands/migrate.js";
 import { upgrade } from "../commands/upgrade.js";
 import { uninstall } from "../commands/uninstall.js";
@@ -95,6 +95,7 @@ program
   )
   .action(async (options: Record<string, unknown>) => {
     try {
+      if (!options.dryRun) resolveSupportedPython();
       await migrate({
         yes: options.yes as boolean,
         dryRun: options.dryRun as boolean,

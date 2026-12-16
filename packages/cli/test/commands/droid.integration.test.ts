@@ -89,6 +89,16 @@ afterEach(() => {
 });
 
 describe("Factory Droid project integration", () => {
+  it("repairs the previous env launcher before checking JSONC registrations", async () => {
+    vi.stubEnv("TRELLIS_PYTHON_CMD", "/usr/bin/env python3");
+    await install();
+    const valid = "// keep this comment\n" + read(config);
+    write(config, valid.replace("/usr/bin/env python3", "/usr/bin/env /usr/bin/env python3"));
+    expect(runRefresh({ cwd }).ok).toBe(true);
+    expect(read(config)).toBe(valid);
+    expect(runRefresh({ cwd }).items.every((item) => item.action === "unchanged")).toBe(true);
+  });
+
   it("merges SessionStart into user hooks and keeps them across refresh and uninstall", async () => {
     const userHooks = {
       PreToolUse: [

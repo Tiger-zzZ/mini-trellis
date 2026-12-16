@@ -114,7 +114,10 @@ export function collectTrellisScriptTemplates(): Map<string, string> {
         .join("/");
       files.set(
         `.trellis/scripts/${relative}`,
-        replacePythonCommandLiterals(fs.readFileSync(absolute, "utf8")),
+        replacePythonCommandLiterals(
+          fs.readFileSync(absolute, "utf8"),
+          relative,
+        ),
       );
     }
   }
@@ -163,9 +166,13 @@ async function copyDirRecursive(
       const content = fs.readFileSync(srcPath, "utf-8");
       const isExecutable =
         options?.executable && (entry.endsWith(".sh") || entry.endsWith(".py"));
-      await writeFile(destPath, replacePythonCommandLiterals(content), {
-        executable: isExecutable,
-      });
+      await writeFile(
+        destPath,
+        replacePythonCommandLiterals(content, destPath),
+        {
+          executable: isExecutable,
+        },
+      );
     }
   }
 }

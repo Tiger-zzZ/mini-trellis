@@ -469,9 +469,12 @@ function hasLegacyManagedBlock(cwd: string): boolean {
   );
 }
 
-export function needsTrellisMigration(cwd: string): boolean {
+export function needsTrellisMigration(
+  cwd: string,
+  handled: readonly string[] = [],
+): boolean {
   return (
-    collectTrellisResidue(cwd).length > 0 ||
+    collectTrellisResidue(cwd).some((file) => !handled.includes(file)) ||
     legacyHostPlatforms(cwd).length > 0 ||
     hasLegacyManagedBlock(cwd)
   );

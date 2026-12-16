@@ -6,7 +6,7 @@ import {
   collectSkillTemplates,
   resolveAllAsSkills,
   resolveBundledSkills,
-  resolvePlaceholders,
+  resolveHookConfig,
 } from "./shared.js";
 
 const TRAE_SKILL_NOTE = `
@@ -36,7 +36,7 @@ export function collectTraeTemplates(): Map<string, string> {
   }
   files.set(
     ".trae/hooks.json",
-    resolvePlaceholders(
+    resolveHookConfig(
       JSON.stringify(
         {
           version: 1,
@@ -57,7 +57,6 @@ export function collectTraeTemplates(): Map<string, string> {
         null,
         2,
       ) + "\n",
-      ctx,
     ),
   );
   return files;

@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { mergeJsonValues } from "./managed-merge.js";
 import { commandMatchesDeletedPath } from "./uninstall-scrubbers.js";
 
 export const CURSOR_SESSION_START = ".cursor/hooks/session-start.py";
@@ -10,6 +11,34 @@ export const CURSOR_LEGACY_INJECTORS = [
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function hasStartup(entries: unknown): boolean {
+  return (
+    Array.isArray(entries) &&
+    entries.some(
+      (entry: unknown) =>
+        isObject(entry) &&
+        (entry.type === undefined || entry.type === "command") &&
+        typeof entry.command === "string" &&
+        commandMatchesDeletedPath(entry.command, [CURSOR_SESSION_START]),
+    )
+  );
+}
+
+/** Cursor stores a flat list. Extra options on a registered hook are user-owned. */
+export function mergeCursorHooks(existing: unknown, desired: unknown): unknown {
+  const merged = mergeJsonValues(existing, desired);
+  if (
+    isObject(existing) &&
+    isObject(existing.hooks) &&
+    hasStartup(existing.hooks.sessionStart) &&
+    isObject(merged) &&
+    isObject(merged.hooks)
+  ) {
+    merged.hooks.sessionStart = existing.hooks.sessionStart;
+  }
+  return merged;
 }
 
 /** Identify stale registrations even if no Trellis files remain. */
@@ -80,17 +109,7 @@ export function readCursorHooksConfigIssue(
   ) {
     return "Cursor sessionStart must be an array of command or prompt hooks";
   }
-  if (
-    requireSessionStart &&
-    (!Array.isArray(startup) ||
-      !startup.some(
-        (entry: unknown) =>
-          isObject(entry) &&
-          (entry.type === undefined || entry.type === "command") &&
-          typeof entry.command === "string" &&
-          commandMatchesDeletedPath(entry.command, [CURSOR_SESSION_START]),
-      ))
-  ) {
+  if (requireSessionStart && !hasStartup(startup)) {
     return "mini-trellis sessionStart is not registered; run mini-trellis init --cursor";
   }
   return null;

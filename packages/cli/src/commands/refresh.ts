@@ -10,12 +10,9 @@ import {
 } from "../configurators/index.js";
 import {
   renderTemplateMap,
+  settingsMerger,
   type PlatformConfigureOptions,
 } from "../configurators/shared.js";
-import {
-  mergeCodeBuddySettings,
-  readCodeBuddySettingsIssue,
-} from "../utils/codebuddy-settings.js";
 import {
   openCodeSwitchFiles,
   cleanupOpenCodeEntryDirectory,
@@ -24,15 +21,17 @@ import {
   assertSafeManagedPath,
   ManagedAssetConflict,
 } from "../utils/managed-path-safety.js";
-import { RETIRED_SCRIPT_MODULES } from "./migrate.js";
+import { needsTrellisMigration, RETIRED_SCRIPT_MODULES } from "./migrate.js";
+import { resolveSupportedPython } from "./init.js";
+import {
+  homedirBypassEnabled,
+  homedirGuardMessage,
+  isCwdHomedir,
+} from "../utils/cwd-guard.js";
 import { collectTrellisScriptTemplates } from "../templates/extract.js";
 import { PATHS } from "../constants/paths.js";
 import { agentsMdContent } from "../templates/markdown/index.js";
-import {
-  mergeJsonFile,
-  mergeJsonValues,
-  mergeManagedBlock,
-} from "../utils/managed-merge.js";
+import { mergeJsonFile, mergeManagedBlock } from "../utils/managed-merge.js";
 import {
   hashContent,
   hashFile,
@@ -43,17 +42,12 @@ import {
 } from "../utils/managed-manifest.js";
 import { writeFileAtomic } from "../utils/atomic-write.js";
 import { readCursorHooksConfigIssue } from "../utils/cursor-hooks-config.js";
-import { mergeTraeHooks } from "../utils/trae-hooks.js";
-import { mergeCodexHooks } from "../utils/codex-hooks.js";
 import {
   ANTIGRAVITY_HOOKS_PATH,
   mergeAntigravityHooks,
   writeAntigravityHooks,
 } from "../utils/antigravity-hooks.js";
-import {
-  readZCodeConfigIssue,
-  mergeZCodeConfig,
-} from "../utils/zcode-config.js";
+import { readZCodeConfigIssue } from "../utils/zcode-config.js";
 import {
   DROID_CONFIG_PATHS,
   isDroidConfigPath,
@@ -103,6 +97,11 @@ const JSON_PATHS = new Set([
   ...DROID_CONFIG_PATHS,
 ]);
 
+// These obsolete helpers already have a removal step in the refresh plan.
+const RETIRED_PATHS = RETIRED_SCRIPT_MODULES.map(
+  (name) => `${PATHS.SCRIPTS}/common/${name}`,
+);
+
 function executableFor(relative: string): boolean {
   return relative.endsWith(".py") || relative.endsWith(".sh");
 }
@@ -126,16 +125,7 @@ function renderedJsonMerge(
         : "merge";
     const existing = JSON.parse(current) as unknown;
     const desired = JSON.parse(content) as unknown;
-    const merge =
-      relative === ".codex/hooks.json"
-        ? mergeCodexHooks
-        : relative === ".codebuddy/settings.json"
-          ? mergeCodeBuddySettings
-          : relative === ".trae/hooks.json"
-            ? mergeTraeHooks
-            : relative === ".zcode/config.json"
-              ? mergeZCodeConfig
-              : mergeJsonValues;
+    const merge = settingsMerger(relative);
     const merged = `${JSON.stringify(merge(existing, desired), null, 2)}\n`;
     return merged === current ? "unchanged" : "merge";
   } catch {
@@ -174,6 +164,16 @@ export function buildRefreshPlan(
 ): RefreshReport {
   let context: PlatformConfigureOptions;
   try {
+    if (isCwdHomedir(cwd) && !homedirBypassEnabled())
+      throw new ManagedAssetConflict(
+        PATHS.WORKFLOW,
+        homedirGuardMessage("refresh"),
+      );
+    if (needsTrellisMigration(cwd, RETIRED_PATHS))
+      throw new ManagedAssetConflict(
+        PATHS.WORKFLOW,
+        "Trellis workflow detected. Review mini-trellis migrate --dry-run before refreshing.",
+      );
     context = resolvePlatformOptions(cwd, platforms, options);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
@@ -185,9 +185,7 @@ export function buildRefreshPlan(
           path:
             error instanceof ManagedAssetConflict
               ? error.relativePath
-              : detail.startsWith(".codebuddy/settings.json")
-                ? ".codebuddy/settings.json"
-                : ".opencode",
+              : ".opencode",
           action: "conflict",
           detail,
         },
@@ -201,7 +199,7 @@ export function buildRefreshPlan(
     ...templates.keys(),
     "AGENTS.md",
     MANIFEST_PATH,
-    ...RETIRED_SCRIPT_MODULES.map((name) => `${PATHS.SCRIPTS}/common/${name}`),
+    ...RETIRED_PATHS,
   ]) {
     try {
       assertSafeManagedPath(root, relative, { followLeaf: true });
@@ -235,13 +233,6 @@ export function buildRefreshPlan(
     if (JSON_PATHS.has(relative)) {
       if (relative === ".cursor/hooks.json") {
         const issue = readCursorHooksConfigIssue(filePath);
-        if (issue) {
-          items.push({ path: relative, action: "conflict", detail: issue });
-          continue;
-        }
-      }
-      if (relative === ".codebuddy/settings.json") {
-        const issue = readCodeBuddySettingsIssue(filePath);
         if (issue) {
           items.push({ path: relative, action: "conflict", detail: issue });
           continue;
@@ -307,8 +298,7 @@ export function buildRefreshPlan(
     }
   }
 
-  for (const name of RETIRED_SCRIPT_MODULES) {
-    const relative = `${PATHS.SCRIPTS}/common/${name}`;
+  for (const relative of RETIRED_PATHS) {
     if (fs.existsSync(path.join(cwd, relative))) {
       items.push({
         path: relative,
@@ -387,19 +377,7 @@ function applyRefresh(cwd: string, report: RefreshReport): void {
       continue;
     }
     if (JSON_PATHS.has(item.path)) {
-      mergeJsonFile(
-        filePath,
-        content,
-        item.path === ".codex/hooks.json"
-          ? mergeCodexHooks
-          : item.path === ".codebuddy/settings.json"
-            ? mergeCodeBuddySettings
-            : item.path === ".trae/hooks.json"
-              ? mergeTraeHooks
-              : item.path === ".zcode/config.json"
-                ? mergeZCodeConfig
-                : undefined,
-      );
+      mergeJsonFile(filePath, content, settingsMerger(item.path));
       continue;
     }
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -489,11 +467,31 @@ export async function refresh(
   options: RefreshOptions = {},
 ): Promise<RefreshReport> {
   const cwd = options.cwd ?? process.cwd();
-  const report = buildRefreshPlan(
-    cwd,
-    resolveRefreshPlatforms(cwd, options),
-    options,
-  );
+  // Upgrades launch refresh in a fresh process, without init's Python choice.
+  const platforms = resolveRefreshPlatforms(cwd, options);
+  try {
+    if (
+      !platforms.length &&
+      !fs.existsSync(path.join(cwd, PATHS.WORKFLOW)) &&
+      !isCwdHomedir(cwd)
+    )
+      throw new Error(
+        "No project installation found. Run mini-trellis init first.",
+      );
+    resolveSupportedPython();
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    return finishRefresh(
+      cwd,
+      {
+        ok: false,
+        platforms,
+        items: [{ path: PATHS.SCRIPTS, action: "conflict", detail }],
+      },
+      options,
+    );
+  }
+  const report = buildRefreshPlan(cwd, platforms, options);
   const conflicts = report.items.filter((item) => item.action === "conflict");
   if (
     !options.dryRun &&

@@ -5,7 +5,7 @@ import {
   resolveBundledSkills,
   resolveCommands,
   resolveAllAsSkills,
-  resolvePlaceholders,
+  resolveHookConfig,
 } from "./shared.js";
 
 /** CLI and IDE consume the same project settings and skill files. */
@@ -30,7 +30,7 @@ export function collectCodeBuddyTemplates(): Map<string, string> {
   }
   files.set(
     ".codebuddy/settings.json",
-    resolvePlaceholders(
+    resolveHookConfig(
       JSON.stringify(
         {
           hooks: {

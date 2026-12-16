@@ -20,6 +20,13 @@ export interface ScrubResult {
 
 export type HookPathMatcher = string | ((normalizedPath: string) => boolean);
 
+/** Split executable and arguments, keeping quoted Windows paths intact. */
+export function splitCommandArgs(command: string): string[] {
+  return (command.trim().match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []).map(
+    (token) => token.replace(/^(["'])(.*)\1$/s, "$2"),
+  );
+}
+
 /**
  * Extract the normalized POSIX script path from a direct or Python-invoked
  * hook command, including ordinary script arguments. Returns null for compound
@@ -28,9 +35,8 @@ export type HookPathMatcher = string | ((normalizedPath: string) => boolean);
 export function extractInvokedScriptPath(command: string): string | null {
   const unquoted = command.replace(/"[^"]*"|'[^']*'/g, "");
   if (/[;&|<>\r\n]/.test(unquoted) || /\$\(|`/.test(command)) return null;
-  const tokens = (
-    command.trim().match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []
-  ).map((token) => token.replace(/^(["'])(.*)\1$/s, "$2"));
+  const tokens = splitCommandArgs(command);
+  if (tokens[0] === "/usr/bin/env" || tokens[0] === "env") tokens.shift();
   const normalize = (token: string | undefined): string | null =>
     token ? token.replaceAll("\\", "/") : null;
   if (tokens.length === 1) return normalize(tokens[0]);

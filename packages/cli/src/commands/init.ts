@@ -272,7 +272,7 @@ async function createRootFiles(cwd: string): Promise<void> {
     console.log(chalk.blue("📄 Updated mini-trellis block in AGENTS.md"));
 }
 
-function initDeveloper(cwd: string, pythonCmd: string, name: string): void {
+function prepareDeveloper(cwd: string, name: string): string {
   name = name.trim();
   if (
     !name ||
@@ -283,7 +283,9 @@ function initDeveloper(cwd: string, pythonCmd: string, name: string): void {
     name.includes("\0") ||
     (process.platform === "win32" && /[<>:"|?*]/.test(name))
   ) {
-    throw new Error("Developer name must be one workspace directory name.");
+    throw new Error(
+      "Developer name must be one workspace directory name. Use -u <name> to specify it.",
+    );
   }
   const root = fs.realpathSync(cwd);
   for (const relative of [
@@ -293,6 +295,10 @@ function initDeveloper(cwd: string, pythonCmd: string, name: string): void {
   ]) {
     assertSafeManagedPath(root, relative, { followLeaf: true });
   }
+  return name;
+}
+
+function initDeveloper(cwd: string, pythonCmd: string, name: string): void {
   // Keep the configured Python launcher (including "py -3"); pass the name as data.
   const arg =
     process.platform === "win32"
@@ -438,6 +444,14 @@ async function handleReinit(
     context = preparePlatforms(cwd, platformsToAdd, options);
   }
 
+  if (doAddDeveloper) {
+    while (!developerName) {
+      developerName = await askInput("Your name: ");
+      if (!developerName) console.log(chalk.yellow("Name is required"));
+    }
+    developerName = prepareDeveloper(cwd, developerName);
+  }
+
   await createWorkflowStructure(cwd, { missingOnly: true });
   if (doAddPlatforms) {
     for (const tool of platformsToAdd) {
@@ -462,17 +476,8 @@ async function handleReinit(
     }
   }
 
-  if (doAddDeveloper) {
-    let devName = developerName;
-    if (!devName) {
-      devName = await askInput("Your name: ");
-      while (!devName) {
-        console.log(chalk.yellow("Name is required"));
-        devName = await askInput("Your name: ");
-      }
-    }
-    initDeveloper(cwd, pythonCmd, devName);
-  }
+  if (doAddDeveloper && developerName)
+    initDeveloper(cwd, pythonCmd, developerName);
 
   // Keep the shared instruction block in sync on an incremental init too.
   // mergeManagedBlockFile preserves everything outside the markers.
@@ -494,7 +499,7 @@ function printTraeHint(): void {
 function printAntigravityHint(): void {
   console.log(
     chalk.gray(
-      "  Antigravity: check mini-trellis-session-start in /hooks (CLI) or Customizations (App/IDE), then start a new session. Record sessions with /mini-trellis-remember.",
+      "  Antigravity: check mini-trellis-session-start in /hooks (CLI) or Customizations (App/IDE), then start a new session. Save project decisions with /mini-trellis-remember.",
     ),
   );
 }
@@ -502,8 +507,9 @@ function printAntigravityHint(): void {
 function printRecallHint(): void {
   console.log(
     chalk.gray(
-      "  Organize selected history or text exports with the mini-trellis-session-insight skill.\n" +
-        "  Recall project knowledge with: mini-trellis mem recall <query>\n",
+      "  Run mini-trellis doctor, then open a new session and ask for a saved rule and its source.\n" +
+        "  Organize selected history or text exports with the mini-trellis-session-insight skill.\n" +
+        '  Search project documents with mini-trellis mem recall "<query>"\n',
     ),
   );
 }
@@ -633,6 +639,7 @@ export async function init(options: InitOptions): Promise<void> {
   }
 
   const context = preparePlatforms(cwd, tools, options);
+  if (developerName) developerName = prepareDeveloper(cwd, developerName);
 
   console.log(chalk.blue("📁 Creating memory skeleton..."));
   await createWorkflowStructure(cwd);
@@ -698,7 +705,7 @@ export async function init(options: InitOptions): Promise<void> {
   }
   if (recordCommands.length > 0) {
     console.log(
-      chalk.gray(`  Record sessions with ${recordCommands.join(", ")}.`),
+      chalk.gray(`  Save project decisions with ${recordCommands.join(", ")}.`),
     );
   }
   if (tools.includes("codebuddy"))

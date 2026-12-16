@@ -45,7 +45,14 @@ import {
   resolveOpenCodeVersion,
 } from "../utils/opencode-version.js";
 import { readKiroHooksIssue } from "../utils/kiro-hooks.js";
-import { readCodeBuddySettingsIssue } from "../utils/codebuddy-settings.js";
+import {
+  STARTUP_SETTINGS,
+  checkStartupSettings,
+  readStartupSettingsIssue,
+} from "../utils/startup-settings.js";
+import { readCursorHooksConfigIssue } from "../utils/cursor-hooks-config.js";
+import { readManifest } from "../utils/managed-manifest.js";
+import { hasMatchingHooksJson } from "../utils/uninstall-scrubbers.js";
 import { readZCodeConfigIssue } from "../utils/zcode-config.js";
 import { ManagedAssetConflict } from "../utils/managed-path-safety.js";
 
@@ -114,25 +121,30 @@ const DETECT_FILES: Record<AITool, string[]> = {
     ".claude/hooks/session-start.py",
     ".claude/commands/mini-trellis/remember.md",
   ],
-  codex: [".codex/hooks.json", ".codex/hooks/session-start.py"],
+  codex: [".codex/hooks/session-start.py"],
   opencode: [
     ".opencode/plugins/session-start.js",
     ".opencode/plugins/mini-trellis/index.js",
   ],
-  pi: [".pi/extensions/mini-trellis/index.ts", ".pi/settings.json"],
+  pi: [
+    ".pi/extensions/mini-trellis/index.ts",
+    ".pi/prompts/mini-trellis-remember.md",
+  ],
   omp: [
     ".omp/extensions/mini-trellis/index.ts",
     ".omp/prompts/mini-trellis-remember.md",
     ".omp/skills/mini-trellis-session-insight/SKILL.md",
   ],
   dsh: [".dsh/skills/mini-trellis-remember/SKILL.md"],
-  cursor: [".cursor/hooks.json", ".cursor/hooks/session-start.py"],
+  cursor: [
+    ".cursor/hooks/session-start.py",
+    ".cursor/skills/mini-trellis-remember/SKILL.md",
+  ],
   trae: [
     ".trae/hooks/session-start.py",
     ".trae/skills/mini-trellis-remember/SKILL.md",
   ],
   codebuddy: [
-    ".codebuddy/settings.json",
     ".codebuddy/hooks/session-start.py",
     ".codebuddy/commands/mini-trellis/remember.md",
   ],
@@ -142,23 +154,62 @@ const DETECT_FILES: Record<AITool, string[]> = {
     ".kiro/skills/mini-trellis-remember/SKILL.md",
   ],
   zcode: [
-    ".zcode/config.json",
     ".zcode/hooks/session-start.py",
     // Shared .agents skills alone cannot identify the host; detect local conflicts too.
     ".zcode/skills/mini-trellis-remember/SKILL.md",
   ],
 };
 
+// A shared config alone belongs to the user. A surviving registration can
+// still identify an incomplete installation without a manifest.
+function hasRegistration(cwd: string, id: AITool): boolean {
+  switch (id) {
+    case "antigravity": {
+      const { state } = readAntigravityRegistration(cwd);
+      return state !== "missing" && state !== "invalid";
+    }
+    case "cursor":
+      return !readCursorHooksConfigIssue(
+        path.join(cwd, ".cursor/hooks.json"),
+        true,
+      );
+    case "codebuddy":
+    case "claude-code":
+    case "pi":
+      return !readStartupSettingsIssue(
+        path.join(cwd, STARTUP_SETTINGS[id]),
+        id,
+        true,
+      );
+    case "zcode":
+      return !readZCodeConfigIssue(path.join(cwd, ".zcode/config.json"), true);
+    case "codex":
+      try {
+        const text = fs.readFileSync(
+          path.join(cwd, STARTUP_SETTINGS.codex),
+          "utf8",
+        );
+        return hasMatchingHooksJson(text, DETECT_FILES.codex, "nested");
+      } catch {
+        return false;
+      }
+    default:
+      return false;
+  }
+}
+
 export function getConfiguredPlatforms(cwd: string): Set<AITool> {
   const platforms = new Set<AITool>();
+  const managed = readManifest(cwd).files;
   for (const id of PLATFORM_IDS) {
     const hits = DETECT_FILES[id];
-    if (hits.some((rel) => fs.existsSync(path.join(cwd, rel)))) {
+    if (
+      hits.some(
+        (rel) => rel in managed || fs.existsSync(path.join(cwd, rel)),
+      ) ||
+      hasRegistration(cwd, id)
+    )
       platforms.add(id);
-    } else if (id === "antigravity") {
-      const { state } = readAntigravityRegistration(cwd);
-      if (state !== "missing" && state !== "invalid") platforms.add(id);
-    }
   }
   return platforms;
 }
@@ -213,15 +264,12 @@ export function resolvePlatformOptions(
     assertProjectTemplatePaths(cwd, templates);
     openCodeSwitchFiles(cwd, resolved.opencodeVersion, templates);
   }
-  const settings = path.join(cwd, ".codebuddy/settings.json");
   if (platforms.includes("codebuddy"))
     assertProjectTemplatePaths(cwd, collectCodeBuddyTemplates());
-  if (platforms.includes("codebuddy") && fs.existsSync(settings)) {
-    const issue = readCodeBuddySettingsIssue(settings);
-    if (issue)
-      throw new Error(
-        `.codebuddy/settings.json: ${issue}; no CodeBuddy assets changed`,
-      );
+  for (const host of Object.keys(
+    STARTUP_SETTINGS,
+  ) as (keyof typeof STARTUP_SETTINGS)[]) {
+    if (platforms.includes(host)) checkStartupSettings(cwd, host);
   }
   if (platforms.includes("zcode")) {
     assertProjectTemplatePaths(cwd, collectZCodeTemplates());
