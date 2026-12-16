@@ -61,7 +61,7 @@ mini-trellis mem read "<ref-from-recall>"
 <a id="follow-a-plan"></a>
 ## 从规划到跨会话接续
 
-在 [0.5.0-rc.2](releases/v0.5.0-rc.2.md#中文) 中，可用 Plan 制定计划，再按原计划路径接续。
+在 [0.5.0-rc.3](releases/v0.5.0-rc.3.md#中文) 中，可用 Plan 制定计划，再按原计划路径接续。
 
 在装有 Plan 和 Task 的项目里，直接向 Agent 说明目标和本次授权范围。
 

@@ -1,5 +1,5 @@
 /**
- * Homedir guard for destructive commands (init, uninstall).
+ * Homedir guard for commands that modify project files.
  *
  * Running `trellis init` / `trellis uninstall` in `$HOME` is catastrophic:
  * platforms like Claude Code, Codex, OpenCode all store global runtime data
@@ -29,9 +29,9 @@ import * as os from "node:os";
  * symlink, EACCES, etc.) we return false so a safety check doesn't crash
  * the command.
  */
-export function isCwdHomedir(): boolean {
+export function isCwdHomedir(directory = process.cwd()): boolean {
   try {
-    let cwd = realpathSync.native(process.cwd());
+    let cwd = realpathSync.native(directory);
     let home = realpathSync.native(os.homedir());
     if (process.platform === "win32") {
       cwd = cwd.toLowerCase();
@@ -48,7 +48,13 @@ export function isCwdHomedir(): boolean {
  * homedir guard trips.
  */
 export function homedirGuardMessage(
-  commandName: "init" | "migrate" | "uninstall" | "ablate" | "restore",
+  commandName:
+    | "init"
+    | "migrate"
+    | "refresh"
+    | "uninstall"
+    | "ablate"
+    | "restore",
 ): string {
   return (
     `✗ Refusing to run \`mini-trellis ${commandName}\` in your home directory.\n\n` +

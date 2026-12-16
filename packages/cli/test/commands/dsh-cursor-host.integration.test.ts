@@ -314,6 +314,17 @@ describe.skipIf(!canRun)("DeepSeek and Cursor synthetic project", () => {
     },
   );
 
+  it("keeps a customized Cursor timeout without duplicating the startup command", () => {
+    const file = path.join(tmpDir, ".cursor/hooks.json");
+    const config = JSON.parse(fs.readFileSync(file, "utf8"));
+    config.hooks.sessionStart[0].timeout = 45;
+    fs.writeFileSync(file, JSON.stringify(config));
+    expect(runRefresh({ cwd: tmpDir }).ok).toBe(true);
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual(config);
+    expect(buildDoctorReport(tmpDir).ok).toBe(true);
+    expect(runRefresh({ cwd: tmpDir }).ok).toBe(true);
+  });
+
   it("repairs a missing registration without replacing user startup hooks", () => {
     const hooksPath = path.join(tmpDir, ".cursor/hooks.json");
     const userHook = {

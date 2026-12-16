@@ -4,7 +4,7 @@ import { AI_TOOLS } from "../types/ai-tools.js";
 import { getClaudeTemplatePath } from "../templates/extract.js";
 import { toPosix } from "../utils/posix.js";
 import {
-  resolvePlaceholders,
+  resolveHookConfig,
   resolveCommands,
   resolveSkills,
   resolveBundledSkills,
@@ -51,7 +51,7 @@ function walkClaudeTemplateDir(): Map<string, string> {
         const content = readFileSync(absEntry, "utf-8");
         files.set(
           toPosix(path.join(".claude", relEntry)),
-          entry === "settings.json" ? resolvePlaceholders(content) : content,
+          entry === "settings.json" ? resolveHookConfig(content) : content,
         );
       }
     }

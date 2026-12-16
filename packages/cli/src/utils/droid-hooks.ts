@@ -247,10 +247,32 @@ export function mergeDroidHooks(
   template: string,
 ): string {
   const config = hookConfig(content, relative);
+  const desired = hookConfig(template, relative).events.SessionStart as {
+    hooks: { command: string }[];
+  }[];
+  // RC.2 could expand the launcher twice. Fix that exact command before
+  // checking coverage, even when the malformed command is not executable.
+  const command = desired[0].hooks[0].command;
+  const launcher = command.slice(0, -DROID_SESSION_HOOK.length - 1);
+  const old = command.replaceAll("python3", () => launcher);
+  if (old !== command && Array.isArray(config.events.SessionStart)) {
+    config.events.SessionStart.forEach((group: unknown, i) => {
+      if (!isObject(group) || !Array.isArray(group.hooks)) return;
+      group.hooks.forEach((hook: unknown, j) => {
+        if (isObject(hook) && hook.type === "command" && hook.command === old) {
+          content = editDroidJson(
+            content,
+            [],
+            [...config.prefix, "SessionStart", i, "hooks", j, "command"],
+            command,
+          );
+          hook.command = command;
+        }
+      });
+    });
+  }
   const registration = findHooks(config, [DROID_SESSION_HOOK], "SessionStart");
   if (coversSessionStart(registration.matchers)) return content;
-  const desired = hookConfig(template, relative).events
-    .SessionStart as unknown[];
   return editDroidJson(
     content,
     registration.paths,

@@ -21,6 +21,11 @@ import {
   getSkillTemplates,
 } from "../../src/templates/common/index.js";
 import { runMem } from "../../src/commands/mem.js";
+import {
+  renderTemplateMap,
+  resetResolvedPythonCommand,
+  setResolvedPythonCommand,
+} from "../../src/configurators/shared.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -35,6 +40,24 @@ function posixKeys(files: Map<string, string> | undefined): string[] {
 }
 
 describe("host CLI surface", () => {
+  it.each([
+    "/opt/python/bin/python3",
+    "py -3.12",
+    '"C:\\User Tools\\python3.exe"',
+  ])("renders %s once in settings and task instructions", (launcher) => {
+    setResolvedPythonCommand(launcher);
+    try {
+      const files = renderTemplateMap(collectPlatformTemplates("codex") ?? new Map());
+      const hooks = JSON.parse(files.get(".codex/hooks.json") ?? "{}");
+      expect(hooks.hooks.SessionStart[0].hooks[0].command).toBe(
+        launcher + " -X utf8 .codex/hooks/session-start.py",
+      );
+      expect(files.get(".agents/skills/mini-trellis-task/references/file-operations.md"))
+        .toContain("`" + launcher + " .trellis/scripts/task_record.py list`");
+    } finally {
+      resetResolvedPythonCommand();
+    }
+  });
   it("exposes the supported project hosts", () => {
     expect(Object.keys(AI_TOOLS).sort()).toEqual([
       "antigravity",

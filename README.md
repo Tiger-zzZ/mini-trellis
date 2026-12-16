@@ -28,9 +28,9 @@
 
 ## Carry the useful parts forward
 
-**New in v0.4.6.** Repairs leftover Trellis hook registrations during migration, including calls with script arguments and registrations whose scripts are already missing. [Release notes](docs/releases/v0.4.6.md)
+**New in v0.4.7.** Pi keeps instructions from other extensions, and Oh My Pi preserves separate prompt blocks. Both reuse the memory entry across turns. [Release notes](docs/releases/v0.4.7.md)
 
-**Try 0.5.0-rc.2.** Ask your agent to find an unfinished task by its goal, check the original plan and resume from the last verified result. Install with `mini-trellis@rc`. [Release notes and setup](docs/releases/v0.5.0-rc.2.md)
+**0.5 release candidate.** Find an unfinished task by its goal and resume from the last verified result. RC.3 fixes task handoffs on Python 3.15. [Changes and upgrade checks](docs/releases/v0.5.0-rc.3.md)
 
 | Capability | How you use it |
 | --- | --- |

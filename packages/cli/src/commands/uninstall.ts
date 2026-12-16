@@ -28,6 +28,8 @@ import {
   type ManagedRemovalPlan,
 } from "../utils/managed-removal.js";
 import { installedOpenCodeVersions } from "../utils/opencode-version.js";
+import { MANIFEST_PATH } from "../utils/managed-manifest.js";
+import { needsTrellisMigration } from "./migrate.js";
 import {
   assertSafeManagedPath,
   ManagedAssetConflict,
@@ -220,6 +222,14 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
     );
     return;
   }
+
+  if (
+    !fs.existsSync(path.join(cwd, MANIFEST_PATH)) &&
+    needsTrellisMigration(cwd)
+  )
+    throw new Error(
+      "Trellis workflow detected. No mini-trellis manifest found. Review mini-trellis migrate --dry-run before uninstalling.",
+    );
 
   const hashes = collectOwnedPaths(cwd);
   const plan = buildManagedRemovalPlan(cwd, hashes);

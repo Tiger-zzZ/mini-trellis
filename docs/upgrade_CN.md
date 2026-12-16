@@ -18,7 +18,7 @@ v0.4.5 刷新后的 remember 已改为按需记日志。若旧的内置指南仍
 
 `refresh` 会保留项目自有的 `.trellis/spec/guides/mini-memory.md`。如果其中 Recall 一行还写着默认也查对话，只把这一行改为“默认查项目 Markdown，查对话原话用 `--source history`”，保留其他自定义内容。
 
-正式版用户默认从 `latest` 升级。试用 0.5 RC 时运行 `mini-trellis upgrade --tag rc`，之后的普通升级跟随 `rc`。用 `mini-trellis upgrade --tag latest` 切回正式版，也可用 `--tag 0.5.0-rc.2` 指定确切版本。`--dry-run` 可预览步骤。[候选版指南](releases/v0.5.0-rc.2.md#中文)
+正式版用户默认从 `latest` 升级。试用 0.5 RC 时运行 `mini-trellis upgrade --tag rc`，之后的普通升级跟随 `rc`。用 `mini-trellis upgrade --tag latest` 切回正式版，RC.3 发布后也可用 `--tag 0.5.0-rc.3` 指定确切版本。`--dry-run` 可预览步骤。[候选版指南](releases/v0.5.0-rc.3.md#中文)
 
 通过 `npm install -g mini-trellis@latest`，或从 0.3.7 及更早版本执行 `upgrade` 时，随后刷新一次项目：
 
@@ -32,10 +32,12 @@ mini-trellis doctor
 
 `refresh --dry-run` 预览更新。需要确认覆盖时，`--json` 或非交互运行会列出相关文件并返回退出码 1；在终端运行 `mini-trellis refresh` 即可确认并完成这些更新。没有内容冲突的更新直接完成。
 
+初始化、刷新和迁移都要能用同一个 Python 启动命令。若安装时指定了 `TRELLIS_PYTHON_CMD`，后续命令也要提供该设置。未指定时，CLI 自动查找可用的 Python 3.9 或更新版本。用 `mini-trellis platforms --json` 查看默认刷新会更新哪些集成。卸载后，共享配置中的其他设置仍可保留。
+
 <a id="check-capabilities"></a>
 ### 核对已有安装
 
-使用 RC.2 CLI，在项目中运行 `mini-trellis doctor`。`task-support` 警告可能表示旧安装尚无 Plan 和 Task。`managed-capabilities` 错误列出已识别宿主缺失的受管文件，包括任务脚本。Claude Code 的 remember 通过命令安装。Codex 与 Antigravity 共用技能文件。
+使用 RC.3 CLI，在项目中运行 `mini-trellis doctor`。`task-support` 警告可能表示旧安装尚无 Plan 和 Task。`managed-capabilities` 错误列出已识别宿主缺失的受管文件，包括任务脚本。Claude Code 的 remember 通过命令安装。Codex 与 Antigravity 共用技能文件。
 
 用目标版本执行 `mini-trellis refresh --dry-run`，审阅冲突再执行 `mini-trellis refresh`，随后复查 doctor。刷新保留原计划。开启新的宿主会话检查 Hook 是否生效。运行结果为 `unknown` 表示还没有可用的执行记录。
 

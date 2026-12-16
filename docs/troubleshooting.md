@@ -18,6 +18,8 @@ mini-trellis platforms --json
 | No configured platform | Run init with the agent flag you use. |
 | `<host>-runtime: unknown` | Start a new agent session after reviewing required trust prompts. The status means no runtime result has been observed yet. |
 | `<host>-runtime: warn` | Read the reported error and inspect the indicated script or configuration. |
+| `task-compatibility` | A project still has the old `task_record.py`. With RC.3 or later, preview `mini-trellis refresh --dry-run`, refresh, then run `doctor` again. |
+| `codex-config` / `claude-code-config` / `pi-config` | Fix invalid JSON or the reported setting first. If a registration is missing, preview a refresh. Review host trust again after changes. |
 | `cursor-config` | Correct invalid JSON/hook structure, or restore the missing sessionStart registration with init. |
 | `kiro-config` | Check `.kiro/hooks/mini-trellis.json` and its SessionStart registration; preview updates with `mini-trellis refresh --kiro --dry-run`. |
 | `zcode-config` / `zcode-trust` | Check project hook registration and review trust in ZCode's hook panel or CLI. |

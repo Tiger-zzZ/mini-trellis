@@ -24,7 +24,10 @@ import {
   readAntigravityRegistration,
   writeAntigravityHooks,
 } from "../utils/antigravity-hooks.js";
-import { readCursorHooksConfigIssue } from "../utils/cursor-hooks-config.js";
+import {
+  mergeCursorHooks,
+  readCursorHooksConfigIssue,
+} from "../utils/cursor-hooks-config.js";
 import { readTraeHooksIssue, mergeTraeHooks } from "../utils/trae-hooks.js";
 import { mergeCodexHooks } from "../utils/codex-hooks.js";
 import {
@@ -33,9 +36,11 @@ import {
   writeDroidHooks,
 } from "../utils/droid-hooks.js";
 import {
-  readCodeBuddySettingsIssue,
-  mergeCodeBuddySettings,
-} from "../utils/codebuddy-settings.js";
+  STARTUP_SETTINGS,
+  checkStartupSettings,
+  mergeSessionSettings,
+  repairLegacyLauncher,
+} from "../utils/startup-settings.js";
 import type { OpenCodeVersion } from "../utils/opencode-version.js";
 import { readOpenCodePackageIssue } from "../utils/opencode-package.js";
 import {
@@ -108,15 +113,40 @@ export function getPythonCommandForPlatform(
  * No-op when the resolved command is `python3` (the template default).
  * Idempotent: running it twice produces the same result.
  */
-export function replacePythonCommandLiterals(content: string): string {
-  const target = getPythonCommandForPlatform();
-  if (target === "python3") return content;
+export function replacePythonCommandLiterals(
+  content: string,
+  file = "",
+): string {
+  const command = getPythonCommandForPlatform();
+  if (command === "python3" || !content.includes("python3")) return content;
+  // Python examples live inside docstrings and double-quoted messages.
+  const target = file.endsWith(".py")
+    ? JSON.stringify(command).slice(1, -1)
+    : command;
+  const replace = (text: string): string =>
+    text.replaceAll("python3", () => target);
   return content
     .split("\n")
-    .map((line) =>
-      line.startsWith("#!") ? line : line.replaceAll("python3", target),
-    )
+    .map((line) => {
+      if (line.startsWith("#!")) return line;
+      // Some templates pass through both placeholder resolution and file rendering.
+      return target.includes("python3")
+        ? line.split(target).map(replace).join(target)
+        : replace(line);
+    })
     .join("\n");
+}
+
+/** Substitute inside the command string of an already serialized hook config. */
+export function resolveHookConfig(content: string): string {
+  const command = getPythonCommandForPlatform();
+  return content.replace(
+    /\{\{PYTHON_CMD\}\}( -X utf8)?/g,
+    (_, option?: string) => {
+      const suffix = option && !command.endsWith(option) ? option : "";
+      return JSON.stringify(command + suffix).slice(1, -1);
+    },
+  );
 }
 
 /**
@@ -164,8 +194,9 @@ export function resolvePlaceholders(
   content: string,
   context?: TemplateContext,
 ): string {
-  let result = replacePythonCommandLiterals(
-    content.replace(RE_PYTHON_CMD, getPythonCommandForPlatform()),
+  let result = replacePythonCommandLiterals(content).replace(
+    RE_PYTHON_CMD,
+    () => getPythonCommandForPlatform(),
   );
 
   if (!context) return result;
@@ -228,8 +259,9 @@ export function resolvePlaceholdersNeutral(
   content: string,
   context?: TemplateContext,
 ): string {
-  let result = replacePythonCommandLiterals(
-    content.replace(RE_PYTHON_CMD, getPythonCommandForPlatform()),
+  let result = replacePythonCommandLiterals(content).replace(
+    RE_PYTHON_CMD,
+    () => getPythonCommandForPlatform(),
   );
 
   if (!context) return result;
@@ -331,7 +363,36 @@ export function wrapWithCommandFrontmatter(
 
 import path from "node:path";
 import { ensureDir, writeFile } from "../utils/file-writer.js";
-import { mergeJsonFile } from "../utils/managed-merge.js";
+import { mergeJsonFile, mergeJsonValues } from "../utils/managed-merge.js";
+
+/** Preview, installation and refresh must use the same merge rules. */
+export function settingsMerger(relative: string): typeof mergeJsonValues {
+  const merge = mergeForPath(relative);
+  if (relative === ".pi/settings.json" || relative === ".opencode/package.json")
+    return merge;
+  return (existing, desired) => {
+    repairLegacyLauncher(relative, existing, getPythonCommandForPlatform());
+    return merge(existing, desired);
+  };
+}
+
+function mergeForPath(relative: string): typeof mergeJsonValues {
+  switch (relative) {
+    case ".codex/hooks.json":
+      return mergeCodexHooks;
+    case ".cursor/hooks.json":
+      return mergeCursorHooks;
+    case ".claude/settings.json":
+    case ".codebuddy/settings.json":
+      return mergeSessionSettings;
+    case ".trae/hooks.json":
+      return mergeTraeHooks;
+    case ".zcode/config.json":
+      return mergeZCodeConfig;
+    default:
+      return mergeJsonValues;
+  }
+}
 import {
   type CommonTemplate,
   getBundledSkillTemplates,
@@ -523,9 +584,9 @@ export function renderTemplateMap(
   for (const [relPath, content] of files) {
     rendered.set(
       relPath,
-      relPath === ANTIGRAVITY_HOOKS_PATH
+      relPath.endsWith(".json")
         ? content
-        : replacePythonCommandLiterals(content),
+        : replacePythonCommandLiterals(content, relPath),
     );
   }
   return rendered;
@@ -648,13 +709,10 @@ export async function writeTemplateMap(
     );
     if (issue) throw new ManagedAssetConflict(".opencode/package.json", issue);
   }
-  const codeBuddySettings = path.join(cwd, ".codebuddy/settings.json");
-  if (files.has(".codebuddy/settings.json") && existsSync(codeBuddySettings)) {
-    const issue = readCodeBuddySettingsIssue(codeBuddySettings);
-    if (issue)
-      throw new Error(
-        `.codebuddy/settings.json: ${issue}; no CodeBuddy assets changed`,
-      );
+  for (const host of Object.keys(
+    STARTUP_SETTINGS,
+  ) as (keyof typeof STARTUP_SETTINGS)[]) {
+    if (files.has(STARTUP_SETTINGS[host])) checkStartupSettings(cwd, host);
   }
   const mergeJsonPaths = new Set([
     ".claude/settings.json",
@@ -689,19 +747,7 @@ export async function writeTemplateMap(
           continue;
         }
       }
-      const result = mergeJsonFile(
-        absPath,
-        content,
-        relPath === ".codex/hooks.json"
-          ? mergeCodexHooks
-          : relPath === ".codebuddy/settings.json"
-            ? mergeCodeBuddySettings
-            : relPath === ".trae/hooks.json"
-              ? mergeTraeHooks
-              : relPath === ".zcode/config.json"
-                ? mergeZCodeConfig
-                : undefined,
-      );
+      const result = mergeJsonFile(absPath, content, settingsMerger(relPath));
       if (result === "invalid") {
         console.warn(`  ⚠ Skipped ${relPath}: existing file is not valid JSON`);
       }

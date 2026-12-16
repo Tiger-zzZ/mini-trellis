@@ -20,7 +20,10 @@ import { readManifest } from "../utils/managed-manifest.js";
 import { needsTrellisMigration } from "./migrate.js";
 import { readCursorHooksConfigIssue } from "../utils/cursor-hooks-config.js";
 import { readTraeHooksIssue, TRAE_SESSION_START } from "../utils/trae-hooks.js";
-import { readCodeBuddySettingsIssue } from "../utils/codebuddy-settings.js";
+import {
+  STARTUP_SETTINGS,
+  readStartupSettingsIssue,
+} from "../utils/startup-settings.js";
 import {
   readZCodeConfigIssue,
   zcodeHookReferencesPaths,
@@ -179,9 +182,12 @@ const TRIGGER_MARKERS: Record<AITool, [string, string]> = {
   kiro: [".kiro/hooks/session-start.py", "print(context_text"],
 };
 
-function capabilityChecks(cwd: string, platforms: AITool[]): DoctorCheck[] {
+function capabilityChecks(
+  cwd: string,
+  platforms: AITool[],
+  managed: Record<string, string>,
+): DoctorCheck[] {
   // Start with detected hosts. A shared .agents directory alone identifies none.
-  const managed = readManifest(cwd).files;
   const present = (file: string): boolean => {
     const target = path.join(cwd, file);
     return fs.existsSync(target) && fs.statSync(target).isFile();
@@ -227,6 +233,24 @@ function capabilityChecks(cwd: string, platforms: AITool[]): DoctorCheck[] {
         ? "Missing files: " + missing.join(", ") + hint
         : "Checked capability files are present",
     });
+  }
+  if (required.has(helper) && !missing.includes(helper)) {
+    // Inspect the installed script, never execute project code during diagnosis.
+    try {
+      const script = fs.readFileSync(path.join(cwd, helper), "utf8");
+      if (/\bPureWindowsPath\([^)\n]+\)\.is_reserved\(\)/.test(script))
+        checks.push({
+          name: "task-compatibility",
+          level: "warn",
+          detail: helper + " uses is_reserved(), removed in Python 3.15" + hint,
+        });
+    } catch {
+      checks.push({
+        name: "task-compatibility",
+        level: "error",
+        detail: "Cannot read " + helper + hint,
+      });
+    }
   }
   if (unavailable.size) {
     checks.push({
@@ -311,7 +335,8 @@ export function buildDoctorReport(cwd: string): DoctorReport {
   });
 
   const platforms = [...getConfiguredPlatforms(cwd)];
-  checks.push(...capabilityChecks(cwd, platforms));
+  const managed = readManifest(cwd).files;
+  checks.push(...capabilityChecks(cwd, platforms, managed));
   const openCodeVersions = installedOpenCodeVersions(cwd);
   if (openCodeVersions.length > 1)
     checks.push({
@@ -332,9 +357,32 @@ export function buildDoctorReport(cwd: string): DoctorReport {
           : `Installed V${installed} plugin; ordinary refresh preserves this protocol${binary ? "" : "; local OpenCode version unavailable"}`,
     });
   }
-  for (const platform of Object.keys(AI_TOOLS) as AITool[]) {
+  // Surface pre-install configuration errors without treating unrelated
+  // settings or shared skills as a configured integration.
+  if (!workflowReady) {
+    const settings = {
+      ...STARTUP_SETTINGS,
+      zcode: ".zcode/config.json",
+      trae: ".trae/hooks.json",
+      cursor: ".cursor/hooks.json",
+    };
+    for (const host of Object.keys(settings) as (keyof typeof settings)[]) {
+      if (platforms.includes(host) || !exists(settings[host])) continue;
+      const file = path.join(cwd, settings[host]);
+      const issue =
+        host === "zcode"
+          ? readZCodeConfigIssue(file)
+          : host === "trae"
+            ? readTraeHooksIssue(file)
+            : host === "cursor"
+              ? readCursorHooksConfigIssue(file)
+              : readStartupSettingsIssue(file, host);
+      if (issue)
+        checks.push({ name: host + "-config", level: "error", detail: issue });
+    }
+  }
+  for (const platform of platforms) {
     if (platform === "antigravity") {
-      if (!platforms.includes(platform)) continue;
       const registration = readAntigravityRegistration(cwd);
       const name = "antigravity-config";
       if (registration.state === "invalid")
@@ -363,7 +411,6 @@ export function buildDoctorReport(cwd: string): DoctorReport {
         });
     }
     if (platform === "zcode") {
-      if (!platforms.includes("zcode")) continue;
       const conflict = findZCodeSkillConflict(cwd, PLATFORM_CHECKS.zcode);
       if (conflict)
         checks.push({
@@ -372,7 +419,7 @@ export function buildDoctorReport(cwd: string): DoctorReport {
           detail: `${conflict}: ZCode-local skill conflicts with the shared .agents destination; existing file was kept. Move or rename it before installation`,
         });
     }
-    if (platform === "droid" && platforms.includes("droid")) {
+    if (platform === "droid") {
       checks.push({ name: "droid-config", ...readDroidRegistration(cwd) });
     }
     if (platform === "kiro" && exists(".kiro/hooks/mini-trellis.json")) {
@@ -389,10 +436,10 @@ export function buildDoctorReport(cwd: string): DoctorReport {
         ? [OPENCODE_ENTRIES[openCodeVersion]]
         : PLATFORM_CHECKS[platform];
     const present = files.filter(exists);
-    if (present.length === 0) continue;
     const complete = present.length === files.length;
+    const installed = files.some((file) => file in managed);
     checks.push({
-      level: complete ? "ok" : "warn",
+      level: complete ? "ok" : installed ? "error" : "warn",
       name: platform,
       detail: complete
         ? platform === "dsh"
@@ -400,18 +447,34 @@ export function buildDoctorReport(cwd: string): DoctorReport {
           : platform === "droid"
             ? "Factory Droid startup script and skills are present"
             : `${AI_TOOLS[platform].name} hook and config are present`
-        : `${AI_TOOLS[platform].name} is partially configured (${present.length}/${files.length} files)`,
+        : `${AI_TOOLS[platform].name} is missing ${files.filter((file) => !exists(file)).join(", ")}. Preview with mini-trellis refresh --dry-run`,
     });
-    if (platform === "codebuddy" && exists(".codebuddy/settings.json")) {
-      const issue = readCodeBuddySettingsIssue(
-        path.join(cwd, ".codebuddy/settings.json"),
-        true,
-      );
+    if (
+      platform === "codex" ||
+      platform === "claude-code" ||
+      platform === "codebuddy" ||
+      platform === "pi"
+    ) {
+      const relative = STARTUP_SETTINGS[platform];
+      const issue =
+        exists(relative) &&
+        readStartupSettingsIssue(path.join(cwd, relative), platform, true);
+      // Claude installations from before Plan and Task did not ship resume.
+      const legacyClaude =
+        platform === "claude-code" &&
+        !(".claude/skills/mini-trellis-task/SKILL.md" in managed);
       if (issue)
         checks.push({
-          name: "codebuddy-config",
-          level: "error",
-          detail: issue,
+          name: platform + "-config",
+          level:
+            platform === "codebuddy" || (installed && !legacyClaude)
+              ? "error"
+              : "warn",
+          detail:
+            relative +
+            ": " +
+            issue +
+            ". Preview with mini-trellis refresh --dry-run",
         });
     }
     if (platform === "trae" && exists(".trae/hooks.json")) {
