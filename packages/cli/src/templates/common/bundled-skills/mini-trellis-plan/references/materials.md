@@ -10,7 +10,9 @@ If a project already allows testing on a copy of a dataset, use that decision. S
 
 ## Keep acceptance distinct from activities
 
-Keep the current verdict, any pause or approval condition and the next action together in a short section, for example `## Current state and next action`. Preserve each key requirement beside its check in enough detail to resume without the original chat. Put detailed commands and acceptance checks in the adjacent work section. Fold resolved questions into the relevant decisions, preserving constraints and sources. Distinguish these decisions from the implementation route, which the agent may adjust within the agreed scope. Each required outcome needs a check or source of evidence and an honest current state. Work packages describe how to get there; finishing a package does not by itself pass the outcome's acceptance. Keep findings as reasons and progress as history, rather than duplicating this current state. Adapt headings to the project and keep old paths and valid material.
+Keep the verdict, any hold or approval condition and the next permitted action together near the top, for example under `## Current state and next action`. Start detailed work under another `##` heading. A nested `###` still belongs to the current section. The preview has a size limit. Keep all necessary conditions and acceptance details in the original, even when they cannot fit in a preview.
+
+For independently checked requests, keep the user's names or IDs beside the work, current status and check, or link directly to them. Group shared work once and show which results it covers. If scope changes, revise the affected entries and any stale summary. A single sentence can cover a simple change. Keep findings as reasons and progress as history. Preserve existing paths and valid material.
 
 ## Example: resume an interrupted import
 
@@ -19,24 +21,27 @@ Keep the current verdict, any pause or approval condition and the next action to
 ```markdown
 # Resume an interrupted import
 
+## Current state and next action
+
+Both checks are pending. Wait for the operator's sample before testing. Once received, verify same-input resume through the import command below.
+
 ## Agreed outcome and boundaries
 
 Operators resume an interrupted input with the usual import command. Already accepted rows are applied once. A different input starts independently. The project already records which rows each input accepted. See [receipt identity and the current retry path](findings.md).
 
 ## Outcome and acceptance
 
-| Required result | Evidence/check | Current state |
+| Request | Work and acceptance | Current state |
 | --- | --- | --- |
-| Resuming the same input does not apply accepted rows again | Interrupt a two-row import after its first receipt, resume through the normal entry and inspect the applied rows | Unverified |
-| Another input is handled independently | Run the same rows under another input ID and verify both are applied | Unverified |
-
-## Current state and next action
-Both checks are pending. Wait for the operator's sample before testing. Once received, verify same-input resume through the import command below.
+| R1 · Duplicate rows on resume | Check receipt lookup. Interrupt the import below after one row, resume with the same ID and verify each row is applied once. | Waiting for sample |
+| R2 · Rows skipped on a new input | Check that receipt lookup uses the input ID. Import the same rows under another ID and verify both are applied. | Waiting for sample |
 
 ## Recommended route and work
 
-Run `python -m importer fixtures/two-rows.csv --input-id sample-1`. Interrupt after the first receipt and rerun the same command. Inspect the applied rows for duplicates. Use the existing receipt lookup in the retry path and repeat the failing check. Run the same fixture under another input ID to verify it applies both rows independently. Finish when both checks pass.
+Use `python -m importer fixtures/two-rows.csv --input-id sample-1` for R1 and change the ID to `sample-2` for R2. If a check fails, inspect the corresponding key in the existing receipt lookup, correct the retry path and repeat the affected check.
 ```
+
+If the user later defers R2, update its row, the scope and the current action. Keep the shared lookup work needed for R1. After R1 passes, link its receipt there and leave R2 deferred.
 
 **findings.md**
 

@@ -3,6 +3,7 @@
 ## v0.5.0-rc.3 — 2026-12-16
 
 - Task discovery and session handoffs work on Python 3.15. Windows path rules still apply on macOS and Linux.
+- Plan and Task trace scope changes by request. Long current sections get source line numbers when identifiable. SessionStart preserves an exactly fitting final condition. Task discovery flags clipped first lines and supports smaller batches.
 - Refresh and migration resolve the Python launcher used for project commands. Refresh repairs repeated launcher paths and arguments when given the same override.
 - Shared settings alone no longer add unrelated agents during refresh. Claude Code keeps user hooks and Cursor keeps custom timeouts without adding a second startup command.
 - Invalid developer directory names stop setup before project files change.

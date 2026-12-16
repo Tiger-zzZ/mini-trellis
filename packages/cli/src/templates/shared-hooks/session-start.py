@@ -604,7 +604,11 @@ def _selected_plan_context(root: Path, platform: str | None, payload: dict) -> s
     if selected['excerpt']:
         context += f"\nPlan excerpt (context only; follow the current request): {escape(selected['excerpt'])}"
     if selected.get('excerpt_omitted'):
-        context += "\nPlan preview omitted in part or in full."
+        lines = selected.get("current_lines")
+        if lines:
+            context += f"\nPlan preview omitted. Read the full current section at lines {lines[0]}-{lines[1]}."
+        else:
+            context += "\nPlan preview omitted. Check the original headings and requested items."
     return context
 
 
@@ -939,7 +943,9 @@ Context loaded. Use the project knowledge entries above when relevant. Save conf
             locator = (f"\nA plan is selected for this session. Recover its original path with "
                        f"`python3 .trellis/scripts/task_record.py selected --host {platform}`.\n")
             context_text = context_text.replace(selected_context, locator, 1)
-        head = context_text[:budget]
+        # Include a newline just outside the budget when finding the last complete
+        # line. Otherwise an exactly fitting approval condition would be dropped.
+        head = context_text[:budget + 1]
         context_text = head.rpartition("\n")[0].rstrip() + marker + tail
 
     content_hash = hashlib.sha256(context_text.encode("utf-8")).hexdigest()[:24]

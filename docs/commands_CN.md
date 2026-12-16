@@ -75,7 +75,11 @@ mini-trellis mem search "回调" --cwd /path/to/project
 
 ### 用已安装的脚本查找计划
 
-使用 RC.2 时可在项目根目录运行 `python3 .trellis/scripts/task_record.py list`。每批检查最多 100 个目录项。`truncated` 为真时，用返回的 `next_offset` 代入下次命令，例如 `python3 .trellis/scripts/task_record.py list --offset 100`。偏移量也计入跳过的文件。按原路径合并各批结果，期间目录有变动就重新盘点。检查 `issues` 中不可读或缺失的原件。列表无需会话 ID，也不改变绑定。[Task 如何判读结果](using_CN.md#follow-a-plan)
+从 RC.2 起，可在项目根目录运行 `python3 .trellis/scripts/task_record.py list`。每批检查最多 100 个目录项。`truncated` 为真时，用返回的 `next_offset` 代入下次命令，例如 `python3 .trellis/scripts/task_record.py list --offset 100`。偏移量也计入跳过的文件。按原路径合并各批结果，期间目录有变动就重新盘点。检查 `issues` 中不可读或缺失的原件。列表无需会话 ID，也不改变绑定。[Task 如何判读结果](using_CN.md#follow-a-plan)
+
+RC.3 中，若宿主截断 JSON，保留**同一偏移量**缩小批次重试，例如 `python3 .trellis/scripts/task_record.py list --offset 0 --limit 10`。下一批使用返回的 `next_offset`。每批可选 1–100 个目录项，包含跳过的文件。单条候选的 `first_line_truncated` 表示未读到完整首行，最后一批也可能出现。查找问题编号或目标时还要看原文。
+
+Codex 中，`python3 .trellis/scripts/task_record.py selected --host codex` 返回选定路径。Claude Code 换成 `--host claude`。如有 `current_lines`，两个数字为从 1 起算的起止行号，含首尾。`excerpt_omitted` 为真时，按行号读完原文对应段落，没有行号就按标题定位，再查相关工作与验收。文件改动后重新定位。
 
 ### 各宿主保存入口
 

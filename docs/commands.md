@@ -75,7 +75,11 @@ These are instructions used inside the coding agent, rather than additional `min
 
 ### Finding plans with the installed helper
 
-In RC.2, run `python3 .trellis/scripts/task_record.py list` from the project root. It checks up to 100 directory entries per batch. When `truncated` is true, pass the returned `next_offset` to `python3 .trellis/scripts/task_record.py list --offset 100`, replacing 100 with that value. The offset includes skipped files. Combine the original paths across batches and restart if the directory changes. Review `issues` for unreadable or missing originals. Listing works without a session ID and leaves selections unchanged. [How Task reviews the results](using.md#follow-a-plan)
+Since RC.2, you can run `python3 .trellis/scripts/task_record.py list` from the project root. It checks up to 100 directory entries per batch. When `truncated` is true, pass the returned `next_offset` to `python3 .trellis/scripts/task_record.py list --offset 100`, replacing 100 with that value. The offset includes skipped files. Combine the original paths across batches and restart if the directory changes. Review `issues` for unreadable or missing originals. Listing works without a session ID and leaves selections unchanged. [How Task reviews the results](using.md#follow-a-plan)
+
+In RC.3, if the host cuts off the JSON, retry the **same offset** with a smaller batch, such as `python3 .trellis/scripts/task_record.py list --offset 0 --limit 10`. Use the returned `next_offset` for the next call. The limit counts 1–100 directory entries, including skipped files. A candidate's `first_line_truncated` flags a clipped or unavailable first line even on the final page. Search the originals for the requested issue or goal.
+
+In Codex, `python3 .trellis/scripts/task_record.py selected --host codex` returns the selected path. Use `--host claude` for Claude Code. When available, `current_lines` gives an inclusive range starting at line 1 or later. If `excerpt_omitted` is true, open the full range in the original or locate the relevant sections by heading. Check related work and acceptance there. Line numbers can move after an edit.
 
 ### Recording by host
 

@@ -31,12 +31,14 @@ function run(operation: string, source?: string, cwd = root, session = "session-
     root: string;
     excerpt?: string;
     excerpt_omitted?: boolean;
+    current_lines?: [number, number];
     publication?: string;
   };
 }
 
-function list(offset?: number) {
+function list(offset?: number, limit?: number) {
   const args = offset === undefined ? [] : ["--offset", String(offset)];
+  if (limit !== undefined) args.push("--limit", String(limit));
   const result = spawnSync("python3", [helper, "list", ...args], {
     cwd: root, encoding: "utf8",
     env: { ...process.env, CODEX_THREAD_ID: "", CLAUDE_CODE_SESSION_ID: "" },
@@ -44,10 +46,11 @@ function list(offset?: number) {
   return JSON.parse(result.stdout) as {
     status: string;
     scope: string[];
+    entry_limit: number;
     scanned_entries: number;
     next_offset?: number;
     truncated: boolean;
-    candidates: { source: string; first_line: string }[];
+    candidates: { source: string; first_line: string; first_line_truncated?: boolean }[];
     issues: { source: string; status: string }[];
   };
 }
@@ -98,14 +101,20 @@ describe.skipIf(spawnSync("python3", ["--version"]).status !== 0)(
     it("reports scan and content limits without treating unreadable sources as absent", () => {
       put(".trellis/work/large.md", "# Large plan\n" + "ä".repeat(5_000));
       put(".trellis/work/long-line.md", "# " + "界".repeat(2_000));
+      put(".trellis/work/late-title.md", "\n".repeat(4_095) + "订单\n");
+      put(".trellis/work/long-title.md", "# " + "x".repeat(318) + " (paused)\n");
       put(".trellis/work/broken-line.md", Buffer.alloc(5_000, 0xff));
       put(".trellis/work/invalid.md", Buffer.from([0xff]));
       put(".trellis/work/nested/.git/HEAD", "nested\n");
       put(".trellis/work/nested/task_plan.md", "# Other project\n");
-      expect(list()).toMatchObject({
+      const result = list();
+      expect(result).toMatchObject({
+        truncated: false,
         candidates: [
           { source: ".trellis/work/large.md", first_line: "# Large plan" },
-          { source: ".trellis/work/long-line.md", first_line: "# " + "界".repeat(318) },
+          { source: ".trellis/work/late-title.md", first_line: "", first_line_truncated: true },
+          { source: ".trellis/work/long-line.md", first_line: "# " + "界".repeat(318), first_line_truncated: true },
+          { source: ".trellis/work/long-title.md", first_line: "# " + "x".repeat(318), first_line_truncated: true },
         ],
         issues: [
           { source: ".trellis/work/broken-line.md", status: "invalid_source" },
@@ -113,6 +122,7 @@ describe.skipIf(spawnSync("python3", ["--version"]).status !== 0)(
           { source: ".trellis/work/nested/task_plan.md", status: "invalid_source" },
         ],
       });
+      expect(result.candidates[0].first_line_truncated).toBeUndefined();
       for (let i = 0; i < 110; i++) put(`.trellis/work/${i}.txt`, "");
       expect(list()).toMatchObject({ status: "listed", truncated: true, scanned_entries: 100 });
     });
@@ -141,6 +151,16 @@ describe.skipIf(spawnSync("python3", ["--version"]).status !== 0)(
         .includes("Waiting for user acceptance."))).toEqual([pending]);
       expect(run("selected").source).toBe(selected);
       expect(list(-1)).toMatchObject({ status: "invalid_offset" });
+
+      // Reread the same batch in smaller pieces when host output is clipped.
+      const small = list(first.next_offset, 3);
+      expect(small).toMatchObject({ entry_limit: 3, scanned_entries: 3, next_offset: 103 });
+      const last = list(small.next_offset, 3);
+      expect(last).toMatchObject({ scanned_entries: 3, truncated: false });
+      const recovered = [...small.candidates, ...last.candidates].map((item) => item.source);
+      expect(recovered.sort()).toEqual(second.candidates.map((item) => item.source));
+      expect(run("selected").source).toBe(selected);
+      for (const limit of [0, 101]) expect(list(0, limit).status).toBe("invalid_limit");
     });
 
     it("restores the saved final outcome in another session and clears only a matching path", () => {
@@ -269,16 +289,69 @@ describe.skipIf(spawnSync("python3", ["--version"]).status !== 0)(
       put(source, "# Follow up\n## Current state\n" + "scope ".repeat(70) + "unless permission is granted.\n");
       expect(run("select", source).status).toBe("selected");
       expect(run("selected")).toMatchObject({
-        source, excerpt: "Follow up", excerpt_omitted: true,
+        source, excerpt: "Follow up", excerpt_omitted: true, current_lines: [2, 3],
       });
       put(source, "# Follow up\n## Current state\nShip English.\n## Current status\nEnglish deferred.\n");
       expect(run("selected")).toMatchObject({
         source, excerpt: "Follow up", excerpt_omitted: true,
       });
+      expect(run("selected").current_lines).toBeUndefined();
       put(source, "# Legacy plan\nUnstructured scope, with important conditions.\n");
       expect(run("selected")).toMatchObject({
         source, excerpt: "Legacy plan", excerpt_omitted: true,
       });
+    });
+
+    it("locates the complete current block in the latest original, including nested conditions", () => {
+      const source = "docs/plan.md";
+      const plan = [
+        "# Export", "", "## Current state", "A is accepted. B is paused.", "",
+        "## Next action", "Retry B.", "### Conditions", '<a id="limits"></a>',
+        "Details ".repeat(100), "Wait for approval.", "", "## History", "Old decision.",
+      ];
+      put(source, plan.join("\r\n"));
+      expect(run("select", source).status).toBe("selected");
+      expect(run("selected")).toMatchObject({
+        excerpt: "Export", excerpt_omitted: true, current_lines: [3, 11],
+      });
+      plan.splice(1, 0, "Updated by another session.");
+      put(source, plan.join("\n"));
+      expect(run("selected").current_lines).toEqual([4, 12]);
+      for (const body of [
+        "<!--\n## Current state\nHidden\n-->",
+        "## Custom approval\nPaused.\n## Next step\nRetry B.",
+        "## Current state\n<details>Hold</details>\n## Next action\nRetry B.",
+        "## Current state\nPaused.\n## Scope\nA only.\n## Next action\nRetry B.",
+      ]) {
+        put(source, "# Export\n" + body);
+        const selected = run("selected");
+        expect(selected.excerpt_omitted).toBe(true);
+        expect(selected.current_lines).toBeUndefined();
+      }
+    });
+
+    it("keeps child headings under a top-level current section and defers on detached conditions", () => {
+      const source = "docs/plan.md";
+      const block = "# 当前状态与下一步\n提交报告。\n## 审批条件\n仅在复核通过后。";
+      put(source, block + "\n## 历史\n旧决定。");
+      expect(run("select", source).status).toBe("selected");
+      expect(run("selected")).toMatchObject({
+        excerpt: block, excerpt_omitted: false, current_lines: [1, 4],
+      });
+      put(source, block + "条件".repeat(180));
+      expect(run("selected")).toMatchObject({
+        excerpt: "", excerpt_omitted: true, current_lines: [1, 4],
+      });
+      for (const body of [
+        "## 当前状态与下一步\n提交报告。\n## 审批条件\n等待授权。",
+        "## Pending approvals\nAwait review.\n## Current state\nSubmit the report.",
+        "## Current state\nSubmit.\n## Current status and next steps\nPaused.",
+      ]) {
+        put(source, "# Draft\n" + body);
+        const selected = run("selected");
+        expect(selected).toMatchObject({ excerpt: "Draft", excerpt_omitted: true });
+        expect(selected.current_lines).toBeUndefined();
+      }
     });
 
     it("asks for the source when the current section is empty or contains only an anchor", () => {

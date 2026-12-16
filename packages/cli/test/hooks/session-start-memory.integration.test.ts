@@ -917,6 +917,31 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
     expect(text.length).toBeLessThanOrEqual(4000);
   });
 
+  it("keeps the last condition when the selected block ends exactly at the hook budget", () => {
+    const last = "Only after approval.";
+    const resume = (source: string) => {
+      const file = path.join(tmpDir, source);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, "# Draft\n## Current state\nSend the report.\n" + last);
+      execFileSync("python3", [
+        path.join(tmpDir, ".trellis/scripts/task_record.py"),
+        "select", "--host", "codex", "--source", source,
+      ], { cwd: tmpDir, env: { ...process.env, CODEX_THREAD_ID: "boundary" } });
+      return hook("codex", "boundary", "compact").text;
+    };
+    const short = resume("draft.md");
+    const tail = short.slice(short.lastIndexOf("<ready>"));
+    const marker = "\n[mini-trellis context truncated; open .trellis/index.md or .trellis/spec/]\n";
+    // Each '&' takes five characters after escaping. Keep path components portable.
+    const extra = 4000 - tail.length - marker.length - short.indexOf(last) - last.length;
+    const dirs = Math.floor(extra / 701);
+    const rest = extra % 701;
+    const prefix = ("&".repeat(140) + "/").repeat(dirs) + "&".repeat(Math.floor(rest / 5)) + "x".repeat(rest % 5);
+    const text = resume(prefix + "draft.md");
+    expect(text).toContain("Send the report.\n" + last);
+    expect(text).toHaveLength(4000);
+  });
+
   it("allows an existing standalone progress plan to be selected while keeping a grouped task on its plan", () => {
     const folder = ".trellis/work/reconciliation";
     fs.mkdirSync(path.join(tmpDir, folder), { recursive: true });
