@@ -8,7 +8,7 @@ import codecs
 import hashlib
 import json
 import os
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 import re
 import stat
 import sys
@@ -20,6 +20,19 @@ sys.dont_write_bytecode = True
 
 from common.paths import get_repo_root
 from common.recording_lock import recording_lock
+
+# Task paths must be portable even when the current host is not Windows.
+if sys.version_info >= (3, 13):
+    from ntpath import isreserved as is_windows_reserved
+else:
+    def is_windows_reserved(part: str) -> bool:
+        # Match the Windows component rules on Python 3.9–3.12.
+        if part.endswith((" ", ".")) or re.search(r'[\x00-\x1f<>"|?*]', part):
+            return True
+        stem = part.partition(".")[0].rstrip(" ").upper()
+        return stem in {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"} or (
+            re.fullmatch(r"(?:COM|LPT)[1-9¹²³]", stem) is not None
+        )
 
 MAX_BYTES = 1_000_000  # Per-read budget for bindings and optional plan previews.
 MAX_EXCERPT_CHARS = 320
@@ -46,8 +59,7 @@ def checked_path(root: Path, source: str) -> Path:
             p in ("", ".", "..")
             or p.casefold() == ".git"
             or ":" in p
-            or "\0" in p
-            or PureWindowsPath(p).is_reserved()
+            or is_windows_reserved(p)
             for p in parts
         )
     ):
