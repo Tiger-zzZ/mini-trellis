@@ -61,7 +61,7 @@ Then confirm a correction to 4 total attempts for idempotent transient failures,
 <a id="follow-a-plan"></a>
 ## Plan and resume work across sessions
 
-You can create a plan and resume it by its original path in [0.5.0-rc.2](releases/v0.5.0-rc.2.md).
+You can create a plan and resume it by its original path in [0.5.0-rc.3](releases/v0.5.0-rc.3.md).
 
 In a project with Plan and Task installed, give the agent your goal and the scope of this request.
 

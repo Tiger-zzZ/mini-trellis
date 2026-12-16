@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.5.0-rc.3 — Unreleased
+
+- Task discovery and session handoffs work on Python 3.15. Windows path rules still apply on macOS and Linux.
+- Refresh and migration resolve the Python launcher used for project commands. Refresh repairs repeated launcher paths and arguments when given the same override.
+- Shared settings alone no longer add unrelated agents during refresh. Claude Code keeps user hooks and Cursor keeps custom timeouts without adding a second startup command.
+- Invalid developer directory names stop setup before project files change.
+- Doctor reports stale task scripts and missing startup registrations. Invalid settings stop installation or refresh before project files change for Codex, Claude Code and Pi.
+- Refresh detects legacy Trellis workflows before changing project instructions and avoids initializing an empty directory or the user's home.
+- Includes the Pi and Oh My Pi prompt fixes from v0.4.7.
+
+[Changes since RC.2 and upgrade checks](docs/releases/v0.5.0-rc.3.md).
+
+## v0.4.7 — 2026-12-14
+
+- Pi adds the mini-trellis memory entry as a prompt section when available, preserving instructions added by other extensions.
+- Oh My Pi (OMP) keeps its prompt blocks in order and updates only the mini-trellis block.
+- Both hosts reuse the entry across turns, refresh it after compaction or session changes, and retry a failed catalog read on the next turn.
+
+[Release notes and upgrade steps](docs/releases/v0.4.7.md).
+
 ## v0.5.0-rc.2 — 2026-12-12
 
 - Plan and Task can find an existing task by goal and continue a read-only inventory beyond the first 100 directory entries. Scope changes and acceptance results stay in the original plan.

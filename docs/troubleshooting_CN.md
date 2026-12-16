@@ -18,6 +18,8 @@ mini-trellis platforms --json
 | 未配置平台 | 用实际使用的 Agent 参数运行 init。 |
 | `<host>-runtime: unknown` | 完成必要的信任设置后开启新会话。该状态表示尚未观察到运行结果。 |
 | `<host>-runtime: warn` | 阅读具体错误，检查提示中的脚本或配置。 |
+| `task-compatibility` | 项目仍保留旧版 `task_record.py`。使用 RC.3 或更高版本运行 `mini-trellis refresh --dry-run`，检查后刷新，再次执行 `doctor`。 |
+| `codex-config` / `claude-code-config` / `pi-config` | 先修正提示的 JSON 格式或配置项。若缺少注册，用 `refresh --dry-run` 预览修复。更新后复查宿主信任。 |
 | `cursor-config` | 修正 JSON/Hook 结构，或通过 init 补回缺失的 sessionStart 注册。 |
 | `kiro-config` | 检查 `.kiro/hooks/mini-trellis.json` 与 SessionStart 注册，用 `mini-trellis refresh --kiro --dry-run` 预览更新。 |
 | `zcode-config` / `zcode-trust` | 检查项目 Hook 注册，在 ZCode 钩子面板或 CLI 中审查信任。 |

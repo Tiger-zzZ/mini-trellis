@@ -15,9 +15,11 @@ npm install -g mini-trellis
 mini-trellis --version
 ```
 
+The default command installs the stable version. For Plan and Task, install the published candidate with `npm install -g mini-trellis@rc`. Check the version before following the [RC.3 upgrade steps](releases/v0.5.0-rc.3.md).
+
 ## Set up the project
 
-Choose the agent you use, and replace `your-name` with your developer name:
+Choose your agent and replace `your-name` with one directory name for your journal. Quote names with spaces, for example `-u "Alex Lee"`. Leave out `-u` to use your Git name when available.
 
 ```bash
 mini-trellis init -u your-name --claude

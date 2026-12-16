@@ -15,9 +15,11 @@ npm install -g mini-trellis
 mini-trellis --version
 ```
 
+上述命令安装正式版。试用 Plan 和 Task 可运行 `npm install -g mini-trellis@rc` 安装已发布的候选版。请先核对版本号，再按 [RC.3 升级说明](releases/v0.5.0-rc.3.md#中文)操作。
+
 ## 初始化项目
 
-选择实际使用的 Agent，将 `your-name` 替换为开发者名称：
+选择实际使用的 Agent，将 `your-name` 换成开发者名称。该名称用作日志目录名，不能包含路径分隔符。含空格时请加引号，例如 `-u "Alex Lee"`。省略 `-u` 时会优先读取 Git 用户名。
 
 ```bash
 mini-trellis init -u your-name --claude
