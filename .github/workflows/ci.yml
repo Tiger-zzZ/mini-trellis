@@ -24,7 +24,8 @@ on:
 
 jobs:
   task-paths:
-    name: Task paths on ${{ matrix.os }} (Python 3.15)
+    name: Packaged CLI and task paths on ${{ matrix.os }} (Python 3.15)
+    needs: build
     strategy:
       fail-fast: false
       matrix:
@@ -36,6 +37,19 @@ jobs:
         with:
           python-version: "3.15"
       - run: python packages/cli/test/scripts/test_task_paths.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-packages
+          path: ${{ runner.temp }}/mini-packs
+      - name: Exercise the npm installation outside the checkout
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          npm install --prefix ./mini-install --no-audit --no-fund ./mini-packs/*.tgz
+          python "$GITHUB_WORKSPACE/packages/cli/test/scripts/packed_cli_smoke.py" ./mini-install/node_modules/.bin/mini-trellis
 
   build:
     # Python 3.9 has no setup-python build for Ubuntu 26.04.
@@ -98,3 +112,15 @@ jobs:
           test -d packages/cli/dist
           test -f packages/cli/dist/index.js
           echo "Build verification passed"
+
+      - name: Pack both packages once for every platform
+        run: |
+          mkdir -p "$RUNNER_TEMP/mini-packs"
+          pnpm --filter mini-trellis-core pack --pack-destination "$RUNNER_TEMP/mini-packs"
+          pnpm --filter mini-trellis pack --pack-destination "$RUNNER_TEMP/mini-packs"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-packages
+          path: ${{ runner.temp }}/mini-packs/*.tgz
+          if-no-files-found: error
+          retention-days: 1
