@@ -70,6 +70,15 @@ class TaskPaths(unittest.TestCase):
                     encoding="utf-8",
                 )
                 restored = self.invoke(HELPER, "selected", "--host", host)
+                self.assertTrue(restored["whole_plan"])
+                self.assertIn("仍需等待复核。", restored["excerpt"])
+                output = self.invoke(hook, payload={"source": "resume", "session_id": "reader"})
+                context = output["hookSpecificOutput"]["additionalContext"]
+                self.assertIn("提交报告。", context)
+                self.assertIn("仍需等待复核。", context)
+
+                plan.write_text(plan.read_text(encoding="utf-8").replace("约束" * 180, "约束" * 2400), encoding="utf-8")
+                restored = self.invoke(HELPER, "selected", "--host", host)
                 self.assertEqual(restored["current_lines"], [3, 7])
                 self.assertTrue(restored["excerpt_omitted"])
                 output = self.invoke(hook, payload={"source": "compact", "session_id": "reader"})

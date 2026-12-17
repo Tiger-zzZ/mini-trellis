@@ -364,6 +364,10 @@ function cmdRecall(argv: Argv): void {
       );
       if (hit.successorExcerpt)
         lines.push(`  successor: ${hit.successorExcerpt}`);
+      if (hit.successorExcerptOmitted)
+        lines.push(
+          "  Open the replacement file above for its complete rule and conditions.",
+        );
       lines.push(`  ref: ${hit.ref}`, `  ${hit.excerpt}`);
     }
     lines.push(
@@ -410,6 +414,9 @@ function cmdRead(argv: Argv): void {
         `\n--- ${read.ref}${read.changed ? " (changed)" : ""}`,
         ...(hint ? [hint] : []),
         ...(fault ? [fault] : []),
+        ...(read.line
+          ? [`Partial source. Continue at ${read.path}:${read.line}`]
+          : []),
         read.text,
       );
     }

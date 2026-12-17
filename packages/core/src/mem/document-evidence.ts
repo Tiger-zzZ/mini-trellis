@@ -108,14 +108,17 @@ export function documentAnchors(
         text.slice(section.start, section.bodyStart),
         terms,
       ).map(({ term }) => term);
+      const matches = [...new Set([...bodyTerms, ...headingTerms])];
       return {
         section,
-        terms: [...new Set([...bodyTerms, ...headingTerms])],
+        idCount: matches.filter(t => /\d/.test(t)).length,
+        terms: matches,
         bodyTerms,
       };
     })
     .sort(
       (a, b) =>
+        b.idCount - a.idCount ||
         b.terms.length - a.terms.length ||
         b.bodyTerms.length - a.bodyTerms.length,
     );
@@ -194,22 +197,37 @@ export function documentWindow(
         included.set(parent, undefined);
     }
   }
+  function midpoint(start: number, end: number): number {
+    const index = Math.floor((start + end) / 2);
+    return index > start && /[\uDC00-\uDFFF]/.test(text[index]) ? index - 1 : index;
+  }
   const entries = [...included]
     .sort(([a], [b]) => a.start - b.start)
-    .map(([section, anchor]) => ({
-      prefix: text
-        .slice(section.start, anchor ? section.bodyStart : section.end)
-        .trimEnd(),
-      body: anchor ? text.slice(section.bodyStart, section.end).trimEnd() : "",
-      start: (anchor?.start ?? section.bodyStart) - section.bodyStart,
-      end: (anchor?.end ?? section.bodyStart) - section.bodyStart,
-      headingStart: anchor ? anchor.start - section.start : 0,
-      headingEnd: anchor ? anchor.end - section.start : 0,
-      label:
-        anchor && secondary
-          ? `[line ${anchorLine(text, section, anchor)}]\n`
-          : "",
-    }));
+    .map(([section, anchor], i, ordered) => {
+      // A neighboring heading may contain the qualification for this section.
+      // Let each match use the space around it, splitting gaps between matches.
+      const previous = ordered[i - 1];
+      const next = ordered[i + 1];
+      const left = previous?.[0].end ?? 0;
+      const right = next?.[0].start ?? text.length;
+      const from = previous?.[1] ? midpoint(left, section.start) : left;
+      const to = next?.[1] ? midpoint(section.end, right) : right;
+      return {
+        section, anchor, from, to,
+        prefix: text
+          .slice(section.start, anchor ? section.bodyStart : section.end)
+          .trimEnd(),
+        body: anchor ? text.slice(section.bodyStart, section.end).trimEnd() : "",
+        start: (anchor?.start ?? section.bodyStart) - section.bodyStart,
+        end: (anchor?.end ?? section.bodyStart) - section.bodyStart,
+        headingStart: anchor ? anchor.start - section.start : 0,
+        headingEnd: anchor ? anchor.end - section.start : 0,
+        label:
+          anchor && secondary
+            ? `[line ${anchorLine(text, section, anchor)}]\n`
+            : "",
+      };
+    });
   const separator = "\n…\n";
   const available =
     budget -
@@ -222,7 +240,9 @@ export function documentWindow(
   if (available < 1) return { excerpt: "", truncated: true };
 
   const prefixSizes = entries.map(({ prefix }) => prefix.length);
-  const bodySizes = entries.map(({ body }) => body.length);
+  const bodySizes = entries.map(({ body, anchor, from, to, section }) =>
+    anchor ? body.length + section.start - from + to - section.end : 0,
+  );
   const prefixLength = prefixSizes.reduce((sum, size) => sum + size, 0);
   const bodyLength = bodySizes.reduce((sum, size) => sum + size, 0);
   const prefixBudget = Math.min(
@@ -238,7 +258,19 @@ export function documentWindow(
     return { excerpt: "", truncated: true };
   }
   const excerpts = entries.map(
-    ({ prefix, body, start, end, headingStart, headingEnd, label }, i) => {
+    ({ section, anchor, from, to, prefix, body, start, end, headingStart, headingEnd, label }, i) => {
+      const cap = prefixes[i] + bodies[i] + Number(!!prefix && !!body);
+      if (anchor) {
+        const fits = section.end - section.start + 2 <= cap;
+        // Trailing whitespace or ellipses alone shouldn't displace the last
+        // words of an otherwise complete section.
+        if (!fits && prefix.length <= prefixes[i] && body.length <= bodies[i])
+          return label + [prefix, body].filter(Boolean).join("\n");
+        const focus = fits ? section : anchor;
+        const window = windowAt(text.slice(from, to), focus.start - from, focus.end - from, cap);
+        if (from + window.start <= section.start || !prefix)
+          return label + window.excerpt.trim();
+      }
       const headingIsMatch = start < 0;
       const context = windowAt(
         prefix,
@@ -246,7 +278,11 @@ export function documentWindow(
         headingIsMatch ? headingEnd : 0,
         prefixes[i],
       ).excerpt;
-      const passage = windowAt(body, start, end, bodies[i]).excerpt;
+      // The heading is too far away to fit next to the match. Keep it
+      // separately and let a match at the end reach the next condition.
+      const passage = anchor
+        ? windowAt(text.slice(section.bodyStart, to), start, end, bodies[i]).excerpt
+        : "";
       return label + [context, passage].filter(Boolean).join("\n");
     },
   );

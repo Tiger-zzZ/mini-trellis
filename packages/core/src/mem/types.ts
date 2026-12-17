@@ -276,8 +276,10 @@ export interface RecallHit {
    * allowed in-project Markdown file. The successor body is not copied here.
    */
   supersededBy?: string;
-  /** Bounded text of the last current note in the declared chain. */
+  /** Complete body of the replacement when it fits and is not already shown. */
   successorExcerpt?: string;
+  /** The remaining budget could not accommodate the full replacement. */
+  successorExcerptOmitted?: boolean;
   /** Set when the declared target cannot be followed. */
   lineageFault?: LineageFault;
   /** Source time when one is known. A file mtime is never used here. */
@@ -317,6 +319,8 @@ export interface RecallRead {
   title?: string;
   text: string;
   path?: string;
+  /** One-based anchor for continuing a partial document read. */
+  line?: number;
   sessionId?: string;
   /** Set when the source moved or changed since the ref was built. */
   changed?: boolean;

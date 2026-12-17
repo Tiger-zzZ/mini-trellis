@@ -73,7 +73,7 @@ export interface DiscoveredDoc extends DocRoute {
 export interface DocSources {
   root: string;
   find(rel: string, route?: DocRoute): DiscoveredDoc | undefined;
-  /** Paths whose only remaining admission route required incomplete discovery. */
+  /** Existing paths whose size or partial discovery prevented verification. */
   unverified?: ReadonlySet<string>;
 }
 
@@ -298,6 +298,7 @@ function inspectDoc(
   origin: DiscoveredDoc["origin"],
   ignored: IgnoreChecker,
   warnings: MemWarning[],
+  unverified?: Set<string>,
 ): DiscoveredDoc | undefined {
   const real = allowedDocPath(root, abs);
   if (!real) return;
@@ -312,10 +313,10 @@ function inspectDoc(
     return;
   }
   if (bytes > MAX_FILE_BYTES) {
-    warnings.push({
-      code: "doc-too-large",
-      message: `${rel} exceeds ${MAX_FILE_BYTES} bytes and was skipped`,
-    });
+    unverified?.add(relPosix(root, abs));
+    const message = `${rel} exceeds ${MAX_FILE_BYTES} bytes and was skipped`;
+    if (!unverified || !warnings.some(w => w.code === "doc-too-large" && w.message === message))
+      warnings.push({ code: "doc-too-large", message });
     return;
   }
 
@@ -497,6 +498,12 @@ function walk(
 
 const LINK_RE = /\[[^\]\n]*\]\([ \t]*(?:<([^<>\r\n]+)>|([^<>\s)]+))(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?[ \t]*\)/g;
 
+/** A linked label in a directory is useful for discovery, but is not itself
+ * evidence that the directory contains the rule. */
+export function indexProse(text: string): string {
+  return text.replace(LINK_RE, " ");
+}
+
 /** Extract the same project-local Markdown edges for discovery and ref validation. */
 function* linkedPaths(root: string, file: string, text: string): Generator<string> {
   for (const match of text.matchAll(LINK_RE)) {
@@ -600,7 +607,7 @@ export function locateDocRefs(
   function find(rel: string, route: DocRoute = {}): DiscoveredDoc | undefined {
     const target = path.resolve(root, rel);
     if (relPosix(root, target) !== rel || rel.startsWith("../") || path.isAbsolute(rel)) return;
-    const doc = inspectDoc(root, target, "link", ignored, warnings);
+    const doc = inspectDoc(root, target, "link", ignored, warnings, unverified);
     if (!doc) return;
     const direct = directSource(root, rel, ignored) ??
       (doc.alias ? directSource(root, doc.relPath, ignored) : undefined);

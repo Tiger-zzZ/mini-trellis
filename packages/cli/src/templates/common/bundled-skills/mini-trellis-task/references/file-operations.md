@@ -14,8 +14,8 @@ python3 .trellis/scripts/task_record.py selected --host codex
 python3 .trellis/scripts/task_record.py unselect --host codex --source docs/plans/payment.md
 ```
 
-Use `--host claude` in Claude Code. Read the complete JSON from `selected`. It checks the original and returns its path. When present, `current_lines` gives the first and last line of the explicit current section, counting from 1. Open that range with native tools, then follow the affected work and checks elsewhere in the original. Refresh the location if the file changed.
+Use `--host claude` in Claude Code. Read the complete JSON from `selected`. It checks the original and returns its path. Use `current_lines` for a conventional heading or `opening_lines` for the start of another layout. Both are optional navigation hints with inclusive, one-based line numbers. Recheck locations after edits.
 
-`excerpt_omitted` means some or all of the preview is unavailable. If there is no range, locate the relevant headings, requests and conditions in the original. Very large files get a location check without full content or encoding validation.
+Only a complete short plan can appear as a preview. On `excerpt_omitted`, use native tools to open the original. Follow requests, decisions, conditions and evidence beyond any suggested lines. Very large files get a location check without full content or encoding validation.
 
 On `unbound` use the current request to identify the target. On `unavailable` use an explicit path. On `missing`, `invalid_source` or `read_failed`, report the selected path if available and resolve the original before continuing. Keep the binding. Match the selected path when clearing a binding. Read-only checks do not create a selection.

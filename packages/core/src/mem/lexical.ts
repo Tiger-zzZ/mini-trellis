@@ -8,8 +8,8 @@
  * builds. No synonym table and no model call lives here.
  */
 
-const CJK = /[㐀-鿿]/;
-const CJK_RUN = /[㐀-鿿]+/g;
+const CJK = /\p{Script=Han}/u;
+const CJK_RUN = /\p{Script=Han}+/gu;
 
 /** `Intl.Segmenter` exists on Node ≥ 16, but word granularity needs ICU data
  * that minimal builds omit. Probe once and remember. */
@@ -27,14 +27,15 @@ export function segmenterAvailable(): boolean {
   return segmenter !== null;
 }
 
-function normalize(text: string): string {
+export function normalize(text: string): string {
   return text.normalize("NFKC").toLowerCase();
 }
 
 /** Overlapping bigrams of a CJK run, so 幂等 matches inside 幂等性. */
 function cjkBigrams(run: string): string[] {
   const grams: string[] = [];
-  for (let i = 0; i < run.length - 1; i++) grams.push(run.slice(i, i + 2));
+  const chars = Array.from(run);
+  for (let i = 1; i < chars.length; i++) grams.push(chars[i - 1] + chars[i]);
   return grams;
 }
 
@@ -66,24 +67,37 @@ export function analyzeQuery(query: string): {
   required: string[];
   terms: string[];
 } {
-  const tokens = [...new Set(normalize(query).split(/\s+/).filter(t => t.length >= 2))];
+  // Keep punctuation inside project identifiers and paths. A surrounding
+  // quote or sentence terminator shouldn't change an exact lookup.
+  const parts = normalize(query).split(/\s+/u).flatMap(part => {
+    const bare = part.replace(/^[`"'“‘「【(<[]+|[`"'”’」】)>\].:,;!?。、]+$/gu, "");
+    if (/\.mdx?$/.test(bare)) return [bare];
+    return part.split(/[,;!?。、`"'“”‘’「」【】()[\]{}<>]+/u)
+      .map(token => token.replace(/[.:]+$/u, ""));
+  });
+  const tokens = [...new Set(parts.filter(Boolean))];
   const terms = new Set<string>();
   const keywords = new Set<string>();
   for (const token of tokens) {
     terms.add(token);
-    if (!CJK.test(token)) {
+    if (!CJK.test(token) || Array.from(token).length === 1) {
       keywords.add(token);
       continue;
     }
     const words: string[] = [];
-    for (const part of token.split(/([㐀-鿿]+)/u)) {
+    for (const part of token.split(/(\p{Script=Han}+)/u)) {
       if (CJK.test(part)) words.push(...chineseKeywords(part));
       // Keep embedded identifiers such as TASK-4419 and foo_bar intact.
       else words.push(...(part.match(/[\p{L}\p{N}_]+(?:[-./:#@][\p{L}\p{N}_]+)*/gu) ?? []));
     }
     const pathQuery = /\.mdx?$/.test(token);
     if (pathQuery) keywords.add(token);
-    for (const word of words.filter(w => w.length >= 2)) {
+    const meaningful = words.filter(Boolean);
+    for (const [i, word] of meaningful.entries()) {
+      // Keep single qualifiers in 税A and 税5. A single character between
+      // words in a longer phrase can be a connective (Transco的Timeline).
+      if (i > 0 && i + 1 < meaningful.length &&
+          /^\p{Script=Han}$/u.test(word) && !/\d/u.test(token)) continue;
       terms.add(word);
       if (!pathQuery) keywords.add(word);
     }
@@ -95,6 +109,24 @@ export function analyzeQuery(query: string): {
 
 export function queryTerms(query: string): string[] {
   return analyzeQuery(query).terms;
+}
+
+/** Look for an identifier as a unit, including when embedded in Chinese.
+ * Use the same boundaries for candidate scoring and source offsets. */
+export function termIndexOf(hay: string, term: string, from = 0): number {
+  let at = hay.indexOf(term, from);
+  if (at < 0 || !(/\d/u.test(term) || /^[a-z]$/u.test(term))) return at;
+  while (at >= 0) {
+    const end = at + term.length;
+    if (
+      !/[a-z0-9_]/.test(hay.charAt(at - 1)) &&
+      !/[a-z0-9_]/.test(hay.charAt(end)) &&
+      !/(?:[a-z0-9]-|\d\.)$/.test(hay.slice(Math.max(0, at - 2), at)) &&
+      !/^(?:-[a-z0-9]|\.\d)/.test(hay.slice(end, end + 2))
+    ) return at;
+    at = hay.indexOf(term, at + 1);
+  }
+  return -1;
 }
 
 export interface TermHit {
@@ -111,7 +143,7 @@ export function matchTerms(text: string, terms: readonly string[]): TermHit[] {
   const hay = normalize(text);
   const hits: TermHit[] = [];
   terms.forEach((term, strength) => {
-    if (hay.includes(term)) hits.push({ term, strength });
+    if (termIndexOf(hay, term) >= 0) hits.push({ term, strength });
   });
   return hits;
 }
@@ -123,12 +155,12 @@ export function hasCjkBigramCoverage(
   bodyTerms: ReadonlySet<string>,
 ): boolean {
   return required.some((term) => {
-    if (/[^㐀-鿿\p{P}\p{S}]/u.test(term)) return false;
+    if (/[^\p{Script=Han}\p{P}\p{S}]/u.test(term)) return false;
     const matched = new Set<string>();
     let length = 0;
     let covered = 0;
     for (const run of term.match(CJK_RUN) ?? []) {
-      length += run.length;
+      length += Array.from(run).length;
       let last = -2;
       for (const [index, gram] of cjkBigrams(run).entries()) {
         if (!bodyTerms.has(gram)) continue;
@@ -157,8 +189,9 @@ function mappedText(text: string): {
   starts: number[];
   ends: number[];
 } {
-  if (/^\p{ASCII}*$/u.test(text))
-    return { hay: text.toLowerCase(), starts: [], ends: [] };
+  const hay = normalize(text);
+  if (hay.length === text.length && hay === text.toLowerCase())
+    return { hay, starts: [], ends: [] };
   const chunks =
     typeof Intl.Segmenter === "function"
       ? Array.from(
@@ -207,11 +240,14 @@ export function windowAt(
   }
   const body = Math.max(0, budget - 2);
   const span = Math.min(body, b - a);
-  const start = Math.min(
+  let start = Math.min(
     Math.max(0, a - Math.floor((body - span) / 2)),
     Math.max(0, text.length - body),
   );
-  const end = start + body;
+  let end = start + body;
+  // Offsets and budgets are UTF-16. Trim an edge that falls inside a pair.
+  if (start < end && /[\uDC00-\uDFFF]/.test(text[start])) start++;
+  if (end > start && /[\uD800-\uDBFF]/.test(text[end - 1])) end--;
   const excerpt = (
     (start > 0 ? "…" : "") +
     text.slice(start, end) +
@@ -232,7 +268,7 @@ export function excerptAround(
     if (!term) continue;
     let from = 0;
     for (;;) {
-      const at = hay.indexOf(term, from);
+      const at = termIndexOf(hay, term, from);
       if (at < 0) break;
       positions.push({
         start: starts[at] ?? at,
@@ -245,12 +281,15 @@ export function excerptAround(
   positions.sort((a, b) => a.start - b.start || a.end - b.end);
   const counts = new Map<string, number>();
   let left = 0;
+  let ids = 0;
+  let bestIds = 0;
   let bestCount = -1;
   let anchorStart = positions[0]?.start ?? 0;
   let anchorEnd = positions[0]?.end ?? 0;
   for (let right = 0; right < positions.length; right++) {
     const here = positions[right];
     if (!here) continue;
+    if (!counts.has(here.term) && /\d/.test(here.term)) ids++;
     counts.set(here.term, (counts.get(here.term) ?? 0) + 1);
     while (
       left < right &&
@@ -261,9 +300,13 @@ export function excerptAround(
       if (!gone) break;
       const n = (counts.get(gone.term) ?? 1) - 1;
       if (n) counts.set(gone.term, n);
-      else counts.delete(gone.term);
+      else {
+        counts.delete(gone.term);
+        if (/\d/.test(gone.term)) ids--;
+      }
     }
-    if (counts.size > bestCount) {
+    if (ids > bestIds || (ids === bestIds && counts.size > bestCount)) {
+      bestIds = ids;
       bestCount = counts.size;
       anchorStart = positions[left]?.start ?? here.start;
       anchorEnd = here.end;

@@ -10,7 +10,7 @@ If a project already allows testing on a copy of a dataset, use that decision. S
 
 ## Keep acceptance distinct from activities
 
-Keep the verdict, any hold or approval condition and the next permitted action together near the top, for example under `## Current state and next action`. Start detailed work under another `##` heading. A nested `###` still belongs to the current section. The preview has a size limit. Keep all necessary conditions and acceptance details in the original, even when they cannot fit in a preview.
+Lead with the goal, current stage and result, any holds and the next permitted action. Keep the full conditions in the original. Choose headings in the project's language and preserve existing formats. A long plan can link from this opening to the relevant work, rules and checks.
 
 For independently checked requests, keep the user's names or IDs beside the work, current status and check, or link directly to them. Group shared work once and show which results it covers. If scope changes, revise the affected entries and any stale summary. A single sentence can cover a simple change. Keep findings as reasons and progress as history. Preserve existing paths and valid material.
 
@@ -23,11 +23,11 @@ For independently checked requests, keep the user's names or IDs beside the work
 
 ## Current state and next action
 
-Both checks are pending. Wait for the operator's sample before testing. Once received, verify same-input resume through the import command below.
+The goal is to resume without duplicating accepted rows. Both checks are pending. Wait for the operator's sample before testing. Then verify same-input resume through the import command below.
 
 ## Agreed outcome and boundaries
 
-Operators resume an interrupted input with the usual import command. Already accepted rows are applied once. A different input starts independently. The project already records which rows each input accepted. See [receipt identity and the current retry path](findings.md).
+Operators resume an interrupted input with the usual import command. Already accepted rows are applied once. A different input starts independently. The [import contract](../../../docs/imports.md#receipts) scopes receipts to the input and row IDs. This requires both the retry and a different-input check. See [the gap on retry](findings.md).
 
 ## Outcome and acceptance
 
@@ -38,7 +38,8 @@ Operators resume an interrupted input with the usual import command. Already acc
 
 ## Recommended route and work
 
-Use `python -m importer fixtures/two-rows.csv --input-id sample-1` for R1 and change the ID to `sample-2` for R2. If a check fails, inspect the corresponding key in the existing receipt lookup, correct the retry path and repeat the affected check.
+1. Reproduce R1 with `python -m importer fixtures/two-rows.csv --input-id sample-1`. Verify the failure against the recorded receipt.
+2. Correct the retry lookup. Verify R1, then change the ID to `sample-2` for R2. If R2 fails, preserve R1's evidence while applicable, fix the input boundary and retry the affected checks.
 ```
 
 If the user later defers R2, update its row, the scope and the current action. Keep the shared lookup work needed for R1. After R1 passes, link its receipt there and leave R2 deferred.
@@ -51,6 +52,6 @@ If the user later defers R2, update its row, the scope and the current action. K
 The [receipt lookup](../../../src/importer.py) uses both input ID and row ID, but the retry path does not consult it before applying a row. This makes reuse of the existing store the recommended route. A receipt for a different input cannot establish success.
 ```
 
-**progress.md** can begin with just an execution-history heading. Add a handoff-relevant observation or link to an actual run when one exists. Preserve the conditions of past results. A current rule lives in its owning source and a receipt in its original report. Keep current task state in the plan.
+**progress.md** can link an attempted run to its result. For example, “The R2 run reused a receipt from sample-1. The lookup omitted input ID. The rerun with both keys accepted two rows (see the attached receipts).” Preserve the conditions of past results. A current rule lives in its owning source and a receipt in its original report. Keep current task state in the plan.
 
 For explicit tracking in Codex or Claude, run `python3 .trellis/scripts/task_record.py select --host codex --source PATH` from the project root (use `--host claude` in Claude Code). Give the user the original path if the host has no reliable session identity.

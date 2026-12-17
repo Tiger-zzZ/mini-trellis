@@ -33,7 +33,7 @@ Full flags: `mini-trellis mem help`.
 
 ## After a hit
 
-Use the cited passage when its subject, version and conditions apply to the current task. Check relevant corrections or conflicting evidence before relying on an older conclusion.
+Match the exact business object, version and conditions. Follow a module index to the owning rule. A strong text match can still be an old proposal or a different object. Follow a replacement to its current original. For clipped or unresolved conditions, read the surrounding original at the reported path and line, including related sections, before relying on it.
 
 ## Check existing knowledge on request
 
@@ -47,7 +47,7 @@ Read [Organize selected history](references/organize-history.md) for this reques
 
 ## Evidence and limits
 
-If a relevant entry leaves a gap, start with a few space-separated topic words or exact identifiers. Two to five is a useful starting point. Use the language of the titles or passages you have seen. If an excerpt already answers the question with its source and necessary conditions/negations, cite it and stop. `read` is not a mandatory verification step. Use it for missing context, especially a proposal, rejection or condition in neighboring turns. Preserve speakers and chronological order. Reuse refs exactly; they include a source fingerprint. If a source changed or moved, recall again rather than trusting old text. Do not repeat the same lookup or run the legacy dialogue-only `search/context` after sufficient evidence merely to confirm it again; those commands remain available for explicit dialogue-only work.
+If a relevant entry leaves a gap, start with a few space-separated topic words or exact identifiers. Use the language of the titles or passages you have seen. If an excerpt already answers the question with its source and necessary conditions/negations, cite it and stop. `read` is not a mandatory verification step. Use it for missing context, especially a proposal, rejection or condition in neighboring turns. Preserve speakers and chronological order. Reuse refs exactly; they include a source fingerprint. If a source changed or moved, recall again rather than trusting old text. Do not repeat the same lookup or run the legacy dialogue-only `search/context` after sufficient evidence merely to confirm it again; those commands remain available for explicit dialogue-only work.
 
 `weak` describes lexical overlap. If hits are unrelated, missing a condition, contradictory, or absent, expand a relevant ref or try one rewrite for that gap using a term or language from the material. A sufficient excerpt ends that lookup.
 

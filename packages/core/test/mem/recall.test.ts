@@ -701,6 +701,185 @@ describe("queryTerms", () => {
 });
 
 describe("recall relevance and safe dedupe", () => {
+  it("keeps a current topic ahead of repeated journal pages without losing a journal lookup", () => {
+    const topic = ".trellis/spec/billing/callbacks.md";
+    write(topic, "# 回调\nP0-3 缓存回调规则\n同一输入只记一次。");
+    write(".trellis/spec/billing/index.md", "# P0-3 缓存回调规则\n- [P0-3 缓存回调规则](callbacks.md)");
+    for (let i = 1; i <= 4; i++) {
+      write(`.trellis/workspace/dev/journal-${i}.md`,
+        "# P0-3 缓存回调规则\nP0-3 缓存回调规则旧讨论。\n");
+    }
+    for (const query of ["P0-3 缓存", "缓存回调规则", "P0-3"]) {
+      const top = recallMem({ cwd: root, query, limit: 1 }).hits[0];
+      expect(top?.path, query).toBe(topic);
+      expect(top?.excerpt).toContain("同一输入只记一次");
+    }
+    const journal = ".trellis/workspace/dev/journal-1.md";
+    expect(recallMem({ cwd: root, query: "P0-3 " + journal }).hits[0].path).toBe(journal);
+    fs.unlinkSync(path.join(root, topic));
+    expect(recallMem({ cwd: root, query: "旧讨论" }).hits[0].path).toContain("journal-");
+  });
+
+  it("locates the exact code in a long section even when more keywords cluster around a different code", () => {
+    const original = "# 规则\nP0-30 缓存回调规则\n" + "background ".repeat(570) + "\nP0-3 仅退款时处理。";
+    write("docs/rule.md", original);
+    for (const query of ["P0-3 缓存", "P0-3缓存回调规则"]) {
+      const hit = recallMem({ cwd: root, query }).hits[0];
+      expect(hit.line).toBe(4);
+      expect(hit.excerpt).toContain("P0-3 仅退款时处理");
+      expect(readMemRefs({ cwd: root, refs: [hit.ref] }).reads[0].text).toContain("仅退款时处理");
+    }
+  });
+
+  it("does not turn a code component or a standalone number into a different constraint", () => {
+    write("docs/codes.md", "# 规则\nAX-21-B 及 1.2.3 和 P0-3 暂停。");
+    for (const query of ["AX-21", "21", "2.3", "3"]) {
+      expect(recallMem({ cwd: root, query }).hits, query).toHaveLength(0);
+    }
+    write("docs/payments.md", "税5");
+    write("docs/discount.md", "# 5\n合并5笔。");
+    expect(recallMem({ cwd: root, query: "税5" }).hits[0].path).toBe("docs/payments.md");
+  });
+
+  it("preserves an exact business identifier through ranking, citation and read-back", () => {
+    const source = ".trellis/spec/operations.md";
+    write(source, "# 规则\nP0-30 缓存 立即提交。\n" + "说明 ".repeat(1800) + "\nＰ０－３缓存 等待确认。");
+    for (const id of ["P0-30", "P0-31", "P0-32", "P0-3x", "AP0-3", "P0-3.1"]) {
+      write(`docs/${id}.md`, `# ${id} 缓存\n${id} 缓存 立即提交。`);
+    }
+    for (const query of ["P0-3", "P0-3 缓存", "P0-3缓存", "Ｐ０－３", "P0-3？", "P0-3,", "“P0-3”", "`P0-3`"]) {
+      const result = recallMem({ cwd: root, query });
+      const hit = result.hits[0];
+      expect(hit, query).toMatchObject({ path: source, strength: "strong", line: 4 });
+      expect(hit.excerpt).toContain("等待确认");
+      expect(readMemRefs({ cwd: root, refs: [hit.ref] }).reads[0].text).toContain("等待确认");
+      expect(result.hits.filter((item) => item.strength === "strong")).toHaveLength(1);
+    }
+    fs.unlinkSync(path.join(root, source));
+    expect(recallMem({ cwd: root, query: "P0-3" }).hits).toHaveLength(0);
+    expect(recallMem({ cwd: root, query: "P0-3 缓存" }).hits[0]?.strength).toBe("weak");
+  });
+
+  it("keeps single-word business constraints without matching parts of longer codes", () => {
+    write("docs/rule.md", "# 规则\n税 X 5 A 缓存。");
+    write("docs/other.md", "# EXTRA50 缓存\nEXTRA50 缓存。");
+    for (const query of ["税", "X", "5", "A", "5 缓存"]) {
+      const hits = recallMem({ cwd: root, query }).hits;
+      expect(hits.filter((item) => item.strength === "strong").map((item) => item.path), query)
+        .toEqual(["docs/rule.md"]);
+    }
+    expect(recallMem({ cwd: root, query: "3 缓存" }).hits[0]?.strength).toBe("weak");
+  });
+
+  it("keeps the qualifier in a compact mixed term and the punctuation in a file name", () => {
+    write("docs/other.md", "# A\nA 适用。");
+    write("docs/true.md", "# 税种\n税A 待审。");
+    expect(recallMem({ cwd: root, query: "税A" }).hits[0]?.path).toBe("docs/true.md");
+
+    write("docs/P0-3(退).md", "# 规则\n待审。");
+    write("docs/P0-3(退1).md", "# 退\n其他条目。");
+    for (const query of ["docs/P0-3(退).md", "“P0-3(退).md”"]) {
+      expect(recallMem({ cwd: root, query }).hits[0]?.path, query).toBe("docs/P0-3(退).md");
+    }
+  });
+
+  it("keeps a nearby hold across a heading even when the matched section itself is long", () => {
+    const padding = "参考材料".repeat(1700);
+    for (const source of [
+      "# 退费\n## 处理\n" + padding + "\nKITE-4 执行退款。\n### 条件\n未批准前暂停。",
+      "# 退费\n## 条件\n未批准前暂停。\n## 处理\nKITE-4 执行退款。\n" + padding,
+    ]) {
+      write("docs/refunds.md", source);
+      const hit = recallMem({ cwd: root, query: "KITE-4" }).hits[0];
+      const read = readMemRefs({ cwd: root, refs: [hit.ref] }).reads[0];
+      for (const passage of [hit.excerpt, read.text]) {
+        expect(passage).toContain("未批准前暂停");
+        expect(passage).toContain("KITE-4");
+      }
+    }
+  });
+
+  it("keeps adjacent constraints when only an unrelated appendix grows", () => {
+    for (const extra of [0, 500, 5000]) {
+      const rule = "提交 KITE-1 文件。\n### 授权条件\n暂停，审批未通过前不得提交。";
+      write("docs/rule.md", "# 续期规则\n" + rule + "\n### 旧资料\n" + "X".repeat(extra));
+      const result = recallMem({ cwd: root, query: "KITE-1" });
+      const hit = result.hits[0];
+      expect(hit.excerpt, String(extra)).toContain(rule);
+      const read = readMemRefs({ cwd: root, refs: [hit.ref] }).reads[0];
+      expect(read.text, String(extra)).toContain(rule);
+      expect(read.truncated).toBe(extra > 4000);
+    }
+  });
+
+  it("keeps a nearby preceding hold and returns a usable citation even with a huge title", () => {
+    write("docs/rule.md", "# " + "背景".repeat(2500) + "\n## 限制\n等待确认。\n## 交付\nKITE-4 可发货。\n## 附录\n" + "x".repeat(5000));
+    const result = recallMem({ cwd: root, query: "KITE-4" });
+    expect(result.hits[0]).toMatchObject({ path: "docs/rule.md", line: 5 });
+    expect(result.hits[0].excerpt).toContain("等待确认。");
+    const expanded = readMemRefs({ cwd: root, refs: [result.hits[0].ref] });
+    expect(expanded.reads[0].text).toContain("等待确认。");
+    expect(expanded.reads[0].text).toContain("KITE-4 可发货。");
+  });
+
+  it("reserves the citation before quoting a replacement in full from remaining space", () => {
+    write("docs/old.md", "superseded_by: docs/live.md\nNEEDLE1");
+    for (const current of [
+      "等待批准。".padStart(210, "x"),
+      "请立即提交报告".padStart(240, "x") + "，但须先取得授权。",
+      "x".repeat(239) + "𠮷审批",
+      "Detail\n".repeat(500) + "Wait for approval.",
+    ]) {
+      write("docs/live.md", current);
+      const limited = recallMem({ cwd: root, query: "NEEDLE1", maxChars: 460 });
+      expect(limited.truncated).toBe(true);
+      expect(limited.hits[0]).toMatchObject({
+        status: "superseded", supersededBy: "docs/live.md", successorExcerptOmitted: true,
+      });
+      expect(limited.hits[0].successorExcerpt).toBeUndefined();
+      const roomy = recallMem({ cwd: root, query: "NEEDLE1", maxChars: 5200 });
+      expect(roomy.hits[0].ref).toBe(limited.hits[0].ref);
+      expect(roomy.hits[0].successorExcerpt).toBe(current);
+      expect(roomy.hits[0].successorExcerptOmitted).toBeUndefined();
+      expect(roomy.truncated).toBe(false);
+    }
+  });
+
+  it("distinguishes a bounded successor from a missing file and keeps the supersession on read", () => {
+    write("docs/old.md", "superseded_by: docs/live.md\nNEEDLE1");
+    write("docs/live.md", "字".repeat(333334));
+    const result = recallMem({ cwd: root, query: "NEEDLE1" });
+    expect(result.incomplete).toBe(true);
+    expect(result.warnings.filter(w => w.code === "doc-too-large")).toHaveLength(1);
+    const bounded = { status: "superseded", lineageFault: "bounded" };
+    expect(result.hits[0]).toMatchObject(bounded);
+    const ref = result.hits[0].ref;
+    expect(readMemRefs({ cwd: root, refs: [ref] }).reads[0]).toMatchObject(bounded);
+    fs.unlinkSync(path.join(root, "docs/live.md"));
+    expect(readMemRefs({ cwd: root, refs: [ref] }).reads[0].lineageFault).toBe("missing-target");
+  });
+
+  it("reads complete metadata after many fields or a long title, including files with a BOM", () => {
+    write("docs/live.md", "The replacement.");
+    write("docs/old.md", "\uFEFFsuperseded_by: docs/live.md\r\nNEEDLE1");
+    expect(recallMem({ cwd: root, query: "NEEDLE1" }).hits[0]?.supersededBy).toBe("docs/live.md");
+    for (const front of ["title: " + "字".repeat(8300), "field: yes\n".repeat(45)]) {
+      write("docs/old.md", `---\n${front}\nsuperseded_by: docs/live.md\n---\n# Rule\nNEEDLE1`);
+      expect(recallMem({ cwd: root, query: "NEEDLE1" }).hits[0])
+        .toMatchObject({ status: "superseded", supersededBy: "docs/live.md" });
+    }
+  });
+
+  it("does not manufacture broken surrogates at either edge of an excerpt", () => {
+    const text = "𠮷".repeat(100) + "target" + "😀".repeat(100);
+    for (const size of [12, 13, 14, 15, 16, 17]) {
+      const { excerpt } = excerptAround(text, ["target"], size);
+      expect(excerpt).toContain("target");
+      expect(excerpt.length).toBeLessThanOrEqual(size);
+      expect(excerpt).not.toMatch(/[\uD800-\uDFFF]/u);
+    }
+  });
+
   it("scores segmented keywords independently of sentence spacing and optional bigrams", () => {
     write("docs/timeline.md", "# Notes\n工作台 beta 的 Transco Timeline 存在日期显示问题。支付接口返回问题。TASK-4419 已修复。");
     for (const query of [
@@ -1029,6 +1208,8 @@ describe("recallMem", () => {
     expect(result.hits[1]?.supersededBy).toBe(
       ".trellis/research/new-cadence.md",
     );
+    expect(result.hits[1]?.successorExcerpt).toBeUndefined();
+    expect(result.hits[1]?.successorExcerptOmitted).toBeUndefined();
   });
 
   it("returns the note text plus a successor hint on mem read without expanding the successor body", () => {

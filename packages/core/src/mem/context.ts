@@ -5,7 +5,7 @@
  */
 
 import { sessionInProject } from "./filter.js";
-import { excerptAround, windowAt } from "./lexical.js";
+import { excerptAround, normalize, termIndexOf, windowAt } from "./lexical.js";
 import {
   buildChildIndex,
   sessionKey,
@@ -110,17 +110,19 @@ export function selectContextTurns(
   let totalHitTurns = 0;
   let anchor: MemContextAnchor = "opening";
 
+  const tokens = normalize(grep ?? "").split(/\s+/).filter(Boolean);
   if (grep) {
-    const tokens = grep.toLowerCase().split(/\s+/).filter(Boolean);
     const matchCount = (text: string): number => {
-      const hay = text.toLowerCase();
-      if (!tokens.every((tok) => hay.includes(tok))) return 0;
+      const hay = normalize(text);
       let n = 0;
       for (const tok of tokens) {
         let from = 0;
         while (true) {
-          const idx = hay.indexOf(tok, from);
-          if (idx === -1) break;
+          const idx = termIndexOf(hay, tok, from);
+          if (idx === -1) {
+            if (from === 0) return 0;
+            break;
+          }
           n++;
           from = idx + tok.length;
         }
@@ -190,11 +192,6 @@ export function selectContextTurns(
         : hitSet.has(i) && neighbors.length
           ? Math.min(available, Math.max(1, Math.floor(maxChars / 2)))
           : available;
-    const tokens = (grep ?? "")
-      .normalize("NFKC")
-      .toLowerCase()
-      .split(/\s+/)
-      .filter(Boolean);
     const text =
       hitSet.has(i) && tokens.length
         ? excerptAround(t.text, tokens, cap).excerpt
