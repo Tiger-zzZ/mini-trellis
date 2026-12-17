@@ -6,6 +6,7 @@ import { buildRefreshPlan, runRefresh } from "../../src/commands/refresh.js";
 import { collectTrellisScriptTemplates } from "../../src/templates/extract.js";
 import {
   hashContent,
+  readManifest,
   writeManifest,
 } from "../../src/utils/managed-manifest.js";
 
@@ -96,20 +97,52 @@ describe("refresh", () => {
     expect(current.length).toBeGreaterThan(0);
   });
 
-  it("removes a retired task-engine module and leaves it during dry-run", () => {
+  it("removes an unchanged managed retired module only after dry-run", () => {
     const cwd = project();
     const rel = ".trellis/scripts/common/task_store.py";
     const filePath = path.join(cwd, rel);
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     fs.writeFileSync(filePath, "retired\n");
+    writeManifest(cwd, {
+      version: 1,
+      files: { [rel]: hashContent("retired\n") },
+    });
 
     const dry = runRefresh({ cwd, dryRun: true });
     expect(dry.items.find((item) => item.path === rel)?.action).toBe("remove");
     expect(fs.existsSync(filePath)).toBe(true);
 
-    runRefresh({ cwd });
+    expect(runRefresh({ cwd }).ok).toBe(true);
     expect(fs.existsSync(filePath)).toBe(false);
+    expect(readManifest(cwd).files[rel]).toBeUndefined();
+    expect(runRefresh({ cwd, dryRun: true }).items.some(item => item.path === rel)).toBe(false);
   });
+
+  it.each(["edited", "untracked"])(
+    "protects an %s retired module during preview and refresh",
+    (state) => {
+      const cwd = project();
+      const rel = ".trellis/scripts/common/task_store.py";
+      const file = path.join(cwd, rel);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, "# local helper\n");
+      if (state === "edited") {
+        writeManifest(cwd, {
+          version: 1,
+          files: { [rel]: hashContent("retired\n") },
+        });
+      }
+      for (const dryRun of [true, false]) {
+        const report = runRefresh({ cwd, dryRun });
+        const item = report.items.find((entry) => entry.path === rel);
+        expect(report.ok).toBe(false);
+        expect(item?.action).toBe("conflict");
+        expect(item?.canOverwrite).toBeFalsy();
+        expect(fs.readFileSync(file, "utf8")).toBe("# local helper\n");
+        expect(fs.existsSync(path.join(cwd, "AGENTS.md"))).toBe(false);
+      }
+    },
+  );
 
   it("does not write during dry-run", () => {
     const cwd = project();

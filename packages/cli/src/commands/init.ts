@@ -22,7 +22,7 @@ import {
   renderTemplateMap,
   type PlatformConfigureOptions,
 } from "../configurators/shared.js";
-import { AI_TOOLS, type CliFlag } from "../types/ai-tools.js";
+import { AI_TOOLS, type AITool, type CliFlag } from "../types/ai-tools.js";
 import { DIR_NAMES, FILE_NAMES, PATHS } from "../constants/paths.js";
 import { agentsMdContent } from "../templates/markdown/index.js";
 import { collectTrellisScriptTemplates } from "../templates/extract.js";
@@ -338,20 +338,29 @@ function preparePlatforms(
   cwd: string,
   tools: string[],
   options: InitOptions,
-): PlatformConfigureOptions {
+  configured?: ReadonlySet<AITool>,
+): { context: PlatformConfigureOptions; requiredScripts: Set<string> } {
   const platforms = tools.flatMap((tool) => {
     const id = resolveCliFlag(tool);
     return id ? [id] : [];
   });
   const context = resolvePlatformOptions(cwd, platforms, options);
+  const requiredScripts = new Set<string>();
+  if (configured && platforms.some((id) => !configured.has(id))) {
+    // New skills and session hooks must run against their matching helpers.
+    requiredScripts.add(`${PATHS.SCRIPTS}/task_record.py`);
+    requiredScripts.add(`${PATHS.SCRIPTS}/common/knowledge_catalog.py`);
+  }
   const root = fs.realpathSync(cwd);
   for (const id of platforms) {
     for (const relative of collectPlatformTemplates(id, context)?.keys() ??
       []) {
       assertSafeManagedPath(root, relative, { followLeaf: true });
+      if (configured && relative.startsWith(`${PATHS.SCRIPTS}/`))
+        requiredScripts.add(relative);
     }
   }
-  return context;
+  return { context, requiredScripts };
 }
 
 async function handleReinit(
@@ -373,7 +382,6 @@ async function handleReinit(
   let doAddPlatforms = explicitTools.length > 0;
   let doAddDeveloper = !!options.user;
   let platformsToAdd: string[] = explicitTools;
-  let context: PlatformConfigureOptions = {};
 
   if (
     !doAddPlatforms &&
@@ -414,36 +422,38 @@ async function handleReinit(
     if (action === "add-developer") doAddDeveloper = true;
   }
 
-  if (doAddPlatforms) {
-    if (platformsToAdd.length === 0) {
-      const unconfigured = TOOLS.filter((t) => {
-        const pid = resolveCliFlag(t.key);
-        return pid && !configuredPlatforms.has(pid);
-      });
+  if (doAddPlatforms && platformsToAdd.length === 0) {
+    const unconfigured = TOOLS.filter((t) => {
+      const pid = resolveCliFlag(t.key);
+      return pid && !configuredPlatforms.has(pid);
+    });
 
-      if (unconfigured.length === 0) {
-        console.log(
-          chalk.green("✓ All available platforms are already configured."),
-        );
-      } else {
-        const answers = await inquirer.prompt<{ tools: string[] }>([
-          {
-            type: "checkbox",
-            name: "tools",
-            message: "Select platforms to add:",
-            choices: unconfigured.map((t) => ({
-              name: t.name,
-              value: t.key,
-            })),
-          },
-        ]);
-        platformsToAdd = answers.tools;
-      }
+    if (unconfigured.length === 0) {
+      console.log(
+        chalk.green("✓ All available platforms are already configured."),
+      );
+    } else {
+      const answers = await inquirer.prompt<{ tools: string[] }>([
+        {
+          type: "checkbox",
+          name: "tools",
+          message: "Select platforms to add:",
+          choices: unconfigured.map((t) => ({
+            name: t.name,
+            value: t.key,
+          })),
+        },
+      ]);
+      platformsToAdd = answers.tools;
     }
-
-    context = preparePlatforms(cwd, platformsToAdd, options);
   }
 
+  const { context, requiredScripts } = preparePlatforms(
+    cwd,
+    platformsToAdd,
+    options,
+    configuredPlatforms,
+  );
   if (doAddDeveloper) {
     while (!developerName) {
       developerName = await askInput("Your name: ");
@@ -452,7 +462,7 @@ async function handleReinit(
     developerName = prepareDeveloper(cwd, developerName);
   }
 
-  await createWorkflowStructure(cwd, { missingOnly: true });
+  await createWorkflowStructure(cwd, { missingOnly: true, requiredScripts });
   if (doAddPlatforms) {
     for (const tool of platformsToAdd) {
       const platformId = resolveCliFlag(tool as CliFlag);
@@ -638,11 +648,19 @@ export async function init(options: InitOptions): Promise<void> {
     return;
   }
 
-  const context = preparePlatforms(cwd, tools, options);
+  const { context, requiredScripts } = preparePlatforms(
+    cwd,
+    tools,
+    options,
+    !isFirstInit && !options.force ? getConfiguredPlatforms(cwd) : undefined,
+  );
   if (developerName) developerName = prepareDeveloper(cwd, developerName);
 
   console.log(chalk.blue("📁 Creating memory skeleton..."));
-  await createWorkflowStructure(cwd);
+  await createWorkflowStructure(cwd, {
+    requiredScripts,
+    skipExisting: options.skipExisting,
+  });
 
   for (const tool of tools) {
     const platformId = resolveCliFlag(tool);

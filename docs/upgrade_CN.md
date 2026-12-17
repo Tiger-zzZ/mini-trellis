@@ -34,6 +34,8 @@ mini-trellis doctor
 
 初始化、刷新和迁移都要能用同一个 Python 启动命令。若安装时指定了 `TRELLIS_PYTHON_CMD`，后续命令也要提供该设置。未指定时，CLI 自动查找可用的 Python 3.9 或更新版本。用 `mini-trellis platforms --json` 查看默认刷新会更新哪些集成。卸载后，共享配置中的其他设置仍可保留。
 
+`refresh` 只会移除内容仍与项目托管清单一致的废弃任务模块。如果这类文件出现冲突，请检查文件，将需要保留的内容移到 `.trellis/scripts/` 之外再重试。确认覆盖模板也不会删除这些冲突文件。
+
 <a id="check-capabilities"></a>
 ### 核对已有安装
 
@@ -48,9 +50,11 @@ mini-trellis init --antigravity -y
 mini-trellis doctor
 ```
 
-在已有项目加装 Antigravity 或 Trae 时，会同时更新其 Hook 依赖的受管锁和会话识别模块。需要更新的模块有本地修改或缺少受管记录时，安装报告冲突，可通过 `mini-trellis refresh` 审查更新。
+在旧项目增装 Agent 时，安装程序会同步技能和 Hook 依赖的任务脚本与知识目录脚本。Antigravity 和 Trae 还需要锁和会话识别模块。缺失的脚本会补齐，已有脚本只有在内容与项目托管记录一致时才会自动更新。
 
-审查新集成的项目与 Hook 信任提示。仅刷新某个平台时，可使用对应参数，例如 `mini-trellis refresh --codex --dry-run`。
+如果需要更新的脚本有本地修改、缺少托管记录，或指定了 `--skip-existing`，安装程序会在增装前停止。先用 `mini-trellis refresh --dry-run` 核对路径，另存自定义改动，再运行 `mini-trellis refresh` 并重试增装。
+
+审查新集成的项目与 Hook 信任提示。先前安装的宿主可能仍使用旧技能和 Hook，运行 `mini-trellis refresh` 可以一并更新。只预览某个平台的更新时，可使用对应参数，例如 `mini-trellis refresh --codex --dry-run`。
 
 ## 切换 OpenCode 协议
 

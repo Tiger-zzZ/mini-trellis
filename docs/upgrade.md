@@ -34,6 +34,8 @@ Normal updates to recorded templates run directly. When local edits or missing p
 
 Use the same Python launcher when running `init`, `refresh` and `migrate`. If you specify `TRELLIS_PYTHON_CMD` for setup, supply it to later commands too. Without an override, the CLI looks for an available Python 3.9+ launcher. Run `mini-trellis platforms --json` to check which integrations a plain refresh will update. A settings file shared with other tools can remain after uninstall.
 
+`refresh` removes a retired task module only if its contents match the project manifest. If it reports a conflict for a retired module, review the file, move it outside `.trellis/scripts/` and retry. The template overwrite prompt cannot authorize removal.
+
 <a id="check-capabilities"></a>
 ### Check an existing installation
 
@@ -48,9 +50,11 @@ mini-trellis init --antigravity -y
 mini-trellis doctor
 ```
 
-Adding Antigravity or Trae to an existing project also updates the managed lock and session identity modules its hook requires. When a module needs an update, local edits or a missing ownership record produce a conflict for review with `mini-trellis refresh`.
+Adding an agent to an older project updates the shared task and knowledge catalog scripts its skills and hooks use. Antigravity and Trae also need the lock and session identity modules. Missing scripts are installed. Existing scripts are updated only if they match the project's managed copy.
 
-Review the new integration's project/hook trust prompts. To refresh only one integration, use its flag, such as `mini-trellis refresh --codex --dry-run`.
+If a required update conflicts with local edits, a missing ownership record or `--skip-existing`, setup stops before adding the agent. Review `mini-trellis refresh --dry-run`, save any custom changes, run `mini-trellis refresh` and retry setup.
+
+Review the new integration's project and hook trust prompts. Earlier integrations can still use older skills and hooks. Run `mini-trellis refresh` to update them too. To preview changes for one integration, use its flag, such as `mini-trellis refresh --codex --dry-run`.
 
 ## Switch the OpenCode protocol
 

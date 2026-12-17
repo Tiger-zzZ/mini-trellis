@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { DIR_NAMES, PATHS } from "../constants/paths.js";
 import { collectTrellisScriptTemplates } from "../templates/extract.js";
+import { writeFileAtomic } from "../utils/atomic-write.js";
 import { assertSafeManagedPath } from "../utils/managed-path-safety.js";
 import {
   configYamlTemplate,
@@ -16,7 +17,10 @@ import {
   researchReadmeContent,
 } from "../templates/markdown/index.js";
 import { writeFile, ensureDir } from "../utils/file-writer.js";
-import { replacePythonCommandLiterals } from "./shared.js";
+import {
+  replacePythonCommandLiterals,
+  requiredScriptUpdates,
+} from "./shared.js";
 
 const JOURNAL_MERGE_UNION_PATTERN = /journal-\*\.md\s+merge=union/;
 
@@ -35,6 +39,8 @@ export function ensureTrellisGitignore(cwd: string): void {
 
 export interface WorkflowOptions {
   missingOnly?: boolean;
+  requiredScripts?: ReadonlySet<string>;
+  skipExisting?: boolean;
   packages?: {
     name: string;
     path: string;
@@ -72,7 +78,7 @@ export function workflowDocumentTemplates(): Map<string, string> {
   ]);
 }
 
-/** On incremental setup only seed missing files, including the scripts used by host hooks. */
+/** Incremental setup seeds missing files and updates only required host scripts. */
 export async function createWorkflowStructure(
   cwd: string,
   options?: WorkflowOptions,
@@ -88,8 +94,17 @@ export async function createWorkflowStructure(
     assertSafeManagedPath(root, relative, { followLeaf: true });
   }
 
+  const updates = requiredScriptUpdates(
+    root,
+    [...files].filter(([relative]) => options?.requiredScripts?.has(relative)),
+    options?.skipExisting,
+  );
   for (const [relative, content] of files) {
     const target = path.join(root, relative);
+    if (updates.has(relative)) {
+      writeFileAtomic(target, content, 0o755);
+      continue;
+    }
     if (options?.missingOnly && fs.existsSync(target)) continue;
     ensureDir(path.dirname(target));
     await writeFile(target, content, {

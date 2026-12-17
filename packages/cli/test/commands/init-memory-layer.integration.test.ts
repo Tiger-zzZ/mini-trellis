@@ -102,6 +102,60 @@ describe.skipIf(!canRun)("init memory-layer skeleton", () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
+  it("updates the managed task and catalog scripts when adding a host", async () => {
+    const project = fs.mkdtempSync(path.join(tmpDir, "legacy-"));
+    vi.spyOn(process, "cwd").mockReturnValue(project);
+    await init({ yes: true, claude: true });
+    const scripts = [
+      ".trellis/scripts/task_record.py",
+      ".trellis/scripts/common/knowledge_catalog.py",
+    ];
+    const manifest = readManifest(project);
+    for (const relative of scripts) {
+      const old = "# previous release\n";
+      fs.writeFileSync(path.join(project, relative), old);
+      manifest.files[relative] = hashContent(old);
+    }
+    writeManifest(project, manifest);
+
+    await expect(
+      init({ yes: true, codex: true, skipExisting: true }),
+    ).rejects.toThrow(/refresh.*--skip-existing/);
+    expect(exists(project, ".codex")).toBe(false);
+    expect(readManifest(project)).toEqual(manifest);
+
+    await init({ yes: true, codex: true });
+
+    expect(exists(project, ".codex/hooks.json")).toBe(true);
+    const installed = readManifest(project);
+    for (const relative of scripts) {
+      const expected = fs.readFileSync(path.join(tmpDir, relative), "utf8");
+      expect(fs.readFileSync(path.join(project, relative), "utf8")).toBe(expected);
+      expect(installed.files[relative]).toBe(hashContent(expected));
+    }
+  });
+
+  it.each(["edited", "untracked"])(
+    "protects an %s shared script before adding a host",
+    async (state) => {
+      const relative = ".trellis/scripts/task_record.py";
+      const custom = "# local task helper\n";
+      fs.writeFileSync(path.join(tmpDir, relative), custom);
+      const manifest = readManifest(tmpDir);
+      if (state === "untracked") {
+        delete manifest.files[".trellis/scripts/task_record.py"];
+        writeManifest(tmpDir, manifest);
+      }
+
+      await expect(init({ yes: true, cursor: true })).rejects.toThrow(
+        /task_record\.py.*refresh/,
+      );
+      expect(fs.readFileSync(path.join(tmpDir, relative), "utf8")).toBe(custom);
+      expect(exists(tmpDir, ".cursor")).toBe(false);
+      expect(readManifest(tmpDir)).toEqual(manifest);
+    },
+  );
+
   it.each([
     { label: "default host", options: { yes: true }, host: ".claude" },
     { label: "explicit host", options: { codex: true }, host: ".codex" },
