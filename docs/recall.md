@@ -29,7 +29,7 @@ For an explicit `superseded_by` path, RC.2 also checks the successor against the
 
 In RC.3, try an exact business identifier such as `P0-3`. Full-width forms and surrounding punctuation are supported. `P0-30` alone cannot establish a match for `P0-3`. Keep meaningful short terms, including numbers, in the query. With equal coverage, evidence in a topic can take priority over repeated journal entries and matches confined to index titles or link labels. Use an explicit path to look up a specific record. Check the source and version before using a rule.
 
-Excerpts use available space for neighboring sections. A partial document read gives the path and starting point for checking the original. Look for conditions beyond the excerpt. Recall reserves room for matches and references before quoting a replacement that has not already been shown. If the remaining space cannot fit its entire body, `successorExcerptOmitted` and `truncated` signal the omission. Open the path in `supersededBy` for the current rule. An existing replacement beyond the file read budget reports `bounded`. The old ref still reads the old document.
+Excerpts give matched sections priority and use spare space for neighboring passages. A partial document read gives the path and starting point for checking the original. Look for conditions beyond the excerpt. Recall reserves room for matches and references before quoting a replacement that has not already been shown. If the remaining space cannot fit its entire body, `successorExcerptOmitted` and `truncated` signal the omission. Open the path in `supersededBy` for the current rule. An existing replacement beyond the file read budget reports `bounded`. The old ref still reads the old document.
 
 <a id="sources"></a>
 ## Document sources

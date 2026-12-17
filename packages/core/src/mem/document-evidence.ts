@@ -240,17 +240,26 @@ export function documentWindow(
   if (available < 1) return { excerpt: "", truncated: true };
 
   const prefixSizes = entries.map(({ prefix }) => prefix.length);
-  const bodySizes = entries.map(({ body, anchor, from, to, section }) =>
-    anchor ? body.length + section.start - from + to - section.end : 0,
+  const bodySizes = entries.map(({ body }) => body.length);
+  const neighborSizes = entries.map(({ anchor, from, to, section }) =>
+    anchor ? (section.start - from) + (to - section.end) : 0,
   );
-  const prefixLength = prefixSizes.reduce((sum, size) => sum + size, 0);
-  const bodyLength = bodySizes.reduce((sum, size) => sum + size, 0);
+  const total = (sizes: number[]): number => sizes.reduce((sum, size) => sum + size, 0);
+  const bodyLength = total(bodySizes);
+  const passageLength = bodyLength + total(neighborSizes);
   const prefixBudget = Math.min(
-    prefixLength,
-    available - Math.min(bodyLength, Math.ceil(available / 2)),
+    total(prefixSizes),
+    available - Math.min(passageLength, Math.ceil(available / 2)),
   );
   const prefixes = share(prefixSizes, prefixBudget);
-  const bodies = share(bodySizes, available - prefixBudget);
+  // Share space between matches first. Only their surplus can go to neighbors.
+  const bodyBudget = available - prefixBudget;
+  const bodies =
+    bodyBudget <= bodyLength
+      ? share(bodySizes, bodyBudget)
+      : share(neighborSizes, bodyBudget - bodyLength).map(
+          (extra, i) => bodySizes[i] + extra,
+        );
   if (
     prefixes.some((cap, i) => cap === 0 && prefixSizes[i] > 0) ||
     bodies.some((cap, i) => cap === 0 && bodySizes[i] > 0)
@@ -268,7 +277,12 @@ export function documentWindow(
           return label + [prefix, body].filter(Boolean).join("\n");
         const focus = fits ? section : anchor;
         const window = windowAt(text.slice(from, to), focus.start - from, focus.end - from, cap);
-        if (from + window.start <= section.start || !prefix)
+        const left = from + window.start;
+        // Keep a preceding condition, but don't displace the match's own
+        // text with just a clipped tail of the previous section.
+        const includesPrevious =
+          left < section.start && left <= sectionAt(sections, section.start - 1).start;
+        if (fits || !prefix || left === section.start || includesPrevious)
           return label + window.excerpt.trim();
       }
       const headingIsMatch = start < 0;

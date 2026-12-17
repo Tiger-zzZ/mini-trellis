@@ -32,18 +32,9 @@ The user is referencing an earlier decision whose rationale may be in project no
 
 Reach: for the current decision, open its catalog entry or use `mini-trellis mem recall "<decision keyword>"`. If the question needs original wording, an undocumented rationale or a rejection, use `--source history`. Stop once the source establishes the decision and its conditions.
 
-## Cross-session continuation
+## Resuming a task
 
-The user resumed work after a gap and the context is implicit.
-
-- "Where were we?"
-- "Continue from last time."
-- "Pick up where we left off."
-- "继续上次的"
-- "我们上次做到哪了"
-- "接着昨天那个任务"
-
-Reach: start with the current context, active journal and linked topic. Use `mini-trellis mem recall "<work topic or changed path>"` for a remaining gap in project knowledge. Use `--source history` if a missing detail belongs to the previous conversation.
+For "Continue from last time" or "接着昨天那个任务", use `mini-trellis-task` to locate the original plan. Check its current scope, holds and results. Use project notes or history only to fill gaps, such as why a decision was made.
 
 ## Familiar-bug debugging
 

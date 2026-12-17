@@ -23,7 +23,7 @@ Full flags: `mini-trellis mem help`.
 
 - The user asks whether a decision was already made
 - A bug or topic feels familiar from an earlier session
-- The user resumes after a gap ("where were we")
+- A task needs background missing from its plan. For status or continuation, use `mini-trellis-task` to find and reopen the plan first.
 - The user explicitly asks to organize selected history or supplied text into project documents
 
 ## When not

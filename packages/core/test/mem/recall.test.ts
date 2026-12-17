@@ -812,6 +812,33 @@ describe("recall relevance and safe dedupe", () => {
     }
   });
 
+  it("keeps both matched sections before spending space on an appendix", () => {
+    const hold = "生产环境禁止上线，等待人工验收。";
+    const history = "测试环境缓存刷新后立即上线。";
+    const checklist = Array.from({ length: 12 }, (_, i) =>
+      `- 节点 ${i + 1} 确认数据版本和订单页展示一致。`,
+    );
+    write("docs/deploy.md", [
+      "# 当前流程", "缓存刷新后核对各节点。", ...checklist, hold,
+      "# 历史记录", history,
+      "# 附录", "测试账号申请说明。".repeat(60),
+    ].join("\n"));
+    const hit = recallMem({ cwd: root, query: "生产 缓存 刷新" }).hits[0];
+    expect(hit.excerpt).toContain(hold);
+    expect(hit.excerpt).toContain(history);
+  });
+
+  it("uses the matched guide instead of a clipped fragment of the preceding guide", () => {
+    const warning = "有未备份的计划时，非交互卸载会停止。";
+    write("docs/setup.md",
+      "# 升级\n" + "核对版本并刷新模板。\n".repeat(40) +
+      "# 卸载\n" + "请先检查项目文件。\n".repeat(24) + warning +
+      "\n" + "保存需要保留的知识。\n".repeat(20),
+    );
+    const hit = recallMem({ cwd: root, query: "卸载" }).hits[0];
+    expect(hit.excerpt).toContain(warning);
+  });
+
   it("keeps a nearby preceding hold and returns a usable citation even with a huge title", () => {
     write("docs/rule.md", "# " + "背景".repeat(2500) + "\n## 限制\n等待确认。\n## 交付\nKITE-4 可发货。\n## 附录\n" + "x".repeat(5000));
     const result = recallMem({ cwd: root, query: "KITE-4" });
