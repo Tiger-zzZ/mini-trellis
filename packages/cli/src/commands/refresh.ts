@@ -299,11 +299,21 @@ export function buildRefreshPlan(
   }
 
   for (const relative of RETIRED_PATHS) {
-    if (fs.existsSync(path.join(cwd, relative))) {
+    const filePath = path.join(cwd, relative);
+    if (!fs.existsSync(filePath)) continue;
+    const recorded = manifest.files[relative];
+    if (recorded && hashFile(filePath) === recorded) {
       items.push({
         path: relative,
         action: "remove",
-        detail: "retired task-engine module",
+        detail: "unchanged managed task-engine module",
+      });
+    } else {
+      items.push({
+        path: relative,
+        action: "conflict",
+        detail:
+          "cannot verify this retired module as unchanged and managed. Move it outside .trellis/scripts before retrying refresh",
       });
     }
   }

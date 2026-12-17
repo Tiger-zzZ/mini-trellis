@@ -109,6 +109,18 @@ finally:
 }
 
 describe.skipIf(process.platform === "win32")("interactive refresh CLI", () => {
+  it("keeps a local retired module out of template overwrite confirmation", () => {
+    write(hook, "# edited hook\n");
+    const local = ".trellis/scripts/common/task_store.py";
+    write(local, "# local helper\n");
+    const before = snapshot();
+    const result = terminal(["refresh"], "Y");
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(local);
+    expect(result.output).not.toContain("[y/N]");
+    expect(snapshot()).toEqual(before);
+  });
+
   it("does not offer overwrite when OpenCode has two active protocols", () => {
     write(".opencode/plugins/session-start.js", "export default () => {};\n");
     write(".opencode/plugins/mini-trellis/index.js", "export default {};\n");

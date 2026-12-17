@@ -659,6 +659,37 @@ export function assertProjectTemplatePaths(
   }
 }
 
+/** Check the whole set before replacing any shared host dependency. */
+export function requiredScriptUpdates(
+  cwd: string,
+  files: Iterable<[string, string]>,
+  skipExisting = false,
+): Set<string> {
+  const updates = new Set<string>();
+  const manifest = readManifest(cwd);
+  for (const [relative, content] of files) {
+    if (!relative.startsWith(`${PATHS.SCRIPTS}/`)) continue;
+    const filePath = path.join(cwd, ...relative.split("/"));
+    if (!existsSync(filePath)) continue;
+    const actual = hashFile(filePath);
+    if (actual === hashContent(content)) continue;
+    if (actual === null || actual !== manifest.files[relative]) {
+      throw new ManagedAssetConflict(
+        relative,
+        "required hook dependency has local changes or is not managed. Run mini-trellis refresh to review the update",
+      );
+    }
+    if (skipExisting) {
+      throw new ManagedAssetConflict(
+        relative,
+        "required host script needs an update. Run mini-trellis refresh before using --skip-existing",
+      );
+    }
+    updates.add(relative);
+  }
+  return updates;
+}
+
 /**
  * Write a collected template map into `cwd`.
  *
@@ -672,23 +703,7 @@ export async function writeTemplateMap(
 ): Promise<void> {
   assertProjectTemplatePaths(cwd, files);
   const rendered = renderTemplateMap(files);
-  const manifest = readManifest(cwd);
-  // Incremental init must update the shared dependencies its new hooks call.
-  for (const [relative, content] of rendered) {
-    if (!relative.startsWith(`${PATHS.SCRIPTS}/`)) continue;
-    const filePath = path.join(cwd, ...relative.split("/"));
-    if (!existsSync(filePath)) continue;
-    const actual = hashFile(filePath);
-    if (
-      actual !== hashContent(content) &&
-      (actual === null || actual !== manifest.files[relative])
-    ) {
-      throw new ManagedAssetConflict(
-        relative,
-        "required hook dependency has local changes or is not managed. Run mini-trellis refresh to review the update",
-      );
-    }
-  }
+  const updates = requiredScriptUpdates(cwd, rendered);
   const zcodeConfig = path.join(cwd, ".zcode/config.json");
   const traeConfig = path.join(cwd, ".trae/hooks.json");
   if (files.has(".trae/hooks.json") && existsSync(traeConfig)) {
@@ -728,7 +743,9 @@ export async function writeTemplateMap(
     const absPath = path.join(cwd, ...relPath.split("/"));
     ensureDir(path.dirname(absPath));
     if (relPath.startsWith(`${PATHS.SCRIPTS}/`)) {
-      writeFileAtomic(absPath, content);
+      if (updates.has(relPath) || !existsSync(absPath)) {
+        writeFileAtomic(absPath, content, 0o755);
+      }
       continue;
     }
     if (relPath === ANTIGRAVITY_HOOKS_PATH) {
