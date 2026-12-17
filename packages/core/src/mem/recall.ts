@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import {
   locateDocRefs,
   discoverDocs,
+  indexProse,
   readDocText,
   resolveProjectRoot,
   type DocSources,
@@ -19,7 +20,7 @@ import {
   type TextAnchor,
 } from "./document-evidence.js";
 import { analyzeQuery, excerptAround, hasCjkBigramCoverage, matchTerms, windowAt } from "./lexical.js";
-import { parseDocLineage, parseLineageMarks } from "./lineage.js";
+import { frontMatterEnd, parseDocLineage, parseLineageMarks } from "./lineage.js";
 import { MEM_PLATFORMS } from "./platforms.js";
 import {
   listAll,
@@ -42,7 +43,6 @@ import type {
 } from "./types.js";
 
 const EXCERPT_CHARS = 400;
-const SUCCESSOR_EXCERPT_CHARS = 240;
 const MAX_LINEAGE_HOPS = 8;
 const MAX_QUERY_CHARS = 2000;
 const MAX_REFS = 30;
@@ -153,6 +153,14 @@ function hasBodyEvidence(bodyCoverage: number, requiredCount: number): boolean {
   );
 }
 
+/** A directory entry or journal can point to the answer. At equal coverage
+ * surface the actual topic before repeated navigation or handoff records. */
+function isReference(candidate: Candidate): boolean {
+  const path = candidate.hit.path ?? "";
+  return /^\.trellis\/workspace\/[^/]+\/journal-\d+\.md$/i.test(path) ||
+    (!candidate.bodyEvidence && /\/index\.mdx?$/i.test(path));
+}
+
 /** Keep body evidence ahead of competing titles where the coverage rules
  * below allow it. Session positions and exact ID priority stay intact. */
 function orderDocBodies(docs: Candidate[]): Candidate[] {
@@ -163,9 +171,11 @@ function orderDocBodies(docs: Candidate[]): Candidate[] {
       continue;
     }
     const current = inactiveRank(candidate.hit) === 0;
+    const topic = !isReference(candidate);
     const at = out.findIndex((existing) =>
       current
         ? inactiveRank(existing.hit) > 0 ||
+          (topic && existing.coverage === candidate.coverage && !existing.explicitPathMatch && isReference(existing)) ||
           (candidate.cjkBodyEvidence && !existing.bodyEvidence &&
             existing.titleCoverage > 0 && !existing.explicitPathMatch)
         : inactiveRank(existing.hit) === 0 && !existing.bodyEvidence,
@@ -249,25 +259,10 @@ function liftDeclaredSuccessors(hits: RecallHit[]): RecallHit[] {
   return out;
 }
 
-function boundedSuccessorExcerpt(text: string | undefined): string | undefined {
-  if (!text) return undefined;
-  let body = text;
-  if (body.startsWith("---")) {
-    const end = body.indexOf("\n---", 3);
-    if (end !== -1) body = body.slice(end + 4);
-  }
-  const flat = body.replace(/\s+/g, " ").trim();
-  if (!flat) return undefined;
-  return flat.length <= SUCCESSOR_EXCERPT_CHARS
-    ? flat
-    : flat.slice(0, SUCCESSOR_EXCERPT_CHARS);
-}
-
 interface FollowedLineage {
   superseded: boolean;
   supersededBy?: string;
   fault?: LineageFault;
-  successorExcerpt?: string;
 }
 
 function readScopedDoc(
@@ -307,9 +302,10 @@ function followLineage(
     };
   }
   if (!discovery.find(start.supersededBy)) {
+    const bounded = discovery.unverified?.has(start.supersededBy) === true;
     return {
-      superseded: parseLineageMarks(text).statusSuperseded,
-      fault: discovery.unverified?.has(start.supersededBy) ? "bounded" : "missing-target",
+      superseded: bounded || parseLineageMarks(text).statusSuperseded,
+      fault: bounded ? "bounded" : "missing-target",
     };
   }
   const seen = new Set<string>([rel]);
@@ -322,14 +318,11 @@ function followLineage(
     seen.add(nextRel);
     const successorText = readScopedDoc(discovery, nextRel, docTexts, warnings);
     if (successorText === undefined) {
-      return { superseded: true, fault: "missing-target" };
+      // The location was verified above, but the body could not be checked.
+      return { superseded: true, fault: "bounded" };
     }
     const next = parseDocLineage(successorText, discovery.root, nextRel);
-    if (
-      next.fault === "self" ||
-      next.fault === "escapes-project" ||
-      next.fault === "missing-target"
-    ) {
+    if (next.fault) {
       return { superseded: true, fault: next.fault };
     }
     if (next.supersededBy && !discovery.find(next.supersededBy)) {
@@ -337,11 +330,7 @@ function followLineage(
     }
     if (!next.supersededBy) {
       if (next.superseded) return { superseded: true, fault: "missing-target" };
-      return {
-        superseded: true,
-        supersededBy: nextRel,
-        successorExcerpt: boundedSuccessorExcerpt(successorText),
-      };
+      return { superseded: true, supersededBy: nextRel };
     }
     if (seen.has(next.supersededBy)) {
       return { superseded: true, supersededBy: direct, fault: "cycle" };
@@ -354,6 +343,7 @@ function followLineage(
 /** Limit the serialized evidence records, including refs and source metadata. */
 function select(
   candidates: Candidate[],
+  docTexts: ReadonlyMap<string, string>,
   limit: number,
   maxChars: number,
 ): { hits: RecallHit[]; truncated: boolean } {
@@ -397,6 +387,14 @@ function select(
       break;
     }
     const hit = { ...candidate.hit };
+    // Reserve the omission notice before spending space on optional text.
+    if (hit.supersededBy && !hit.lineageFault) hit.successorExcerptOmitted = true;
+    // Oversized display labels must not crowd out an otherwise usable citation.
+    if (hit.sourceKind === "doc" && JSON.stringify(hit).length > maxChars - used) {
+      delete hit.title;
+      if (JSON.stringify(hit).length > maxChars - used) delete hit.section;
+      truncated = true;
+    }
     const overhead = JSON.stringify({ ...hit, excerpt: "" }).length;
     const available = maxChars - used - overhead;
     if (available < 1) {
@@ -430,7 +428,28 @@ function select(
     emitted.add(candidate.duplicateKey);
     used += JSON.stringify(hit).length;
   }
-  return { hits, truncated };
+  // Give references and the other matches priority over a replacement body.
+  // Quoting a prefix could separate an action from its conditions.
+  const shown = new Set<string>();
+  for (const hit of hits) {
+    if (hit.path && hit.excerpt === docTexts.get(hit.path)) shown.add(hit.path);
+  }
+  for (const [index, hit] of hits.entries()) {
+    if (!hit.successorExcerptOmitted || !hit.supersededBy) continue;
+    const source = docTexts.get(hit.supersededBy);
+    if (source === undefined) continue;
+    const body = shown.has(hit.supersededBy) ? "" : source.slice(frontMatterEnd(source)).trim();
+    if (body.length > maxChars) continue;
+    const complete = { ...hit };
+    delete complete.successorExcerptOmitted;
+    if (body) complete.successorExcerpt = body;
+    const growth = JSON.stringify(complete).length - JSON.stringify(hit).length;
+    if (growth > maxChars - used) continue;
+    used += growth;
+    hits[index] = complete;
+    shown.add(hit.supersededBy);
+  }
+  return { hits, truncated: truncated || hits.some(hit => hit.successorExcerptOmitted) };
 }
 
 export function recallMem(options: RecallMemOptions): RecallResult {
@@ -489,7 +508,8 @@ export function recallMem(options: RecallMemOptions): RecallResult {
     const body = heading
       ? text.slice(0, heading.start) + text.slice(heading.bodyStart)
       : text;
-    const bodyTerms = new Set(sections ? matchTerms(body, terms).map(({ term }) => term) : []);
+    const prose = hit.path && /\/index\.mdx?$/i.test(hit.path) ? indexProse(body) : body;
+    const bodyTerms = new Set(sections ? matchTerms(prose, terms).map(({ term }) => term) : []);
     const bodyCoverage = required.filter((term) => bodyTerms.has(term)).length;
     const cjkBodyEvidence = bodyTerms.size > 0 && hasCjkBigramCoverage(tokens, bodyTerms);
     const titleCoverage = titleMatches.length / terms.length;
@@ -576,9 +596,6 @@ export function recallMem(options: RecallMemOptions): RecallResult {
         path: doc.relPath,
         ...(status ? { status } : {}),
         ...(lineage.supersededBy ? { supersededBy: lineage.supersededBy } : {}),
-        ...(lineage.successorExcerpt
-          ? { successorExcerpt: lineage.successorExcerpt }
-          : {}),
         ...(lineage.fault ? { lineageFault: lineage.fault } : {}),
       },
       {
@@ -648,7 +665,7 @@ export function recallMem(options: RecallMemOptions): RecallResult {
           c.bodyEvidence,
       )
     : candidates;
-  const selected = select(pool, limit, maxChars);
+  const selected = select(pool, docTexts, limit, maxChars);
   return {
     source,
     ...selected,
@@ -758,13 +775,15 @@ function readDoc(
     });
     return undefined;
   }
-  const w = documentWindow(text, documentSections(text), evidence, evidence.secondary, budget);
+  const sections = documentSections(text);
+  const w = documentWindow(text, sections, evidence, evidence.secondary, budget);
   return {
     ref,
     sourceKind: "doc",
     path: evidence.path,
     title: evidence.path,
     text: w.excerpt,
+    ...(w.truncated ? { line: anchorLine(text, sectionAt(sections, evidence.start), evidence) } : {}),
     changed: false,
     truncated: w.truncated,
     ...lineageFields,

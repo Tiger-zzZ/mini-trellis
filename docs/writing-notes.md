@@ -16,7 +16,7 @@ Project documents under README, `docs/`, and `doc/` participate in recall. The [
 
 Create `.trellis/index.md` on the first topic write. Give each selected topic one line, for example `- .trellis/spec/backend/callbacks.md — changing delivery retries`. Update the line when the topic moves or its purpose changes. Keep the current rule, exceptions, date and status in the owning document. When a value changes, update the affected version and keep other active versions explicit. Link the earlier decision or test. If this note is the only source for an old value or its rationale, preserve that evidence here.
 
-Hand-written entries can also use `- path.md - when to read` or `- [when to read](path.md)`. Use paths relative to the project root. An entry may point to a README or a document under `docs/` or `doc/` in a nested Git checkout or a package with a `package.json`. This adds a navigation link without expanding recall’s search roots. The startup message gives the number of invalid entries and up to three source line numbers. If no entry is usable, it lists the existing spec indexes.
+Hand-written entries can also use `- path.md - when to read` or `- [when to read](path.md)`. Use paths relative to the project root. Markdown links can use URL encoding, for example `[callback rules](docs/回调%20规则.md)`. An entry may point to a README or a document under `docs/` or `doc/` in a nested Git checkout or a package with a `package.json`. This adds a navigation link without expanding recall’s search roots. The startup message gives the number of invalid entries and up to three source line numbers. If no entry is usable, it lists the existing spec indexes.
 
 ## A short spec
 
@@ -31,7 +31,7 @@ first result. The uniqueness check happens within the ledger transaction.
 Implemented. The duplicate-delivery test covers retries of the same key.
 ```
 
-Link a new spec from the relevant directory's `index.md`. Keep each rule scoped to the module it affects. Ask the agent to use `mini-trellis-update-spec` when maintaining a durable convention.
+Link a new spec from the relevant directory's `index.md`. Keep each rule scoped to the module it affects. Ask the agent to use `mini-trellis-update-spec` when maintaining a durable convention. Include the business name, identifiers, conditions and a concrete example or test where useful. A plan can link directly to this rule and explain how it changes the acceptance check.
 
 ## A research note
 
@@ -84,7 +84,7 @@ superseded_by: .trellis/research/current-retries.md
 ---
 ```
 
-The target is a path relative to the repository root. Recall follows a bounded replacement chain and can show an excerpt from the current note. `mem read` reports the successor path; retrieve that source when you need its body.
+The target is relative to the repository root. Recall follows a bounded chain. RC.3 quotes a replacement in full when the remaining space allows, otherwise it points to the file. Open that file for its conditions. Reading a ref from the previous note still returns the previous text with its replacement path.
 
 Missing targets, paths outside document sources, cycles, and overly long chains are reported as lineage faults. A changed modification time alone does not establish a replacement relationship.
 

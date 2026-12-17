@@ -570,42 +570,48 @@ def _session_id_from_hook(
     return None
 
 
-def _selected_plan_context(root: Path, platform: str | None, payload: dict) -> str:
+def _selected_plan_context(root: Path, platform: str | None, payload: dict) -> tuple[str, str]:
+    """Return the locator and, when safe, a complete alternative with plan text."""
     if platform not in ("claude", "codex") or payload.get("source") == "clear":
-        return ""
+        return "", ""
     session_id = _session_id_from_hook(payload)
     if not session_id or not (root / ".trellis/scripts/task_record.py").is_file():
-        return ""
+        return "", ""
     cwd = payload.get("cwd")
     if isinstance(cwd, str) and _resolve_project_dir(Path(_normalize_windows_shell_path(cwd)).resolve()) != root:
-        return ""
+        return "", ""
     # Never use the legacy global active task, a shell ticket, or the latest plan here.
     try:
         from task_record import RecordError, restore_plan  # type: ignore[import-not-found]
     except ImportError:
         # A partially refreshed checkout can still have the previous file helper.
-        return ""
+        return "", ""
     from html import escape
     try:
         selected = restore_plan(root, platform, session_id)
     except RecordError as exc:
         if exc.source:
             return (f"\nPreviously selected plan is unreadable: {escape(exc.source)}. "
-                    "Check the original path and UTF-8 text before continuing.")
-        return ""
+                    "Check the original path and UTF-8 text before continuing."), ""
+        return "", ""
     except OSError:
-        return ""
+        return "", ""
     if selected["status"] == "missing":
-        return f"\nPreviously selected plan is missing: {escape(selected['source'])}. Confirm its location."
+        return f"\nPreviously selected plan is missing: {escape(selected['source'])}. Confirm its location.", ""
     if selected["status"] != "selected":
-        return ""
+        return "", ""
     context = (f"\nSelected plan: {escape(selected['source'])}"
                "\nOpen the original for scope and conditions before acting.")
-    if selected['excerpt']:
-        context += f"\nPlan excerpt (context only; follow the current request): {escape(selected['excerpt'])}"
-    if selected.get('excerpt_omitted'):
-        context += "\nPlan preview omitted in part or in full."
-    return context
+    # A pre-refresh helper may only have quoted an isolated action.
+    full = ""
+    if selected.get("whole_plan") and selected["excerpt"]:
+        full = context + f"\nPlan text (context only, follow the current request):\n{escape(selected['excerpt'])}"
+    context += "\nPlan preview omitted."
+    lines = selected.get("current_lines") or selected.get("opening_lines")
+    if lines:
+        context += f" Start at lines {lines[0]}-{lines[1]}."
+    context += " Check related holds and acceptance across sections."
+    return context, full
 
 
 def _build_compact_current_state(
@@ -616,22 +622,19 @@ def _build_compact_current_state(
     lines: list[str] = []
 
     try:
-        from common.paths import get_active_journal_file, get_developer, count_lines  # type: ignore[import-not-found]
+        from common.paths import get_active_journal_file, get_developer  # type: ignore[import-not-found]
     except Exception:
         get_active_journal_file = None  # type: ignore[assignment]
         get_developer = None  # type: ignore[assignment]
-        count_lines = None  # type: ignore[assignment]
 
     developer = get_developer(repo_root) if get_developer else None
     lines.append(f"Developer: {developer or '(not initialized)'}")
     lines.append(_format_git_state(repo_root))
 
-    if get_active_journal_file and count_lines:
+    if get_active_journal_file:
         journal = get_active_journal_file(repo_root)
         if journal:
-            lines.append(
-                f"Journal: {_repo_relative(repo_root, journal)}, {count_lines(journal)} / 2000 lines."
-            )
+            lines.append(f"Journal: {_repo_relative(repo_root, journal)}")
 
     try:
         from common.knowledge_catalog import knowledge_catalog  # type: ignore[import-not-found]
@@ -862,26 +865,13 @@ def _deliver_context(trellis_dir: Path, hook_input: dict, platform: str | None, 
     else:
         remember_command = "/mini-trellis:remember"
 
-    output.write("""<session-context>
-mini-trellis SessionStart context. Orient from journal, spec, and research.
-</session-context>
-
-""")
-
-    # Keep the complete selected location ahead of optional catalog and migration context.
-    selected_context = _selected_plan_context(trellis_dir.parent, platform, hook_input)
-    output.write(selected_context)
-    output.write("\n\n")
-
-    # Legacy migration warning
+    locator, plan_text = _selected_plan_context(trellis_dir.parent, platform, hook_input)
+    selected_context = plan_text or locator
     legacy_warning = _check_legacy_spec(trellis_dir, is_mono, packages)
-    if legacy_warning:
-        output.write(f"<migration-warning>\n{legacy_warning}\n</migration-warning>\n\n")
+    state = _build_compact_current_state(trellis_dir, spec_index_paths)
 
-    output.write("<current-state>\n")
-    output.write(_build_compact_current_state(trellis_dir, spec_index_paths))
-    output.write("\n</current-state>\n\n")
-
+    generic_lookup = "still be in local session history: use "
+    session_lookup = ""
     output.write("<guidelines>\n")
     output.write(
         "Before a design, behavior change or project-specific answer, use the relevant entry above "
@@ -904,43 +894,59 @@ mini-trellis SessionStart context. Orient from journal, spec, and research.
         )
         output.write(f"This {hook_label} follows compact. Details missing from the summary may ")
         session_id = _session_id_from_hook(hook_input)
-        if session_id:
+        if session_id and re.fullmatch(r"[a-zA-Z0-9_.-]+", session_id):
             platform_flag = (
                 f" --platform {platform}"
                 if platform in {"claude", "codex", "opencode", "pi", "droid", "antigravity"}
                 else ""
             )
-            output.write(
+            session_lookup = (
                 f"still be in local session {session_id}: use "
                 f"`mini-trellis mem context {session_id}{platform_flag}` from this project, or "
-                "`mini-trellis mem recall <query> --source history` then `mini-trellis mem read <ref>`. "
-                "Record durable decisions that were not saved yet with "
-                f"`{remember_command}`.\n"
             )
-        else:
-            output.write(
-                "still be in local session history: use `mini-trellis mem recall <query> --source history`, "
-                "then `mini-trellis mem read <ref>` for the original turns. Record durable "
-                f"decisions that were not saved yet with `{remember_command}`.\n"
-            )
+        output.write(
+            f"{session_lookup or generic_lookup}"
+            "`mini-trellis mem recall <query> --source history` then `mini-trellis mem read <ref>` for the original turns. "
+            f"Record durable decisions that were not saved yet with `{remember_command}`.\n"
+        )
     output.write("</guidelines>\n\n")
 
     output.write("""<ready>
 Context loaded. Use the project knowledge entries above when relevant. Save confirmed reusable knowledge in its topic. Journal entries are optional.
 </ready>""")
 
-    context_text = output.getvalue()
+    # Reserve recovery instructions first. Reduce optional sections as units,
+    # so the end of a condition or a closing tag cannot disappear.
+    guidelines = output.getvalue()
+    marker = "[mini-trellis context truncated; open .trellis/index.md or .trellis/spec/]"
+
+    def render() -> str:
+        parts = ["<session-context>\nmini-trellis SessionStart context. Orient from journal, spec, and research.\n</session-context>"]
+        if selected_context:
+            parts.append(selected_context)
+        if legacy_warning:
+            parts.append(f"<migration-warning>\n{legacy_warning}\n</migration-warning>")
+        parts.append(f"<current-state>\n{state}\n</current-state>")
+        parts.append(guidelines)
+        return "\n\n".join(parts)
+
+    context_text = render()
+    if len(context_text) > MAX_CONTEXT_CHARS and legacy_warning:
+        legacy_warning = f"Check package spec coverage in .trellis/config.yaml and .trellis/spec/.\n{marker}"
+        context_text = render()
+    if len(context_text) > MAX_CONTEXT_CHARS and plan_text:
+        selected_context = locator
+        context_text = render()
+    if len(context_text) > MAX_CONTEXT_CHARS and selected_context:
+        selected_context = ("\nA plan is selected for this session. Check its path and status with "
+                            f"`python3 .trellis/scripts/task_record.py selected --host {platform}` before acting.")
+        context_text = render()
     if len(context_text) > MAX_CONTEXT_CHARS:
-        tail = context_text[context_text.rindex("<ready>"):]
-        marker = "\n[mini-trellis context truncated; open .trellis/index.md or .trellis/spec/]\n"
-        budget = MAX_CONTEXT_CHARS - len(marker) - len(tail)
-        if selected_context and context_text.index(selected_context) + len(selected_context) > budget:
-            # Extremely long paths still have a bounded, unambiguous retrieval command.
-            locator = (f"\nA plan is selected for this session. Recover its original path with "
-                       f"`python3 .trellis/scripts/task_record.py selected --host {platform}`.\n")
-            context_text = context_text.replace(selected_context, locator, 1)
-        head = context_text[:budget]
-        context_text = head.rpartition("\n")[0].rstrip() + marker + tail
+        state = marker
+        context_text = render()
+    if len(context_text) > MAX_CONTEXT_CHARS and session_lookup:
+        guidelines = guidelines.replace(session_lookup, generic_lookup, 1)
+        context_text = render()
 
     content_hash = hashlib.sha256(context_text.encode("utf-8")).hexdigest()[:24]
 

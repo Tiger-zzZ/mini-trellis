@@ -515,6 +515,20 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
     expect(text).not.toContain("invalid catalog");
   });
 
+  it("resolves encoded project links once without accepting escapes or line breaks", () => {
+    fs.mkdirSync(path.join(tmpDir, "docs"), { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, "docs/回调 规则.md"), "# 规则");
+    fs.writeFileSync(path.join(tmpDir, ".trellis/index.md"), [
+      "- [处理支付](docs/%E5%9B%9E%E8%B0%83%20%E8%A7%84%E5%88%99.md#apply)",
+      "- [escape](docs/%2e%2e/docs/回调%20规则.md)",
+      "- [double](docs/回调%2520规则.md)",
+      "- [line](docs/回调%0A规则.md)",
+    ].join("\n"));
+    const text = hook("codex", "encoded").text;
+    expect(text).toContain("- docs/回调 规则.md — 处理支付");
+    expect(text).toContain("Skipped 3 invalid catalog entries");
+  });
+
   it("reports bounded source line numbers and falls back to spec when no catalog entry survives", () => {
     const vendor = path.join(tmpDir, "node_modules/example");
     fs.mkdirSync(vendor, { recursive: true });
@@ -552,6 +566,9 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
       expect(text.length).toBeLessThanOrEqual(4000);
       expect(text).toContain("[mini-trellis context truncated; open .trellis/index.md or .trellis/spec/]");
       expect(text).not.toContain("Monorepo packages: long-workspace-package");
+      expect(text).toContain("</migration-warning>");
+      expect(text).toContain("mini-trellis mem recall");
+      expect(text).toContain("</guidelines>");
       expect(text.trimEnd().endsWith("</ready>")).toBe(true);
     }
   });
@@ -852,14 +869,21 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
     ], { cwd: tmpDir, encoding: "utf8", env: { ...process.env, CODEX_THREAD_ID: "orders" } });
     expect(JSON.parse(select.stdout).status).toBe("selected");
     const resume = () => hook("codex", "orders", "resume").text;
-    expect(resume()).toContain("暂停，等数据复核。\n\n## 下一步\n提交报告。");
+    expect(resume()).toContain("暂停，等数据复核。\n## 下一步\n提交报告。");
+    for (const condition of ["发布前提", "审批条件（法务）", "Release prerequisites", "Waiting / 签字"]) {
+      const body = `# 订单\n## 当前状态\n提交报告。\n## ${condition}\n先等签字。`;
+      fs.writeFileSync(file, body);
+      expect(resume()).toContain(body);
+      fs.writeFileSync(file, body + "\n## Appendix\n" + "long ".repeat(950));
+      const long = resume();
+      expect(long).not.toContain("提交报告。");
+      expect(long).toContain("Plan preview omitted");
+    }
     for (const body of [
-      "## 当前状态与待决定的问题\n暂停。\n## 下一步\n提交报告。",
-      "## Current status\n" + "data ".repeat(70) + "Wait.\n## Next step\n提交报告。",
+      "## Current status\n" + "data ".repeat(950) + "Wait.\n## Next step\n提交报告。",
       "<!--\n## 下一步\n提交报告。\n-->",
       "## Current state\nWaiting <!--\n## Next step\n提交报告。\n-->",
-      "暂停。\n## 下一步\n提交报告。",
-      "## 当前状态\n待办。\n## 复核条件\n必须等待。\n## 下一步\n提交报告。",
+      "## 说明\n<details>Hold</details>\n## 下一步\n提交报告。",
     ]) {
       fs.writeFileSync(file, "# 订单\n" + body);
       const text = resume();
@@ -897,6 +921,10 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
     expect(text).toContain("Selected plan: docs/plan.md");
     expect(text).toContain("Plan preview omitted");
     expect(text).toContain("context truncated");
+    expect(text).toContain("mini-trellis mem context budget");
+    expect(text).toContain("mini-trellis mem recall");
+    expect(text).toContain("</migration-warning>");
+    expect(text).toContain(".trellis/spec/guides/index.md");
     expect(text.length).toBeLessThanOrEqual(4000);
     expect(hook("codex", "unbound", "compact").text).not.toContain("Selected plan:");
   });
@@ -915,6 +943,35 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
     expect(text).toContain("A plan is selected for this session.");
     expect(text).toContain("task_record.py selected --host codex");
     expect(text.length).toBeLessThanOrEqual(4000);
+  });
+
+  it("keeps the last condition when the selected block ends exactly at the hook budget", () => {
+    const last = "Only after approval.";
+    const resume = (source: string) => {
+      const file = path.join(tmpDir, source);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, "# Draft\n## Current state\nSend the report.\n" + last);
+      execFileSync("python3", [
+        path.join(tmpDir, ".trellis/scripts/task_record.py"),
+        "select", "--host", "codex", "--source", source,
+      ], { cwd: tmpDir, env: { ...process.env, CODEX_THREAD_ID: "boundary" } });
+      return hook("codex", "boundary", "compact").text;
+    };
+    const short = resume("draft.md");
+    // Keep a complete plan on an exact fit. On overflow, prefer the path to a partial quote.
+    const extra = 4000 - short.length;
+    const dirs = Math.floor(extra / 701);
+    const rest = extra % 701;
+    const prefix = ("&".repeat(140) + "/").repeat(dirs) + "&".repeat(Math.floor(rest / 5)) + "x".repeat(rest % 5);
+    const text = resume(prefix + "draft.md");
+    expect(text).toContain("Send the report.\n" + last);
+    expect(text).toHaveLength(4000);
+    expect(text).toContain("mini-trellis mem context boundary");
+    const over = resume(prefix + "xdraft.md");
+    expect(over).toContain("Selected plan:");
+    expect(over).toContain("Plan preview omitted");
+    expect(over).not.toContain("Send the report.");
+    expect(over).toContain("mini-trellis mem context boundary");
   });
 
   it("allows an existing standalone progress plan to be selected while keeping a grouped task on its plan", () => {

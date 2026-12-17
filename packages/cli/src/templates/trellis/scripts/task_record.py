@@ -35,9 +35,11 @@ else:
         )
 
 MAX_BYTES = 1_000_000  # Per-read budget for bindings and optional plan previews.
-MAX_EXCERPT_CHARS = 320
+DISCOVERY_TITLE_CHARS = 320
+SELECTED_TEXT_CHARS = 4_000  # The standalone command. Hooks fit the whole plan into remaining space.
 DISCOVERY_ENTRIES = 100
 DISCOVERY_PREFIX_BYTES = 4_096
+DISCOVERY_PAGE_BYTES = 16 * 1024  # Soft budget for serialized candidates and issues.
 WORK = Path(".trellis/work")
 MATERIALS = ("task_plan.md", "findings.md", "progress.md")
 
@@ -106,21 +108,24 @@ def decode(data: bytes, *, complete: bool = True) -> str:
         raise RecordError("invalid_source", "Source must be UTF-8.") from exc
 
 
-def list_plans(root: Path, offset: int = 0) -> dict[str, Any]:
+def list_plans(root: Path, offset: int = 0, limit: int = DISCOVERY_ENTRIES) -> dict[str, Any]:
     """Report original paths and first lines. Task status belongs to the plan."""
     if offset < 0:
         raise RecordError("invalid_offset", "Use a non-negative directory entry offset.")
+    if not 1 <= limit <= DISCOVERY_ENTRIES:
+        raise RecordError("invalid_limit", f"Use a batch size from 1 to {DISCOVERY_ENTRIES}.")
     work = checked_location(root, root / WORK, directory=True)
-    candidates: list[dict[str, str]] = []
+    candidates: list[dict[str, Any]] = []
     issues: list[dict[str, str]] = []
     scanned = 0
+    page_bytes = 0
     truncated = False
     with os.scandir(work) as entries:
         # Count raw entries, including files which produced no candidate or issue.
         for index, entry in enumerate(entries):
             if index < offset:
                 continue
-            if scanned == DISCOVERY_ENTRIES:
+            if scanned == limit:
                 truncated = True
                 break
             scanned += 1
@@ -134,13 +139,27 @@ def list_plans(root: Path, offset: int = 0) -> dict[str, Any]:
                     continue
                 data, partial = read_bytes(checked_path(root, path.as_posix()), prefix_bytes=DISCOVERY_PREFIX_BYTES)
                 prefix = decode(data, complete=not partial)
-                first_line = next((line.strip() for line in prefix.splitlines() if line.strip()), "")
-                candidates.append({"source": path.as_posix(), "first_line": first_line[:MAX_EXCERPT_CHARS]})
+                raw = next((line for line in prefix.splitlines(keepends=True) if line.strip()), "")
+                first_line = raw.strip()
+                row: dict[str, Any] = {"source": path.as_posix(), "first_line": first_line[:DISCOVERY_TITLE_CHARS]}
+                if len(first_line) > DISCOVERY_TITLE_CHARS or (partial and not raw.endswith(("\r", "\n"))):
+                    row["first_line_truncated"] = True
             except FileNotFoundError:
-                issues.append({"source": path.as_posix(), "status": "missing"})
+                row = {"source": path.as_posix(), "status": "missing"}
             except (RecordError, OSError) as exc:
                 status = exc.status if isinstance(exc, RecordError) else "read_failed"
-                issues.append({"source": path.as_posix(), "status": status, "detail": str(exc)})
+                row = {"source": path.as_posix(), "status": status, "detail": str(exc)}
+            # Advance only past delivered rows or entries intentionally skipped.
+            # Always return the first row, even for an unusually long path.
+            page_bytes += len(json.dumps(row, ensure_ascii=False).encode("utf-8", "backslashreplace")) + 2
+            if page_bytes > DISCOVERY_PAGE_BYTES and (candidates or issues):
+                scanned -= 1
+                truncated = True
+                break
+            if "status" in row:
+                issues.append(row)
+            else:
+                candidates.append(row)
     return {"status": "listed", "offset": offset, "scanned_entries": scanned, "truncated": truncated,
             **({"next_offset": offset + scanned} if truncated else {}),
             "candidates": sorted(candidates, key=lambda c: c["source"]),
@@ -175,88 +194,67 @@ def selected_source(binding: Path) -> str | None:
 
 
 def plan_excerpt(text: str) -> tuple[str, bool]:
-    """Include complete, explicit current sections; ambiguous formats use the source."""
-    # A comment can hide headings or split a condition across visible lines.
-    if "<!--" in text:
+    """Only quote a complete, short original. Headings never select text to quote."""
+    if len(text) > SELECTED_TEXT_CHARS or not text.strip():
         return "", True
-    title = ""
-    sections: list[list[str]] = []
-    active: list[str] | None = None
+    # Leave hidden material and executable examples for an explicit source read.
+    if re.search(r"<!--|</?(?:details|summary)\b|^[ \t]*(```|~~~)", text, re.I | re.M):
+        return "", True
+    return text, False
+
+
+def _plan_locations(text: str) -> dict[str, list[int]]:
+    """Optional line hints, never an inference about scope or permission."""
+    lines = re.split(r"\r\n?|\n", text)
+    headings: list[tuple[int, int, str]] = []
     fence = ""
-    details_depth = 0
-    historical_document = False
-    labels: set[str] = set()
-    ambiguous = False
-    outside_sections = False
-    current_heading = re.compile(
-        r"current (?:state|status)(?: and next (?:action|step))?|"
-        r"next (?:action|steps?)|当前(?:状态|进度|工作|结论)(?:[与和及、]下一步)?|"
-        r"现状|下一步(?:行动|动作)?", re.I,
-    )
-    for raw in text.splitlines():
-        stripped = raw.strip()
-        if active is None and stripped and not stripped.startswith("#"):
-            outside_sections = True
-        marker = re.match(r"^(`{3,}|~{3,})", stripped)
+    visible_end = len(lines)
+    for number, line in enumerate(lines, 1):
+        marker = re.match(r"^ *(`{3,}|~{3,})(.*)", line)
         if marker:
-            token = marker[1]
+            token, rest = marker.groups()
             if not fence:
                 fence = token
-            elif token[0] == fence[0] and len(token) >= len(fence):
+            elif token.startswith(fence) and not rest.strip():
                 fence = ""
-            if active is not None:
-                active.append(raw)
-            continue
-        if fence:
-            if active is not None:
-                active.append(raw)
-            continue
-        folds = re.findall(r"<(/?)details(?=[\s>]|$)", raw, re.I)
-        if details_depth or folds:
-            # A fold inside the current section may contain a condition on the action.
-            if active is not None:
-                ambiguous = True
-            for closing in folds:
-                if closing and not details_depth:
-                    ambiguous = True
-                else:
-                    details_depth += -1 if closing else 1
-            continue
-        heading = re.match(r"^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$", raw)
-        if heading and len(heading[1]) <= 2:
-            follows_section = active is not None
-            active = None
-            label = heading[2]
-            if len(heading[1]) == 1:
-                historical_document = bool(re.search(r"history|historical|archive|历史|归档", label, re.I))
-            if not historical_document and current_heading.fullmatch(label):
-                keys = {"next"} if re.match(r"next|下一步", label, re.I) else {"current"}
-                if re.search(r" and next |[与和及、]下一步", label, re.I):
-                    keys.add("next")
-                # A separate heading between the state and action can qualify either.
-                if sections and not follows_section:
-                    ambiguous = True
-                ambiguous = ambiguous or bool(keys & labels)
-                labels.update(keys)
-                active = [raw]
-                sections.append(active)
-            elif not title and not sections and len(heading[1]) == 1:
-                title = label
-            else:
-                outside_sections = True
-        elif active is not None and not re.fullmatch(r"<a\b[^>]*>\s*</a\s*>", stripped, re.I):
-            active.append(raw)
-    excerpt = title if len(title) <= MAX_EXCERPT_CHARS else ""
-    # A standalone Next step is safe to quote only when it is the entire plan body.
-    if (len(title) > MAX_EXCERPT_CHARS or not sections or ambiguous or details_depth or fence
-            or ("current" not in labels and outside_sections)
-            or any(not any(line.strip() for line in section[1:]) for section in sections)):
-        return excerpt, True
-    blocks = ["\n".join(section).strip() for section in sections]
-    preview = "\n\n".join(filter(None, [excerpt, *blocks]))
-    if len(preview) > MAX_EXCERPT_CHARS:
-        return excerpt, True
-    return preview, False
+        if not fence:
+            # Do not interpret hidden headings. Already delimited sections
+            # before a folded history or comment remain useful locations.
+            if re.search(r"<!--|</?details\b", line, re.I):
+                visible_end = number - 1
+                break
+            heading = re.match(r"^ {0,3}(#{1,2})[ \t]+(.+)", line)
+            if heading:
+                headings.append((number, len(heading[1]), heading[2].strip()))
+    if not headings or fence:
+        return {}
+
+    def span(start: int, end: int) -> list[int]:
+        while end > start and not lines[end - 1].strip():
+            end -= 1
+        return [start, end]
+
+    # Keep the existing current_lines hint for conventional plans. For every
+    # other heading style give the opening range without calling it current.
+    current = re.compile(
+        r"current (?:state|status)(?: and next (?:action|step)s?)?|"
+        r"当前(?:状态|进度|工作|结论)(?:[与和及、]下一步)?|现状", re.I,
+    )
+    next_step = re.compile(r"next (?:action|step)s?|下一步(?:行动|动作)?", re.I)
+    matches = [i for i, (_, _, label) in enumerate(headings) if current.fullmatch(label)]
+    if len(matches) == 1:
+        i = matches[0]
+        start, level, _ = headings[i]
+        after = i + 1
+        if after < len(headings) and next_step.fullmatch(headings[after][2]):
+            after += 1
+        end = next((n - 1 for n, depth, _ in headings[after:] if depth <= level), len(lines))
+        if end <= visible_end:
+            return {"current_lines": span(start, end)}
+        return {}
+    first = 1 if headings[0][1] == 1 and len(headings) > 1 else 0
+    end = headings[first + 1][0] - 1 if first + 1 < len(headings) else len(lines)
+    return {"opening_lines": span(1, end)} if end <= visible_end else {}
 
 
 def restore_plan(root: Path, host: str, session_id: str | None) -> dict[str, Any]:
@@ -274,8 +272,8 @@ def restore_plan(root: Path, host: str, session_id: str | None) -> dict[str, Any
     except OSError as exc:
         raise RecordError("read_failed", str(exc), source) from exc
     excerpt, omitted = plan_excerpt(text)
-    return {"status": "selected", "source": source, "excerpt": excerpt,
-            "excerpt_omitted": oversized or omitted}
+    return {"status": "selected", "source": source, "excerpt_omitted": omitted,
+            "excerpt": excerpt, "whole_plan": not omitted, **_plan_locations(text)}
 
 
 def change_selection(root: Path, host: str, source: str, operation: str, receipt: dict[str, Any]) -> None:
@@ -320,6 +318,8 @@ def main() -> int:
     commands = parser.add_subparsers(dest="operation", required=True)
     listing = commands.add_parser("list", help="List candidate plans under .trellis/work without a session identity.")
     listing.add_argument("--offset", type=int, default=0, help="Continue at next_offset from a previous list.")
+    listing.add_argument("--limit", type=int, default=DISCOVERY_ENTRIES,
+                         help=f"Read a smaller batch of directory entries (1-{DISCOVERY_ENTRIES}).")
     for name in ("select", "selected", "unselect"):
         selection = commands.add_parser(name)
         selection.add_argument("--host", choices=HOST_IDS, required=True)
@@ -330,7 +330,7 @@ def main() -> int:
     receipt: dict[str, Any] = {"root": str(root)}
     writing = args.operation in ("select", "unselect")
     if args.operation == "list":
-        receipt.update(scope=[".trellis/work/*.md", ".trellis/work/*/task_plan.md"], entry_limit=DISCOVERY_ENTRIES)
+        receipt.update(scope=[".trellis/work/*.md", ".trellis/work/*/task_plan.md"], entry_limit=args.limit)
     if writing:
         receipt.update(source=args.source, publication="not_committed")
     ok = False
@@ -340,7 +340,7 @@ def main() -> int:
         if writing:
             change_selection(root, args.host, args.source, args.operation, receipt)
         elif args.operation == "list":
-            receipt.update(list_plans(root, args.offset))
+            receipt.update(list_plans(root, args.offset, args.limit))
         else:
             receipt.update(restore_plan(root, args.host, os.environ.get(HOST_IDS[args.host])))
         ok = True

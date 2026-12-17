@@ -886,6 +886,32 @@ describe("runMem subcommand integration", () => {
     expect(readOut).not.toContain("SUCCESSOR_ONLY");
   });
 
+  it("points partial reads and omitted replacement text back to the correct originals", () => {
+    seedProjectDocs();
+    nodeFs.writeFileSync(
+      nodePath.join(projectCwd, "docs", "old.md"),
+      "superseded_by: docs/live.md\n# Legacy\nLEGACY_KEY\n" + "x".repeat(5000),
+    );
+    nodeFs.writeFileSync(
+      nodePath.join(projectCwd, "docs", "live.md"),
+      "Send the report." + " ".repeat(3500) + "Only with approval.",
+    );
+    runMem(["recall", "LEGACY_KEY", "--cwd", projectCwd]);
+    const recalled = logs.join("\n");
+    expect(recalled).toContain("superseded → docs/live.md");
+    expect(recalled).toContain("Open the replacement file");
+    expect(recalled).not.toContain("Send the report.");
+    const ref = /ref: (\S+)/.exec(recalled)?.[1];
+    expect(ref).toBeDefined();
+
+    logs.length = 0;
+    runMem(["read", ref ?? "", "--cwd", projectCwd]);
+    const expanded = logs.join("\n");
+    expect(expanded).toContain("Partial source. Continue at docs/old.md:3");
+    expect(expanded).toContain("LEGACY_KEY");
+    expect(expanded).not.toContain("Send the report.");
+  });
+
   it("recall/read: agree on a bad successor and do not follow an excluded path", () => {
     const research = nodePath.join(projectCwd, ".trellis", "research");
     nodeFs.mkdirSync(research, { recursive: true });

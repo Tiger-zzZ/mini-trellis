@@ -8,7 +8,7 @@ For ordinary work status, update the existing plan or report and finish. For a j
 
 ## Research and project descriptions
 
-Start a research topic only when you can name the reader's future decision, cite the evidence and find no existing home. The first useful finding can qualify. Compare the subject and conditions with nearby topics. Put current conclusions first, then reasons, source links and open questions. Include the project's Chinese terms and English identifiers together when both are used. Keep one-off runs in the task materials. Keep the rationale here when a rule moves into spec.
+Start a research topic only when you can name the reader's future decision, cite the evidence and find no existing home. The first useful finding can qualify. Compare the subject and conditions with nearby topics. Put current conclusions first, then reasons, source links and open questions. Keep one-off runs in the task materials. Keep the rationale here when a rule moves into spec.
 
 For a request to update the project description, cover the project's purpose, implemented capabilities, main modules and constraints in the existing description. If a requested check finds nothing new, leave the topic and journal as they are.
 

@@ -38,7 +38,7 @@
 | **Find the source** | `mem recall` returns excerpts and references from project documents. Use `--source history` for local conversations or `--source all` for both. |
 | **Organize past discussions** | `session-insight` turns selected conversations or text exports into existing project documents. |
 | **Update decisions** | Edit the current topic, retain the reasoning, and link old notes to their replacements. |
-| **Follow a plan across sessions · 0.5 RC** | Use `mini-trellis-plan` to plan against the project and define acceptance. Use `mini-trellis-task` to resume the selected plan. [Example](docs/using.md#follow-a-plan) |
+| **Follow a plan across sessions · 0.5 RC** | Use `mini-trellis-plan` to connect each request with project rules, work and acceptance checks. Resume the original plan with `mini-trellis-task`. [Example](docs/using.md#follow-a-plan) |
 | **Work across agents** | Different coding tools use the same project Markdown; the platform matrix lists native history support. |
 
 ![How project conventions, research, and verification records are reused in later sessions](https://raw.githubusercontent.com/Tiger-zzZ/mini-trellis/main/docs/assets/knowledge-en.svg)

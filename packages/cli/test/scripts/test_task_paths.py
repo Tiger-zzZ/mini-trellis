@@ -45,8 +45,11 @@ class TaskPaths(unittest.TestCase):
             self.invoke(HELPER, "list")["candidates"],
             [{"source": SOURCE, "first_line": "# Reader"}],
         )
+        plan = self.root / SOURCE
+        original = plan.read_bytes()
         for host in ("codex", "claude"):
             with self.subTest(host=host):
+                plan.write_bytes(original)
                 args = ["--host", host, "--source", SOURCE]
                 self.assertEqual(self.invoke(HELPER, "select", *args)["status"], "selected")
                 restored = self.invoke(HELPER, "selected", "--host", host)
@@ -59,6 +62,30 @@ class TaskPaths(unittest.TestCase):
                 context = output["hookSpecificOutput"]["additionalContext"]
                 self.assertIn(f"Selected plan: {SOURCE}", context)
                 self.assertIn("Check preferences.", context)
+
+                # Another session extended the same original. The hold is below a subheading.
+                plan.write_text(
+                    "# Reader\n\n## 当前结论与下一步\n提交报告。\n### 前提\n"
+                    + "约束" * 180 + "\n仍需等待复核。\n\n## 实施\n另见回执。",
+                    encoding="utf-8",
+                )
+                restored = self.invoke(HELPER, "selected", "--host", host)
+                self.assertTrue(restored["whole_plan"])
+                self.assertIn("仍需等待复核。", restored["excerpt"])
+                output = self.invoke(hook, payload={"source": "resume", "session_id": "reader"})
+                context = output["hookSpecificOutput"]["additionalContext"]
+                self.assertIn("提交报告。", context)
+                self.assertIn("仍需等待复核。", context)
+
+                plan.write_text(plan.read_text(encoding="utf-8").replace("约束" * 180, "约束" * 2400), encoding="utf-8")
+                restored = self.invoke(HELPER, "selected", "--host", host)
+                self.assertEqual(restored["current_lines"], [3, 7])
+                self.assertTrue(restored["excerpt_omitted"])
+                output = self.invoke(hook, payload={"source": "compact", "session_id": "reader"})
+                context = output["hookSpecificOutput"]["additionalContext"]
+                self.assertIn(f"Selected plan: {SOURCE}", context)
+                self.assertIn("lines 3-7", context)
+                self.assertNotIn("提交报告", context)
                 self.assertEqual(self.invoke(HELPER, "unselect", *args)["status"], "unselected")
 
     def test_windows_names_on_every_host(self):

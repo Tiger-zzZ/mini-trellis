@@ -7,7 +7,7 @@ When the user confirms or corrects a project rule, save it once in the document 
 
 Use `mini-trellis-plan` to create a mini task (使用 mini 创建任务) or design a plan. Revise an existing plan at its original path. Use `mini-trellis-task` to find a plan, check its status, or carry out authorized work. A request to find or check a task is read-only.
 
-When the user confirms a choice or changes an existing plan's scope, update the affected passage in that plan with the decision and its authorization limits. If implementation is also requested, save the decision before or with the first implementation edit and continue within the agreed scope.
+When the user confirms a choice or changes a plan's scope, update the original plan with the decision and its authorization limits. Verify that each affected request can be followed by name or ID to its work, status and acceptance check. If implementation is also requested, save the decision before or with the first implementation edit and continue within the agreed scope.
 
 Managed by mini-trellis. Edits outside this block are preserved.
 <!-- TRELLIS:END -->

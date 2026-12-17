@@ -3,6 +3,8 @@
 ## v0.5.0-rc.3 — 2026-12-16
 
 - Task discovery and session handoffs work on Python 3.15. Windows path rules still apply on macOS and Linux.
+- Plan and Task link project rules to work and acceptance checks. SessionStart shows a complete short plan or directs readers to the original. Large inventories continue by offset, including when long labels fill the page early.
+- Recall distinguishes exact identifiers from similar codes, keeps meaningful short terms, and uses spare space for neighboring conditions. Long replacement notes point to their source with an explicit omission notice.
 - Refresh and migration resolve the Python launcher used for project commands. Refresh repairs repeated launcher paths and arguments when given the same override.
 - Shared settings alone no longer add unrelated agents during refresh. Claude Code keeps user hooks and Cursor keeps custom timeouts without adding a second startup command.
 - Invalid developer directory names stop setup before project files change.

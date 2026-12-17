@@ -305,6 +305,15 @@ describe("chunkAround", () => {
 // =============================================================================
 
 describe("selectContextTurns", () => {
+  it("matches the same normalized identifier at the filter and excerpt", () => {
+    const selected = selectContextTurns([
+      { role: "user", text: "P0-30 不适用。" },
+      { role: "assistant", text: "P0-30 " + "x ".repeat(200) + "Ｐ０－３缓存等待。" },
+    ], "P0-3", 1, 0, 48);
+    expect(selected.totalHitTurns).toBe(1);
+    expect(selected.turns[0].text).toContain("Ｐ０－３缓存等待");
+  });
+
   it("anchors keyword recovery in original turns instead of repetitive compact summaries", () => {
     const original = "ORCHID-821: reject charging before validation; do not delete files.";
     const selected = selectContextTurns([

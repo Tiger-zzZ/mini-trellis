@@ -210,11 +210,7 @@ function buildCompactCurrentState(ctx, specIndexPaths) {
         .filter(name => /^journal-\d+\.md$/.test(name))
         .sort((a, b) => Number(a.match(/\d+/)?.[0] || 0) - Number(b.match(/\d+/)?.[0] || 0))
       const journal = journals[journals.length - 1]
-      if (journal) {
-        const journalPath = join(workspaceDir, journal)
-        const lineCount = readFileSync(journalPath, "utf-8").split(/\r?\n/).length
-        lines.push(`Journal: .trellis/workspace/${developer}/${journal}, ${lineCount} / 2000 lines.`)
-      }
+      if (journal) lines.push(`Journal: .trellis/workspace/${developer}/${journal}`)
     } catch {
       // Ignore journal errors
     }
@@ -249,11 +245,13 @@ mini-trellis SessionStart context. Orient from journal, spec, and research.
 </session-context>`)
 
   const legacyWarning = checkLegacySpec(directory, config)
+  const warningIndex = parts.length
   if (legacyWarning) {
     parts.push(`<migration-warning>\n${legacyWarning}\n</migration-warning>`)
   }
 
   parts.push("<current-state>")
+  const stateIndex = parts.length
   parts.push(buildCompactCurrentState(ctx, paths))
   parts.push("</current-state>")
 
@@ -270,12 +268,17 @@ mini-trellis SessionStart context. Orient from journal, spec, and research.
 Context loaded. Use journal, spec, research, and \`mini-trellis mem\` on demand. Save confirmed reusable knowledge in its topic. Journal entries are optional.
 </ready>`)
 
-  const context = parts.join("\n\n")
-  if (context.length <= MAX_CONTEXT_CHARS) return context
-  const tail = context.slice(context.lastIndexOf("<ready>"))
-  const marker = "\n[mini-trellis context truncated; open .trellis/index.md or .trellis/spec/]\n"
-  const head = context.slice(0, MAX_CONTEXT_CHARS - tail.length - marker.length)
-  return head.slice(0, head.lastIndexOf("\n") + 1).trimEnd() + marker + tail
+  let context = parts.join("\n\n")
+  const marker = "[mini-trellis context truncated; open .trellis/index.md or .trellis/spec/]"
+  if (context.length > MAX_CONTEXT_CHARS && legacyWarning) {
+    parts[warningIndex] = `<migration-warning>\nCheck package spec coverage in .trellis/config.yaml and .trellis/spec/.\n${marker}\n</migration-warning>`
+    context = parts.join("\n\n")
+  }
+  if (context.length > MAX_CONTEXT_CHARS) {
+    parts[stateIndex] = marker
+    context = parts.join("\n\n")
+  }
+  return context
 }
 
 function getTrellisMetadata(metadata) {
