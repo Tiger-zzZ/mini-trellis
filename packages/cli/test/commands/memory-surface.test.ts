@@ -64,7 +64,7 @@ describe("host CLI surface", () => {
       "droid",
       "dsh",
       "kiro",
-      "minimax",
+      "mcode",
       "omp",
       "opencode",
       "pi",

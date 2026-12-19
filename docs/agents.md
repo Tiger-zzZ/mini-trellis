@@ -16,7 +16,7 @@ All listed integrations can use project Markdown. Startup delivery, raw conversa
 | Oh My Pi (OMP) | `--omp` | Native extension and command | — | Saved project documents |
 | Kiro CLI V3 / IDE 1.x | `--kiro` | SessionStart and skills | — | Saved project documents |
 | DeepSeek Harness | `--dsh` | Instructions and skills | — | Saved project documents |
-| MiniMax Code | `--minimax` | Skills and opt-in SessionStart | — | Saved project documents |
+| MiniMax Code | `--mcode` | Skills and opt-in SessionStart | — | Saved project documents |
 | CodeBuddy CLI / IDE | `--codebuddy` | SessionStart and skills | — | Saved project documents |
 | ZCode | `--zcode` | SessionStart, after trust | — | Saved project documents |
 | Google Antigravity | `--antigravity` | SessionStart and skills | Yes | Current session / boundary |
@@ -261,12 +261,14 @@ Init and refresh preserve other handlers, explicit empty event lists, and `hooks
 ## MiniMax Code
 
 ```bash
-mini-trellis init -u your-name --minimax
+mini-trellis init -u your-name --mcode
 mini-trellis doctor
 mcode
 ```
 
-Run these commands from the project root. To add MiniMax Code to an existing project, use `mini-trellis init --minimax`.
+Run these commands from the project root. To add MiniMax Code to an existing project, use `mini-trellis init --mcode`.
+
+By default, `refresh` detects MiniMax Code through mini-trellis skills or installation records. A project's own `.minimax/hooks/session-start.py` does not trigger setup. If that script conflicts with the integration, `init --mcode` and `refresh --mcode` stop and preserve the file.
 
 mini-trellis maintains project instructions in `AGENTS.md` and installs three skills in [MiniMax Code's project skill directory](https://github.com/MiniMax-AI/minimax-code/blob/main/docs/tui-capabilities.md#skill-directory-links) at `.minimax/skills/`. Start a new session and check `/skills`. Save decisions with `/mini-trellis-remember`, maintain contracts with `/mini-trellis-update-spec`, and use `/mini-trellis-session-insight` to find project knowledge or organize Markdown from `/export`.
 

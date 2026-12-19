@@ -28,7 +28,7 @@
 
 ## 为下一次开发留下依据
 
-**v0.4.8 更新。** 用 `mini-trellis init --minimax` 接入 MiniMax Code。`AGENTS.md` 的管理块标记缺失一端、重复或顺序颠倒时，刷新会停止，保护手写规则。[版本说明](https://github.com/Tiger-zzZ/mini-trellis/blob/v0.4.8/docs/releases/v0.4.8.md)
+**v0.4.8 更新。** 用 `mini-trellis init --mcode` 接入 MiniMax Code。`AGENTS.md` 的管理块标记缺失一端、重复或顺序颠倒时，刷新会停止，保护手写规则。[版本说明](https://github.com/Tiger-zzZ/mini-trellis/blob/v0.4.8/docs/releases/v0.4.8.md)
 
 | 能力 | 用法 |
 | --- | --- |

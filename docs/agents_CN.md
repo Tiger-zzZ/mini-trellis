@@ -17,7 +17,7 @@
 | Oh My Pi (OMP) | `--omp` | 原生扩展与命令 | — | 已保存的项目文档 |
 | Kiro CLI V3 / IDE 1.x | `--kiro` | SessionStart 与技能 | — | 已保存的项目文档 |
 | DeepSeek Harness | `--dsh` | 项目说明与技能 | — | 已保存的项目文档 |
-| MiniMax Code | `--minimax` | 技能与可选的 SessionStart | — | 已保存的项目文档 |
+| MiniMax Code | `--mcode` | 技能与可选的 SessionStart | — | 已保存的项目文档 |
 | CodeBuddy CLI / IDE | `--codebuddy` | SessionStart 与技能 | — | 已保存的项目文档 |
 | ZCode | `--zcode` | 信任后的 SessionStart | — | 已保存的项目文档 |
 | Google Antigravity | `--antigravity` | SessionStart 与技能 | 支持 | 当前会话与压缩边界 |
@@ -265,12 +265,14 @@ droid
 ## MiniMax Code
 
 ```bash
-mini-trellis init -u your-name --minimax
+mini-trellis init -u your-name --mcode
 mini-trellis doctor
 mcode
 ```
 
-在项目根目录运行。已有 mini-trellis 的项目用 `mini-trellis init --minimax` 增加支持。
+在项目根目录运行。已有 mini-trellis 的项目用 `mini-trellis init --mcode` 增加支持。
+
+普通 `refresh` 根据 mini-trellis 专属技能或安装记录识别 MiniMax Code。项目自带的 `.minimax/hooks/session-start.py` 不会触发接入。显式运行 `init --mcode` 或 `refresh --mcode` 时，如果同名脚本属于用户，命令会停止并保留原文件。
 
 mini-trellis 在 `AGENTS.md` 中维护项目说明，并在 [MiniMax Code 的项目技能目录](https://github.com/MiniMax-AI/minimax-code/blob/main/docs/tui-capabilities.md#skill-directory-links) `.minimax/skills/` 安装三项技能。开启新会话后用 `/skills` 查看。用 `/mini-trellis-remember` 保存决定、`/mini-trellis-update-spec` 维护规范、`/mini-trellis-session-insight` 查找项目知识或整理 `/export` 导出的 Markdown。
 

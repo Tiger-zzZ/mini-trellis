@@ -28,7 +28,11 @@ export function collectMiniMaxTemplates(): Map<string, string> {
     resolveBundledSkills(context),
   );
   // An incremental init must also install the helpers the hook imports.
-  for (const script of ["common/recording_lock.py", "common/active_task.py"]) {
+  for (const script of [
+    "common/recording_lock.py",
+    "common/active_task.py",
+    "common/knowledge_catalog.py",
+  ]) {
     files.set(`.trellis/scripts/${script}`, readScript(script));
   }
   for (const [relative, content] of collectSharedHooks(

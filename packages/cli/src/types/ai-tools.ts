@@ -32,7 +32,7 @@ export type CliFlag =
   | "pi"
   | "omp"
   | "dsh"
-  | "minimax"
+  | "mcode"
   | "cursor"
   | "trae"
   | "codebuddy"
@@ -170,7 +170,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     name: "MiniMax Code",
     templateDirs: ["common"],
     configDir: ".minimax",
-    cliFlag: "minimax",
+    cliFlag: "mcode",
     defaultChecked: false,
     hasPythonHooks: true,
     templateContext: {
@@ -179,7 +179,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
       userActionLabel: "Skills",
       agentCapable: true,
       hasHooks: true,
-      cliFlag: "minimax",
+      cliFlag: "mcode",
     },
   },
   /**

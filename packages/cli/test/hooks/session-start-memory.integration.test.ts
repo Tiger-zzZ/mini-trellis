@@ -521,7 +521,7 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
       fs.symlinkSync(path.join(tmpDir, "other.md"), path.join(tmpDir, unsupported));
     fs.writeFileSync(path.join(tmpDir, ".trellis/index.md"), [
       "# Knowledge", "", "* [gone](docs/moved.md)", "- bad separator", "",
-      "- node_modules/example/README.md - vendor", `- ${unsupported} — other`, "+",
+      "- node_modules/example/README.md - vendor", `- [private](${unsupported}) — other`, "+",
     ].join("\n"));
     const { text } = hook("codex", "invalid-catalog");
     expect(text).toContain("- .trellis/spec/guides/index.md");

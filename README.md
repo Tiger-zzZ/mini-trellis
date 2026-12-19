@@ -28,7 +28,7 @@
 
 ## Carry the useful parts forward
 
-**New in v0.4.8.** Use `mini-trellis init --minimax` to add MiniMax Code. If the managed markers in `AGENTS.md` are damaged, refresh now stops before it can overwrite handwritten rules. [Release notes](https://github.com/Tiger-zzZ/mini-trellis/blob/v0.4.8/docs/releases/v0.4.8.md)
+**New in v0.4.8.** Use `mini-trellis init --mcode` to add MiniMax Code. If the managed markers in `AGENTS.md` are damaged, refresh now stops before it can overwrite handwritten rules. [Release notes](https://github.com/Tiger-zzZ/mini-trellis/blob/v0.4.8/docs/releases/v0.4.8.md)
 
 | Capability | How you use it |
 | --- | --- |

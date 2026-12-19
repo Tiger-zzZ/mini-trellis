@@ -344,7 +344,7 @@ export function buildDoctorReport(cwd: string): DoctorReport {
             name: "minimax-config",
             level: "error",
             detail:
-              "SessionStart is not registered. Run mini-trellis refresh --minimax",
+              "SessionStart is not registered. Run mini-trellis refresh --mcode",
           });
           continue;
         }

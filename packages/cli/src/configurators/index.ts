@@ -18,6 +18,7 @@ import { collectPiTemplates, collectOmpTemplates } from "./pi.js";
 import { collectDshTemplates } from "./dsh.js";
 import { checkMiniMaxProject, collectMiniMaxTemplates } from "./minimax.js";
 import { MINIMAX_SESSION_START } from "../utils/minimax-hooks.js";
+import { readManifest } from "../utils/managed-manifest.js";
 import { collectCursorTemplates } from "./cursor.js";
 import { collectTraeTemplates } from "./trae.js";
 import { readTraeHooksIssue } from "../utils/trae-hooks.js";
@@ -129,9 +130,8 @@ const DETECT_FILES: Record<AITool, string[]> = {
     ".omp/skills/mini-trellis-session-insight/SKILL.md",
   ],
   dsh: [".dsh/skills/mini-trellis-remember/SKILL.md"],
-  // A user's hooks.json alone does not identify a mini-trellis install.
+  // Both hooks.json and hooks/session-start.py can belong to the user.
   minimax: [
-    MINIMAX_SESSION_START,
     ".minimax/skills/mini-trellis-remember/SKILL.md",
     ".minimax/skills/mini-trellis-session-insight/SKILL.md",
     ".minimax/skills/mini-trellis-update-spec/SKILL.md",
@@ -165,6 +165,12 @@ export function getConfiguredPlatforms(cwd: string): Set<AITool> {
     const hits = DETECT_FILES[id];
     if (hits.some((rel) => fs.existsSync(path.join(cwd, rel)))) {
       platforms.add(id);
+    } else if (
+      id === "minimax" &&
+      fs.existsSync(path.join(cwd, AI_TOOLS[id].configDir))
+    ) {
+      // A tracked hook still identifies the install if the skills were removed.
+      if (readManifest(cwd).files[MINIMAX_SESSION_START]) platforms.add(id);
     } else if (id === "antigravity") {
       const { state } = readAntigravityRegistration(cwd);
       if (state !== "missing" && state !== "invalid") platforms.add(id);

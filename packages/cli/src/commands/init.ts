@@ -228,7 +228,7 @@ export interface InitOptions {
   pi?: boolean;
   omp?: boolean;
   dsh?: boolean;
-  minimax?: boolean;
+  mcode?: boolean;
   cursor?: boolean;
   trae?: boolean;
   codebuddy?: boolean;
@@ -454,7 +454,7 @@ async function handleReinit(
   await createRootFiles(cwd);
   if (platformsToAdd.includes("antigravity")) printAntigravityHint();
   if (platformsToAdd.includes("trae")) printTraeHint();
-  if (platformsToAdd.includes("minimax")) printMiniMaxHint(cwd);
+  if (platformsToAdd.includes(AI_TOOLS.minimax.cliFlag)) printMiniMaxHint(cwd);
   return true;
 }
 
@@ -642,7 +642,7 @@ export async function init(options: InitOptions): Promise<void> {
   console.log(chalk.green("\n✓ mini-trellis initialized."));
   if (tools.includes("antigravity")) printAntigravityHint();
   if (tools.includes("trae")) printTraeHint();
-  if (tools.includes("minimax")) printMiniMaxHint(cwd);
+  if (tools.includes(AI_TOOLS.minimax.cliFlag)) printMiniMaxHint(cwd);
   const recordCommands: string[] = [];
   if (tools.includes("claude") || tools.includes("opencode")) {
     recordCommands.push("/mini-trellis:remember");
