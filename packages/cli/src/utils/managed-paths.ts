@@ -2,9 +2,49 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { isManagedPath, isManagedRootDir } from "../configurators/index.js";
+import { FILE_NAMES } from "../constants/paths.js";
+import { managedBlockRange } from "./managed-merge.js";
+import {
+  assertSafeManagedPath,
+  ManagedAssetConflict,
+} from "./managed-path-safety.js";
 
 export const TRELLIS_BLOCK_START = "<!-- TRELLIS:START -->";
 export const TRELLIS_BLOCK_END = "<!-- TRELLIS:END -->";
+
+/** Both products use the same markers. Check their boundaries before ownership. */
+export function readAgentsBlock(
+  cwd: string,
+): "absent" | "mini-trellis" | "legacy" {
+  let agents: string;
+  try {
+    const file = assertSafeManagedPath(
+      fs.realpathSync(cwd),
+      FILE_NAMES.AGENTS,
+      {
+        followLeaf: true,
+      },
+    );
+    if (!fs.existsSync(file)) return "absent";
+    agents = fs.readFileSync(file, "utf8");
+  } catch (error) {
+    throw new ManagedAssetConflict(
+      FILE_NAMES.AGENTS,
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+  const range = managedBlockRange(
+    agents,
+    TRELLIS_BLOCK_START,
+    TRELLIS_BLOCK_END,
+  );
+  if (!range) return "absent";
+  const block = agents.slice(range.start, range.end);
+  return /^# mini-trellis\r?$/m.test(block) &&
+    block.includes("Managed by mini-trellis.")
+    ? "mini-trellis"
+    : "legacy";
+}
 
 /** Remove empty managed parents without deleting a managed root directory. */
 export function cleanupEmptyDirs(cwd: string, dirPath: string): void {

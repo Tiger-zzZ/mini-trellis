@@ -14,6 +14,8 @@ import {
 import { AI_TOOLS, type AITool } from "../types/ai-tools.js";
 import { getConfiguredPlatforms } from "../configurators/index.js";
 import { needsTrellisMigration } from "./migrate.js";
+import { readAgentsBlock } from "../utils/managed-paths.js";
+import { ManagedAssetConflict } from "../utils/managed-path-safety.js";
 import { readCursorHooksConfigIssue } from "../utils/cursor-hooks-config.js";
 import { readTraeHooksIssue, TRAE_SESSION_START } from "../utils/trae-hooks.js";
 import { readCodeBuddySettingsIssue } from "../utils/codebuddy-settings.js";
@@ -176,7 +178,18 @@ const TRIGGER_MARKERS: Record<AITool, [string, string]> = {
 };
 
 export function buildDoctorReport(cwd: string): DoctorReport {
-  if (needsTrellisMigration(cwd)) {
+  let agentsBlock;
+  try {
+    agentsBlock = readAgentsBlock(cwd);
+  } catch (error) {
+    if (!(error instanceof ManagedAssetConflict)) throw error;
+    return {
+      ok: false,
+      checks: [{ level: "error", name: "instructions", detail: error.message }],
+      platforms: [...getConfiguredPlatforms(cwd)],
+    };
+  }
+  if (needsTrellisMigration(cwd, agentsBlock)) {
     return {
       ok: false,
       checks: [
@@ -228,12 +241,7 @@ export function buildDoctorReport(cwd: string): DoctorReport {
   });
   checks.push(recordingCheck(cwd));
 
-  const agents = exists("AGENTS.md")
-    ? fs.readFileSync(path.join(cwd, "AGENTS.md"), "utf8")
-    : "";
-  const agentsReady =
-    agents.includes("<!-- TRELLIS:START -->") &&
-    agents.includes("<!-- TRELLIS:END -->");
+  const agentsReady = agentsBlock === "mini-trellis";
   checks.push({
     level: agentsReady ? "ok" : "warn",
     name: "instructions",

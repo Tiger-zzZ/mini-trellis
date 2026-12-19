@@ -32,7 +32,13 @@ import {
   mergeJsonFile,
   mergeJsonValues,
   mergeManagedBlock,
+  mergeManagedBlockFile,
 } from "../utils/managed-merge.js";
+import {
+  readAgentsBlock,
+  TRELLIS_BLOCK_END,
+  TRELLIS_BLOCK_START,
+} from "../utils/managed-paths.js";
 import {
   hashContent,
   hashFile,
@@ -171,6 +177,7 @@ export function buildRefreshPlan(
 ): RefreshReport {
   let context: PlatformConfigureOptions;
   try {
+    readAgentsBlock(cwd);
     context = resolvePlatformOptions(cwd, platforms, options);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
@@ -322,8 +329,8 @@ export function buildRefreshPlan(
   const mergedAgents = mergeManagedBlock(
     existingAgents,
     agentsMdContent,
-    "<!-- TRELLIS:START -->",
-    "<!-- TRELLIS:END -->",
+    TRELLIS_BLOCK_START,
+    TRELLIS_BLOCK_END,
   );
   items.push({
     path: "AGENTS.md",
@@ -353,19 +360,12 @@ function applyRefresh(cwd: string, report: RefreshReport): void {
     const filePath = path.join(cwd, ...item.path.split("/"));
     const content = templates.get(item.path);
     if (item.path === "AGENTS.md") {
-      const existing = fs.existsSync(filePath)
-        ? fs.readFileSync(filePath, "utf8")
-        : "";
-      const merged = mergeManagedBlock(
-        existing,
+      mergeManagedBlockFile(
+        filePath,
         agentsMdContent,
-        "<!-- TRELLIS:START -->",
-        "<!-- TRELLIS:END -->",
+        TRELLIS_BLOCK_START,
+        TRELLIS_BLOCK_END,
       );
-      if (merged !== existing) {
-        fs.mkdirSync(path.dirname(filePath), { recursive: true });
-        writeFileAtomic(filePath, merged);
-      }
       continue;
     }
     if (item.action === "remove") {

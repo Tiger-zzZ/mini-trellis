@@ -31,6 +31,10 @@ import { agentsMdContent } from "../templates/markdown/index.js";
 import { collectTrellisScriptTemplates } from "../templates/extract.js";
 import { setWriteMode, type WriteMode } from "../utils/file-writer.js";
 import { mergeManagedBlockFile } from "../utils/managed-merge.js";
+import {
+  TRELLIS_BLOCK_END,
+  TRELLIS_BLOCK_START,
+} from "../utils/managed-paths.js";
 import { updateManifestForTemplates } from "../utils/managed-manifest.js";
 import { parseOpenCodeVersion } from "../utils/opencode-version.js";
 import {
@@ -261,8 +265,8 @@ async function createRootFiles(cwd: string): Promise<void> {
   const changed = mergeManagedBlockFile(
     agentsPath,
     agentsMdContent,
-    "<!-- TRELLIS:START -->",
-    "<!-- TRELLIS:END -->",
+    TRELLIS_BLOCK_START,
+    TRELLIS_BLOCK_END,
   );
   if (changed)
     console.log(chalk.blue("📄 Updated mini-trellis block in AGENTS.md"));

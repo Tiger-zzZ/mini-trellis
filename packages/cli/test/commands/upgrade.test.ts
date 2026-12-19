@@ -126,6 +126,19 @@ describe("upgrade command", () => {
     log.mockRestore();
   });
 
+  it("stops before handing damaged instructions to an older CLI", async () => {
+    installedProject();
+    fs.writeFileSync(
+      path.join(cwd, "AGENTS.md"),
+      "<!-- TRELLIS:START -->\nKeep my rules.\n<!-- TRELLIS:START -->\n<!-- TRELLIS:END -->",
+    );
+    const runner = vi.fn();
+    await expect(upgrade({ tag: "0.4.7" }, runner)).rejects.toThrow(
+      /AGENTS\.md.*marker/i,
+    );
+    expect(runner).not.toHaveBeenCalled();
+  });
+
   it("runs refresh from the newly installed global package in the current project", async () => {
     installedProject();
     const globalRoot = path.join(cwd, "npm root with spaces");

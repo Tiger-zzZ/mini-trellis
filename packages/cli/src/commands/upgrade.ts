@@ -4,6 +4,7 @@ import path from "node:path";
 import chalk from "chalk";
 import { PACKAGE_NAME, VERSION } from "../constants/version.js";
 import { MANIFEST_PATH } from "../utils/managed-manifest.js";
+import { readAgentsBlock } from "../utils/managed-paths.js";
 
 export interface UpgradeOptions {
   tag?: string;
@@ -113,22 +114,15 @@ function troubleshooting(plan: UpgradeCommandPlan): string {
 }
 
 function hasProjectInstallation(cwd: string): boolean {
-  if (fs.existsSync(path.join(cwd, MANIFEST_PATH))) return true;
-  // Installs from before the ownership manifest still carry this managed block.
-  try {
-    const agents = fs.readFileSync(path.join(cwd, "AGENTS.md"), "utf8");
-    const block = agents
-      .split("<!-- TRELLIS:START -->")[1]
-      ?.split("<!-- TRELLIS:END -->")[0];
-    return (
-      !!block &&
-      /^# mini-trellis\r?$/m.test(block) &&
-      block.includes("Managed by mini-trellis.") &&
-      fs.existsSync(path.join(cwd, ".trellis/scripts/add_session.py"))
-    );
-  } catch {
+  const hasManifest = fs.existsSync(path.join(cwd, MANIFEST_PATH));
+  if (
+    !hasManifest &&
+    !fs.existsSync(path.join(cwd, ".trellis/scripts/add_session.py"))
+  )
     return false;
-  }
+  // The target CLI may predate marker validation and refresh this project.
+  const block = readAgentsBlock(cwd);
+  return hasManifest || block === "mini-trellis";
 }
 
 function refreshUpgradedProject(cwd: string, runner: SpawnRunner): void {
