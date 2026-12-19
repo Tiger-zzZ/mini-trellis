@@ -76,6 +76,8 @@ mini-trellis mem read "<ref-from-recall>"
 
 [Factory Droid 配置](agents_CN.md#droid)
 
+[MiniMax Code 配置](agents_CN.md#minimax)
+
 <a id="升级与刷新"></a>
 [升级与刷新](upgrade_CN.md)
 

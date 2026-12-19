@@ -28,7 +28,7 @@
 
 ## 为下一次开发留下依据
 
-**v0.4.7 更新。** 修复 Pi 中其他扩展的指令丢失问题，保留 Oh My Pi 的提示分段。两个宿主都在同一会话内复用记忆入口。[版本说明](https://github.com/Tiger-zzZ/mini-trellis/blob/v0.4.7/docs/releases/v0.4.7.md)
+**v0.4.8 更新。** 用 `mini-trellis init --mcode` 接入 MiniMax Code。`AGENTS.md` 的管理块标记缺失一端、重复或顺序颠倒时，刷新会停止，保护手写规则。[版本说明](https://github.com/Tiger-zzZ/mini-trellis/blob/v0.4.8/docs/releases/v0.4.8.md)
 
 | 能力 | 用法 |
 | --- | --- |
@@ -80,7 +80,7 @@ mini-trellis mem read "<ref-from-recall>"
 
 ## 支持的工具
 
-Claude Code · Codex · Cursor · Trae · OpenCode V1/V2 · Pi · OMP · Kiro · DeepSeek Harness · CodeBuddy · ZCode · Antigravity · Factory Droid
+Claude Code · Codex · Cursor · Trae · OpenCode V1/V2 · Pi · OMP · Kiro · DeepSeek Harness · MiniMax Code · CodeBuddy · ZCode · Antigravity · Factory Droid
 
 可以组合初始化参数，例如 `--claude --codex`。原始对话读取支持 Claude Code、Codex、OpenCode V1、Pi、Factory Droid 和 Antigravity；全部平台的知识入口、记录命令和配置步骤见 [Agent 配置](https://mini-trellis.github.io/zh/agents/)。
 

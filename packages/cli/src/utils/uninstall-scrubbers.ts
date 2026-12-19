@@ -12,6 +12,7 @@
  */
 
 import { getConfigTemplate as getCodexConfigTemplate } from "../templates/codex/index.js";
+import { managedBlockRange } from "./managed-merge.js";
 
 export interface ScrubResult {
   content: string;
@@ -567,18 +568,9 @@ export function scrubManagedMarkdownBlock(
   startMarker: string,
   endMarker: string,
 ): ScrubResult {
-  const start = content.indexOf(startMarker);
-  if (start === -1) {
-    return { content, fullyEmpty: false };
-  }
-
-  const end = content.indexOf(endMarker, start);
-  if (end === -1) {
-    return { content, fullyEmpty: false };
-  }
-
-  const blockEnd = end + endMarker.length;
-  const result = (content.slice(0, start) + content.slice(blockEnd))
+  const range = managedBlockRange(content, startMarker, endMarker);
+  if (!range) return { content, fullyEmpty: false };
+  const result = (content.slice(0, range.start) + content.slice(range.end))
     .replace(/\n{3,}/g, "\n\n")
     .trimEnd();
   const normalized = result.length > 0 ? `${result}\n` : "";

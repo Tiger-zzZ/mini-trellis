@@ -18,7 +18,7 @@ mini-trellis 连接项目文档、Agent 技能和本地对话历史。Markdown �
 
 支持注入的 Agent 会收到当前日志位置和 `.trellis/index.md` 选入的条目。目录预算为 1200 字符，每行给出文档路径和适用场景。目录不存在或没有可用条目时，hook 列出现有 spec 索引。
 
-注入时机因平台而异：Claude Code 使用 SessionStart；OpenCode V2 在每次模型请求中重建短入口；DeepSeek Harness 通过项目说明和技能使用知识。差异见[平台能力表](agents_CN.md#capabilities)。启动文本大小需要结合平台和版本测量。
+不同平台读取项目知识的时机不同。Claude Code 使用 SessionStart，OpenCode V2 在每次模型请求中重建短入口，DeepSeek Harness 和 MiniMax Code 通过项目说明和技能读取知识。启用项目 Hook 后，MiniMax Code 还会通过 SessionStart 接收短入口。差异见[平台能力表](agents_CN.md#capabilities)。启动文本大小需要结合平台和版本测量。
 
 ## 按目录读正文，按需补查
 

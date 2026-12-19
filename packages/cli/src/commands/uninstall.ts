@@ -1,6 +1,6 @@
 /**
  * Remove files written by mini-trellis init, plus `.trellis/`.
- * Ownership is the current platform template map, not a hash manifest.
+ * Use the current platform template map and preserve skipped MiniMax skills.
  */
 
 import { execFileSync } from "node:child_process";
@@ -11,7 +11,10 @@ import chalk from "chalk";
 import inquirer from "inquirer";
 
 import { resolveDroidHooksPath } from "../utils/droid-hooks.js";
+import { hashFile, readManifest } from "../utils/managed-manifest.js";
+import { MINIMAX_HOOKS_PATH } from "../utils/minimax-hooks.js";
 import { DIR_NAMES } from "../constants/paths.js";
+import { assertHostTemplatePath } from "../configurators/shared.js";
 import {
   collectPlatformTemplates,
   getConfiguredPlatforms,
@@ -28,7 +31,7 @@ import {
 } from "../utils/managed-removal.js";
 import { installedOpenCodeVersions } from "../utils/opencode-version.js";
 import {
-  assertSafeManagedPath,
+  lstatIfPresent,
   ManagedAssetConflict,
 } from "../utils/managed-path-safety.js";
 import {
@@ -120,6 +123,7 @@ function collectOwnedPaths(cwd: string): Record<string, string> {
   const hashes: Record<string, string> = {};
   hashes[FILE_NAMES_AGENTS] = "";
   const platforms = getConfiguredPlatforms(cwd);
+  const miniMaxFiles = platforms.has("minimax") ? readManifest(cwd).files : {};
   for (const id of platforms) {
     if (id === "antigravity") {
       const registration = readAntigravityRegistration(cwd);
@@ -144,12 +148,23 @@ function collectOwnedPaths(cwd: string): Record<string, string> {
           id === "zcode" ||
           id === "kiro" ||
           id === "trae" ||
+          id === "minimax" ||
           id === "antigravity" ||
           id === "droid"
-        )
-          assertSafeManagedPath(fs.realpathSync(cwd), rel, {
-            followLeaf: true,
-          });
+        ) {
+          const file = assertHostTemplatePath(fs.realpathSync(cwd), rel);
+          // The shared hooks.json can contain user entries. Its scrubber
+          // removes our registration only when the script is ours to remove.
+          if (
+            id === "minimax" &&
+            (lstatIfPresent(file)?.isSymbolicLink() ||
+              (rel !== MINIMAX_HOOKS_PATH &&
+                (!miniMaxFiles[rel] ||
+                  (fs.existsSync(file) &&
+                    hashFile(file) !== miniMaxFiles[rel]))))
+          )
+            continue;
+        }
         hashes[rel] = "";
       }
     }

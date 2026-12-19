@@ -1,6 +1,6 @@
 # Documentation
 
-mini-trellis keeps project knowledge in Markdown and provides separate document and conversation searches. These guides describe **v0.4.7**.
+mini-trellis keeps project knowledge in Markdown and provides separate document and conversation searches. These guides describe **v0.4.8**.
 
 ## Start here
 

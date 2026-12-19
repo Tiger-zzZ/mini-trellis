@@ -30,6 +30,8 @@ mini-trellis doctor
 
 Normal updates to recorded templates run directly. When local edits or missing previous-version records cause a content conflict, refresh lists the files and asks once `[y/N]`. Enter `Y` to replace the listed files and complete the update. `N`, Enter or EOF leaves the project unchanged. Shared JSON settings are merged, `AGENTS.md` keeps instructions outside the managed block, and project knowledge stays in place. A missing or damaged manifest can be rebuilt through the same confirmation.
 
+If `doctor` reports a marker error under `instructions`, `refresh` stops even if you enter `Y`. Back up `AGENTS.md` and check its history. Keep exactly one `<!-- TRELLIS:START -->` followed by one `<!-- TRELLIS:END -->` around the mini-trellis instructions only. If an older version appended a second block, move any handwritten rules between the two start markers outside the block. Verify the rules before running `mini-trellis refresh --dry-run`. When both markers are absent, refresh appends a block.
+
 `refresh --dry-run` previews the changes. For replacements requiring confirmation, `--json` and non-interactive runs report the affected files and return exit code 1; run `mini-trellis refresh` in a terminal to confirm and complete those replacements. Updates without content conflicts complete directly.
 
 ## Add an agent

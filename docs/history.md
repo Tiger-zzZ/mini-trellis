@@ -10,7 +10,7 @@ Native history readers support Claude Code, Codex, OpenCode V1, Pi, Factory Droi
 mini-trellis mem list --platform claude --json --limit 10
 ```
 
-For other agents, provide a Markdown or plain-text export. See [Agent setup](agents.md#capabilities) for supported sources.
+For other agents, provide a Markdown or plain-text export. In MiniMax Code, run `/export` in the session and give `mini-trellis-session-insight` the path to the resulting Markdown file. See [Agent setup](agents.md#capabilities) for supported sources.
 
 Droid 1.17.0 saves a rewind as a new session with its own ID. Searches can match the original session, the fork, or both when they share the same text. To review the conversation after a rewind, select the new session ID.
 

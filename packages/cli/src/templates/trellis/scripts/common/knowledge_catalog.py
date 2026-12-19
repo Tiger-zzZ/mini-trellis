@@ -36,12 +36,15 @@ def _valid_target(root: Path, target: str) -> bool:
 
 
 def _parse_entry(text: str) -> tuple[str, str]:
-    link = re.fullmatch(r"\[([^\]]+)\]\((.+)\)", text)
+    link = re.fullmatch(r"\[([^\]]+)\]\((.+?)\)(?:\s+[—-]\s+(.+))?", text)
     if link:
-        reason, target = link.groups()
+        title, target, description = link.groups()
         if target.startswith("<") and target.endswith(">"):
             target = target[1:-1]
-        return target, reason.strip()
+        reason = title.strip()
+        if reason and description:
+            reason += f" — {description.strip()}"
+        return target, reason
     pair = re.fullmatch(r"`?(.+?\.mdx?)`?\s+[—-]\s+(.+)", text, re.IGNORECASE)
     return (pair[1], pair[2]) if pair else ("", "")
 

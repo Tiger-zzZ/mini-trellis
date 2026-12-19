@@ -28,7 +28,7 @@
 
 ## Carry the useful parts forward
 
-**New in v0.4.7.** Pi keeps instructions from other extensions, and Oh My Pi preserves separate prompt blocks. Both reuse the memory entry across turns. [Release notes](https://github.com/Tiger-zzZ/mini-trellis/blob/v0.4.7/docs/releases/v0.4.7.md)
+**New in v0.4.8.** Use `mini-trellis init --mcode` to add MiniMax Code. If the managed markers in `AGENTS.md` are damaged, refresh now stops before it can overwrite handwritten rules. [Release notes](https://github.com/Tiger-zzZ/mini-trellis/blob/v0.4.8/docs/releases/v0.4.8.md)
 
 | Capability | How you use it |
 | --- | --- |
@@ -84,7 +84,7 @@ The [installation guide](https://mini-trellis.github.io/install/) covers require
 
 ## Supported agents
 
-Claude Code · Codex · Cursor · Trae · OpenCode V1/V2 · Pi · OMP · Kiro · DeepSeek Harness · CodeBuddy · ZCode · Antigravity · Factory Droid
+Claude Code · Codex · Cursor · Trae · OpenCode V1/V2 · Pi · OMP · Kiro · DeepSeek Harness · MiniMax Code · CodeBuddy · ZCode · Antigravity · Factory Droid
 
 Combine init flags, such as `--claude --codex`. Native transcript readers support Claude Code, Codex, OpenCode V1, Pi, Factory Droid, and Antigravity. See [Agent setup](https://mini-trellis.github.io/agents/) for the knowledge entry, recording command, and setup steps for each tool.
 

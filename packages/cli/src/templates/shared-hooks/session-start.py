@@ -247,6 +247,9 @@ PROJECT_DIR_ENV = {
 def _detect_platform(input_data: dict) -> str | None:
     if _antigravity_install_dir() is not None:
         return "antigravity"
+    # mcode exports both CLAUDE_PROJECT_DIR and CODEX_PROJECT_DIR for compatibility.
+    if Path(__file__).parts[-3:] == (".minimax", "hooks", "session-start.py"):
+        return "minimax"
     if isinstance(input_data.get("cursor_version"), str):
         return "cursor"
     if ".trae" in Path(sys.argv[0]).parts or (
@@ -286,7 +289,7 @@ def _resolve_context_key(trellis_dir: Path, input_data: dict, platform: str | No
         sys.path.insert(0, str(scripts_dir))
     from common.active_task import resolve_context_key  # type: ignore[import-not-found]
 
-    return resolve_context_key(input_data, platform=platform, allow_environment_context=platform not in {"antigravity", "trae"})
+    return resolve_context_key(input_data, platform=platform, allow_environment_context=platform not in {"antigravity", "minimax", "trae"})
 
 
 def _persist_context_key_for_bash(context_key: str | None, env_name: str = "CLAUDE_ENV_FILE") -> None:
@@ -393,7 +396,7 @@ def _load_trellis_config(trellis_dir: Path, input_data: dict) -> tuple:
         task_pkg = None
         platform = _detect_platform(input_data)
         current = resolve_active_task(
-            repo_root, input_data, platform, allow_environment_context=platform != "antigravity",
+            repo_root, input_data, platform, allow_environment_context=platform not in {"antigravity", "minimax"},
         ).task_path
         if current:
             task_json = repo_root / current / "task.json"
@@ -650,6 +653,16 @@ def _main_impl():
         if project_dir is None:
             print("{}", flush=True)
             return
+    elif platform == "minimax":
+        project_dir = Path(__file__).absolute().parents[2].resolve()
+        native_dir = os.environ.get("MINIMAX_PROJECT_DIR")
+        if (
+            hook_input.get("hook_event_name") != "SessionStart"
+            or _workspace_dir(hook_input.get("cwd")) != project_dir
+            or (native_dir and _workspace_dir(native_dir) != project_dir)
+        ):
+            print("{}", flush=True)
+            return
     else:
         project_dir = None
         for var, env_platform in PROJECT_DIR_ENV.items():
@@ -680,7 +693,7 @@ def _main_impl():
             "hookEventName": hook_input.get("hookEventName", "SessionStart"),
         }
     context_key = _resolve_context_key(trellis_dir, hook_input, platform)
-    # Missing identity fails open. compact/clear/resume always deliver again.
+    # Missing identity fails open. Compact and clear always deliver again.
     context_dir = trellis_dir / ".runtime" / "context" / (platform or "unknown")
     status_path = None
     if context_key:
@@ -688,8 +701,8 @@ def _main_impl():
         status_path = context_dir / f"{context_hash}.json"
     if status_path and not status_path.resolve().is_relative_to(trellis_dir):
         status_path = None
-    if platform in {"antigravity", "trae"}:
-        if hook_input.get("hookEventName") == "PreInvocation":
+    if platform in {"antigravity", "minimax", "trae"}:
+        if platform == "antigravity" and hook_input.get("hookEventName") == "PreInvocation":
             if status_path is None or _pending_antigravity_checkpoint(
                 hook_input.get("transcriptPath"), _read_context_state(status_path)
             ) is None:
@@ -814,7 +827,7 @@ def _deliver_context(trellis_dir: Path, hook_input: dict, platform: str | None, 
     spec_index_paths = _collect_spec_index_paths(trellis_dir, allowed_pkgs)
     if platform in {"codex", "zcode"}:
         remember_command = "$mini-trellis-remember"
-    elif platform in {"kiro", "antigravity", "droid", "trae"}:
+    elif platform in {"kiro", "antigravity", "droid", "minimax", "trae"}:
         remember_command = "/mini-trellis-remember"
     elif platform in {"cursor", "codebuddy"}:
         remember_command = "mini-trellis-remember"
@@ -845,9 +858,10 @@ mini-trellis SessionStart context. Orient from journal, spec, and research.
         f"On a confirmed or corrected rule, run `{remember_command}` unless asked not to save.\n"
     )
 
-    if source == "compact" and platform in {"cursor", "codebuddy", "zcode", "kiro", "trae"}:
+    if source == "compact" and platform in {"cursor", "codebuddy", "zcode", "kiro", "minimax", "trae"}:
+        host = "MiniMax Code" if platform == "minimax" else platform.title()
         output.write(
-            f"This SessionStart follows compact. {platform.title()} conversation history is not read. "
+            f"This SessionStart follows compact. {host} conversation history is not read. "
             "Use `mini-trellis mem recall <query>` then `mini-trellis mem read <ref>` for project notes. "
             f"Record durable decisions that were not saved yet with `{remember_command}`.\n"
         )
@@ -901,7 +915,11 @@ Context loaded. Use journal, spec, research, and `mini-trellis mem` on demand. S
         return
 
     state = {**metadata, "source": source, "content_hash": content_hash}
-    if source == "startup" and context_key and previous.get("source") == source and previous.get("content_hash") == content_hash:
+    # mcode replays the previous hook context when resuming the same session.
+    replay = source == "startup" and previous.get("source") == source
+    if platform == "minimax":
+        replay = source in {"startup", "resume"}
+    if replay and context_key and previous.get("content_hash") == content_hash:
         if state != previous:
             _save_context_state(status_path, state)
         _write_runtime_status(trellis_dir, platform, "deduped", output_chars=0, context_key=context_key, content_hash=content_hash, source=source)
@@ -914,7 +932,7 @@ Context loaded. Use journal, spec, research, and `mini-trellis mem` on demand. S
     else:
         result = {
             # Claude Code / Qoder / CodeBuddy / Droid / Gemini / Copilot / Trae /
-            # ZCode format.
+            # MiniMax Code / ZCode format.
             "hookSpecificOutput": {
                 "hookEventName": "SessionStart",
                 "additionalContext": context_text,
@@ -924,7 +942,7 @@ Context loaded. Use journal, spec, research, and `mini-trellis mem` on demand. S
         # Codex's SessionStart contract accepts the nested shape above; leaving the
         # extra field out there avoids an ambiguous duplicate. ZCode already had
         # the same exception for its own parser.
-        if platform not in {"codex", "zcode", "codebuddy", "droid", "trae"}:
+        if platform not in {"codex", "zcode", "codebuddy", "droid", "minimax", "trae"}:
             result["additional_context"] = context_text
         # Droid otherwise prints the whole injected context in the chat view at
         # every startup; the detailed transcript still keeps it.
@@ -943,7 +961,7 @@ if __name__ == "__main__":
     except Exception as exc:
         platform = _detect_platform({})
         project_path = _LAST_PROJECT_DIR
-        if platform != "antigravity":
+        if platform not in {"antigravity", "minimax"}:
             project = os.environ.get("CLAUDE_PROJECT_DIR") or os.environ.get("CODEX_PROJECT_DIR")
             if project:
                 project_path = Path(_normalize_windows_shell_path(project)).resolve()

@@ -30,6 +30,8 @@ mini-trellis doctor
 
 已记录的旧模板正常更新时直接完成。本地改动或缺失旧版本记录导致内容冲突时，refresh 列出文件并统一询问 `[y/N]`。输入 `Y` 覆盖列出的文件并完成更新；输入 `N`、直接回车或遇到 EOF，项目保持原样。共享 JSON 配置按结构合并，`AGENTS.md` 保留托管区块之外的说明，项目知识继续保留。清单缺失或损坏时，也可通过同一次确认重新生成。
 
+若 `doctor` 在 `instructions` 项报告标记错误，`refresh` 会停止，无法用 `Y` 覆盖。先备份 `AGENTS.md`，对照历史版本，让文件只保留一对按顺序排列的 `<!-- TRELLIS:START -->` 和 `<!-- TRELLIS:END -->`，且只包住 mini-trellis 的说明。旧版若已追加第二个块，请把两个起始标记之间的手写规则移到块外。确认规则完整后再运行 `mini-trellis refresh --dry-run`。如果两种标记都不存在，刷新会追加管理块。
+
 `refresh --dry-run` 预览更新。需要确认覆盖时，`--json` 或非交互运行会列出相关文件并返回退出码 1；在终端运行 `mini-trellis refresh` 即可确认并完成这些更新。没有内容冲突的更新直接完成。
 
 ## 添加 Agent

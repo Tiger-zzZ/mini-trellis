@@ -633,8 +633,9 @@ organize selected history:
   supplied Markdown/text exports into existing project documents.
   context is an excerpt; extract is unbounded (redirect large sessions to a
   temporary file and read bounded pages). No automatic history scan or commit.
-  Native history: Claude, Codex, OpenCode V1, Pi, Droid, Antigravity. OpenCode V2, CodeBuddy,
-  Cursor and DeepSeek Harness raw history are not parsed.
+  Native history: Claude, Codex, OpenCode V1, Pi, Droid, Antigravity.
+  OpenCode V2, CodeBuddy, Cursor and DeepSeek Harness raw history is not parsed.
+  For MiniMax Code, use /export and give the Markdown file to the skill.
 `);
 }
 
