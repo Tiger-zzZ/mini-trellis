@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.4.8 — Unreleased
+## v0.4.8 — 2026-12-19
 
 - Add MiniMax Code project skills and an opt-in SessionStart hook with `init --mcode` and `refresh --mcode`. The hook supplies a short project overview once enabled in MiniMax Code. Init and doctor warn when `CLAUDE.md` takes precedence over `AGENTS.md`.
 - Keep catalog entries such as `[Title](path.md) — when to read it` visible at session start. Both the link title and its description appear in the overview.
