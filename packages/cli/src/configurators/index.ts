@@ -16,6 +16,7 @@ import { collectOpenCodeTemplates, configureOpenCode } from "./opencode.js";
 import { collectCodexTemplates, configureCodex } from "./codex.js";
 import { collectPiTemplates, collectOmpTemplates } from "./pi.js";
 import { collectDshTemplates } from "./dsh.js";
+import { collectMiniMaxTemplates, MINIMAX_FILES } from "./minimax.js";
 import { collectCursorTemplates } from "./cursor.js";
 import { collectTraeTemplates } from "./trae.js";
 import { readTraeHooksIssue } from "../utils/trae-hooks.js";
@@ -78,6 +79,7 @@ const PLATFORM_FUNCTIONS: Record<AITool, PlatformFunctions> = {
   pi: fromTemplates(collectPiTemplates),
   omp: fromTemplates(collectOmpTemplates),
   dsh: fromTemplates(collectDshTemplates),
+  minimax: fromTemplates(collectMiniMaxTemplates),
   cursor: fromTemplates(collectCursorTemplates),
   trae: fromTemplates(collectTraeTemplates),
   codebuddy: fromTemplates(collectCodeBuddyTemplates),
@@ -126,6 +128,7 @@ const DETECT_FILES: Record<AITool, string[]> = {
     ".omp/skills/mini-trellis-session-insight/SKILL.md",
   ],
   dsh: [".dsh/skills/mini-trellis-remember/SKILL.md"],
+  minimax: MINIMAX_FILES,
   cursor: [".cursor/hooks.json", ".cursor/hooks/session-start.py"],
   trae: [
     ".trae/hooks/session-start.py",
@@ -244,6 +247,9 @@ export function resolvePlatformOptions(
   }
   if (platforms.includes("omp")) {
     assertProjectTemplatePaths(cwd, collectOmpTemplates());
+  }
+  if (platforms.includes("minimax")) {
+    assertProjectTemplatePaths(cwd, collectMiniMaxTemplates());
   }
   if (platforms.includes("antigravity")) {
     assertProjectTemplatePaths(cwd, collectAntigravityTemplates());

@@ -15,6 +15,7 @@ import {
 } from "../utils/managed-manifest.js";
 import {
   assertSafeManagedPath,
+  lstatIfPresent,
   ManagedAssetConflict,
 } from "../utils/managed-path-safety.js";
 import type { TemplateContext } from "../types/ai-tools.js";
@@ -544,6 +545,7 @@ export function assertProjectTemplatePaths(
       relative.startsWith(".zcode/") ||
       relative.startsWith(".kiro/") ||
       relative.startsWith(".omp/") ||
+      relative.startsWith(".minimax/") ||
       relative.startsWith(".factory/") ||
       relative.startsWith(`${PATHS.SCRIPTS}/`) ||
       (antigravity &&
@@ -556,7 +558,16 @@ export function assertProjectTemplatePaths(
   const root = realpathSync(cwd);
   for (const relative of paths) {
     try {
-      assertSafeManagedPath(root, relative, { followLeaf: true });
+      const file = assertSafeManagedPath(root, relative, { followLeaf: true });
+      if (
+        relative.startsWith(".minimax/skills/") &&
+        relative.endsWith("/SKILL.md") &&
+        lstatIfPresent(file)?.isSymbolicLink()
+      ) {
+        throw new Error(
+          "MiniMax Code ignores symlinked SKILL.md files. Use a regular file or link the skill directory within this project.",
+        );
+      }
     } catch (error) {
       throw new ManagedAssetConflict(
         relative,

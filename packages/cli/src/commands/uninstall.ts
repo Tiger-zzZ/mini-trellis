@@ -1,6 +1,6 @@
 /**
  * Remove files written by mini-trellis init, plus `.trellis/`.
- * Ownership is the current platform template map, not a hash manifest.
+ * Use the current platform template map and preserve skipped MiniMax skills.
  */
 
 import { execFileSync } from "node:child_process";
@@ -11,6 +11,7 @@ import chalk from "chalk";
 import inquirer from "inquirer";
 
 import { resolveDroidHooksPath } from "../utils/droid-hooks.js";
+import { readManifest } from "../utils/managed-manifest.js";
 import { DIR_NAMES } from "../constants/paths.js";
 import {
   collectPlatformTemplates,
@@ -29,6 +30,7 @@ import {
 import { installedOpenCodeVersions } from "../utils/opencode-version.js";
 import {
   assertSafeManagedPath,
+  lstatIfPresent,
   ManagedAssetConflict,
 } from "../utils/managed-path-safety.js";
 import {
@@ -120,6 +122,7 @@ function collectOwnedPaths(cwd: string): Record<string, string> {
   const hashes: Record<string, string> = {};
   hashes[FILE_NAMES_AGENTS] = "";
   const platforms = getConfiguredPlatforms(cwd);
+  const miniMaxFiles = platforms.has("minimax") ? readManifest(cwd).files : {};
   for (const id of platforms) {
     if (id === "antigravity") {
       const registration = readAntigravityRegistration(cwd);
@@ -144,12 +147,20 @@ function collectOwnedPaths(cwd: string): Record<string, string> {
           id === "zcode" ||
           id === "kiro" ||
           id === "trae" ||
+          id === "minimax" ||
           id === "antigravity" ||
           id === "droid"
-        )
-          assertSafeManagedPath(fs.realpathSync(cwd), rel, {
+        ) {
+          const file = assertSafeManagedPath(fs.realpathSync(cwd), rel, {
             followLeaf: true,
           });
+          // Preserve skipped skills and links that replaced installed files.
+          if (
+            id === "minimax" &&
+            (!miniMaxFiles[rel] || lstatIfPresent(file)?.isSymbolicLink())
+          )
+            continue;
+        }
         hashes[rel] = "";
       }
     }

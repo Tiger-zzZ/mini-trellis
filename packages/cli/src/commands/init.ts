@@ -10,6 +10,7 @@ import {
   ensureTrellisGitignore,
 } from "../configurators/workflow.js";
 import { needsTrellisMigration } from "./migrate.js";
+import { miniMaxInstructionIssue } from "../configurators/minimax.js";
 import {
   getInitToolChoices,
   resolveCliFlag,
@@ -226,6 +227,7 @@ export interface InitOptions {
   pi?: boolean;
   omp?: boolean;
   dsh?: boolean;
+  minimax?: boolean;
   cursor?: boolean;
   trae?: boolean;
   codebuddy?: boolean;
@@ -451,7 +453,18 @@ async function handleReinit(
   await createRootFiles(cwd);
   if (platformsToAdd.includes("antigravity")) printAntigravityHint();
   if (platformsToAdd.includes("trae")) printTraeHint();
+  if (platformsToAdd.includes("minimax")) printMiniMaxHint(cwd);
   return true;
+}
+
+function printMiniMaxHint(cwd: string): void {
+  console.log(
+    chalk.gray(
+      "  Start a new mcode session in this project. Check /skills and record with /mini-trellis-remember.",
+    ),
+  );
+  const issue = miniMaxInstructionIssue(cwd);
+  if (issue) console.log(chalk.yellow(`  ${issue}`));
 }
 
 function printTraeHint(): void {
@@ -628,6 +641,7 @@ export async function init(options: InitOptions): Promise<void> {
   console.log(chalk.green("\n✓ mini-trellis initialized."));
   if (tools.includes("antigravity")) printAntigravityHint();
   if (tools.includes("trae")) printTraeHint();
+  if (tools.includes("minimax")) printMiniMaxHint(cwd);
   const recordCommands: string[] = [];
   if (tools.includes("claude") || tools.includes("opencode")) {
     recordCommands.push("/mini-trellis:remember");

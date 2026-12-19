@@ -12,7 +12,14 @@ import {
   readAntigravityRegistration,
 } from "../utils/antigravity-hooks.js";
 import { AI_TOOLS, type AITool } from "../types/ai-tools.js";
-import { getConfiguredPlatforms } from "../configurators/index.js";
+import {
+  getConfiguredPlatforms,
+  resolvePlatformOptions,
+} from "../configurators/index.js";
+import {
+  MINIMAX_FILES,
+  miniMaxInstructionIssue,
+} from "../configurators/minimax.js";
 import { needsTrellisMigration } from "./migrate.js";
 import { readAgentsBlock } from "../utils/managed-paths.js";
 import { ManagedAssetConflict } from "../utils/managed-path-safety.js";
@@ -128,6 +135,7 @@ const PLATFORM_CHECKS: Record<AITool, string[]> = {
     ".dsh/skills/mini-trellis-session-insight/SKILL.md",
     ".dsh/skills/mini-trellis-remember/SKILL.md",
   ],
+  minimax: MINIMAX_FILES,
   cursor: [".cursor/hooks/session-start.py", ".cursor/hooks.json"],
   trae: [
     TRAE_SESSION_START,
@@ -158,7 +166,7 @@ const PLATFORM_CHECKS: Record<AITool, string[]> = {
   ],
 };
 
-const TRIGGER_MARKERS: Record<AITool, [string, string]> = {
+const TRIGGER_MARKERS: Record<Exclude<AITool, "minimax">, [string, string]> = {
   antigravity: [ANTIGRAVITY_SESSION_HOOK, "injectSteps"],
   droid: [DROID_SESSION_HOOK, "additionalContext"],
   "claude-code": [".claude/hooks/session-start.py", "additional_context"],
@@ -329,18 +337,37 @@ export function buildDoctorReport(cwd: string): DoctorReport {
         : PLATFORM_CHECKS[platform];
     const present = files.filter(exists);
     if (present.length === 0) continue;
+    if (platform === "minimax") {
+      try {
+        resolvePlatformOptions(cwd, [platform]);
+      } catch (error) {
+        if (!(error instanceof ManagedAssetConflict)) throw error;
+        checks.push({ name: platform, level: "error", detail: error.message });
+        continue;
+      }
+    }
     const complete = present.length === files.length;
     checks.push({
       level: complete ? "ok" : "warn",
       name: platform,
       detail: complete
-        ? platform === "dsh"
-          ? "DeepSeek Harness skills are present"
+        ? !AI_TOOLS[platform].templateContext.hasHooks
+          ? `${AI_TOOLS[platform].name} skills are present`
           : platform === "droid"
             ? "Factory Droid startup script and skills are present"
             : `${AI_TOOLS[platform].name} hook and config are present`
         : `${AI_TOOLS[platform].name} is partially configured (${present.length}/${files.length} files)`,
     });
+    if (platform === "minimax") {
+      const issue = miniMaxInstructionIssue(cwd);
+      if (issue)
+        checks.push({
+          name: "minimax-instructions",
+          level: "warn",
+          detail: issue,
+        });
+      continue;
+    }
     if (platform === "codebuddy" && exists(".codebuddy/settings.json")) {
       const issue = readCodeBuddySettingsIssue(
         path.join(cwd, ".codebuddy/settings.json"),
