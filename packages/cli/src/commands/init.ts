@@ -11,6 +11,7 @@ import {
 } from "../configurators/workflow.js";
 import { needsTrellisMigration } from "./migrate.js";
 import { miniMaxInstructionIssue } from "../configurators/minimax.js";
+import { MINIMAX_HOOK_HINT } from "../utils/minimax-hooks.js";
 import {
   getInitToolChoices,
   resolveCliFlag,
@@ -460,7 +461,7 @@ async function handleReinit(
 function printMiniMaxHint(cwd: string): void {
   console.log(
     chalk.gray(
-      "  Start a new mcode session in this project. Check /skills and record with /mini-trellis-remember.",
+      `  ${MINIMAX_HOOK_HINT}\n  Check /skills and record with /mini-trellis-remember even if hooks are off.`,
     ),
   );
   const issue = miniMaxInstructionIssue(cwd);

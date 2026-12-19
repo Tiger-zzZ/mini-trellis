@@ -16,7 +16,7 @@ All listed integrations can use project Markdown. Startup delivery, raw conversa
 | Oh My Pi (OMP) | `--omp` | Native extension and command | — | Saved project documents |
 | Kiro CLI V3 / IDE 1.x | `--kiro` | SessionStart and skills | — | Saved project documents |
 | DeepSeek Harness | `--dsh` | Instructions and skills | — | Saved project documents |
-| MiniMax Code | `--minimax` | Instructions and skills | — | Saved project documents |
+| MiniMax Code | `--minimax` | Skills and opt-in SessionStart | — | Saved project documents |
 | CodeBuddy CLI / IDE | `--codebuddy` | SessionStart and skills | — | Saved project documents |
 | ZCode | `--zcode` | SessionStart, after trust | — | Saved project documents |
 | Google Antigravity | `--antigravity` | SessionStart and skills | Yes | Current session / boundary |
@@ -266,11 +266,15 @@ mini-trellis doctor
 mcode
 ```
 
-Run these commands from the project root. To add MiniMax Code to an existing project, use `mini-trellis init --minimax`. Both init and refresh accept `--mcode` as an alias.
+Run these commands from the project root. To add MiniMax Code to an existing project, use `mini-trellis init --minimax`.
 
 mini-trellis maintains project instructions in `AGENTS.md` and installs three skills in [MiniMax Code's project skill directory](https://github.com/MiniMax-AI/minimax-code/blob/main/docs/tui-capabilities.md#skill-directory-links) at `.minimax/skills/`. Start a new session and check `/skills`. Save decisions with `/mini-trellis-remember`, maintain contracts with `/mini-trellis-update-spec`, and use `/mini-trellis-session-insight` to find project knowledge or organize Markdown from `/export`.
 
-mini-trellis supports skill directory links that stay inside the project. Each `SKILL.md` must be a regular file. This integration does not install a SessionStart plugin, change user settings, or read MiniMax's private conversation store.
+For automatic context, review `.minimax/hooks/session-start.py` and its entry in `.minimax/hooks.json`. In a client with project hook settings, enable the project and `mini-trellis-session-start`, then start a fresh `mcode` session from the project root. [MiniMax Code controls both switches](https://github.com/MiniMax-AI/minimax-code/blob/83d6ef829e74471eef2ab0adfac9fad361c71967/packages/local-runtime-v2/src/service/hook-config/turn-hook-source.ts#L174-L202). If your client has no such controls, project instructions and all three skills still work. mini-trellis leaves user settings unchanged.
+
+SessionStart sends a short project overview and catalog. When you resume a session, the hook skips an unchanged overview. After compaction or a clear, it sends the overview again. `mini-trellis doctor` checks registration and reports the last observed execution. The host still controls whether the hook can run in the next session.
+
+Link skill directories only to a dedicated location inside the project. Keep them separate from other agents' configuration directories, and use a regular file for each `SKILL.md`. History review uses exported conversations and leaves MiniMax Code's private conversation store untouched.
 
 When the same directory has a non-empty `CLAUDE.md`, [mcode reads it first](https://github.com/MiniMax-AI/minimax-code/blob/v0.8.5/packages/local-runtime-v2/src/service/turn-system/agent-host/preparation/static-prompt-reader.ts#L183-L192). Make sure it tells the agent to read the mini-trellis instructions in `AGENTS.md`. Init and `doctor` flag this case and leave `CLAUDE.md` untouched.
 

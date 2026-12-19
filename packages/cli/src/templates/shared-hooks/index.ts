@@ -24,6 +24,7 @@ export type SharedHookPlatform =
   | "claude"
   | "codex"
   | "cursor"
+  | "minimax"
   | "trae"
   | "codebuddy"
   | "zcode"
@@ -38,6 +39,7 @@ export const SHARED_HOOKS_BY_PLATFORM: Record<
   claude: ["session-start.py"],
   codex: ["session-start.py"],
   cursor: ["session-start.py"],
+  minimax: ["session-start.py"],
   trae: ["session-start.py"],
   codebuddy: ["session-start.py"],
   zcode: ["session-start.py"],

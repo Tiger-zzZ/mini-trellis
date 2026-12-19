@@ -58,6 +58,7 @@ _KNOWN_PLATFORMS = {
     "zcode",
     "snow",
     "dsh",
+    "minimax",
 }
 
 # Every name below records how it was checked. Do NOT add a name by analogy

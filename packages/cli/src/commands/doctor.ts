@@ -12,12 +12,14 @@ import {
   readAntigravityRegistration,
 } from "../utils/antigravity-hooks.js";
 import { AI_TOOLS, type AITool } from "../types/ai-tools.js";
+import { getConfiguredPlatforms } from "../configurators/index.js";
 import {
-  getConfiguredPlatforms,
-  resolvePlatformOptions,
-} from "../configurators/index.js";
+  MINIMAX_HOOKS_PATH,
+  MINIMAX_HOOK_HINT,
+  MINIMAX_SESSION_START,
+} from "../utils/minimax-hooks.js";
 import {
-  MINIMAX_FILES,
+  checkMiniMaxProject,
   miniMaxInstructionIssue,
 } from "../configurators/minimax.js";
 import { needsTrellisMigration } from "./migrate.js";
@@ -107,7 +109,7 @@ function recordingCheck(cwd: string): DoctorCheck {
   }
 }
 
-const PLATFORM_CHECKS: Record<AITool, string[]> = {
+const PLATFORM_CHECKS: Record<Exclude<AITool, "minimax">, string[]> = {
   antigravity: [
     ANTIGRAVITY_HOOKS_PATH,
     ANTIGRAVITY_SESSION_HOOK,
@@ -135,7 +137,6 @@ const PLATFORM_CHECKS: Record<AITool, string[]> = {
     ".dsh/skills/mini-trellis-session-insight/SKILL.md",
     ".dsh/skills/mini-trellis-remember/SKILL.md",
   ],
-  minimax: MINIMAX_FILES,
   cursor: [".cursor/hooks/session-start.py", ".cursor/hooks.json"],
   trae: [
     TRAE_SESSION_START,
@@ -166,7 +167,8 @@ const PLATFORM_CHECKS: Record<AITool, string[]> = {
   ],
 };
 
-const TRIGGER_MARKERS: Record<Exclude<AITool, "minimax">, [string, string]> = {
+const TRIGGER_MARKERS: Record<AITool, [string, string]> = {
+  minimax: [MINIMAX_SESSION_START, "additionalContext"],
   antigravity: [ANTIGRAVITY_SESSION_HOOK, "injectSteps"],
   droid: [DROID_SESSION_HOOK, "additionalContext"],
   "claude-code": [".claude/hooks/session-start.py", "additional_context"],
@@ -331,21 +333,34 @@ export function buildDoctorReport(cwd: string): DoctorReport {
         checks.push({ name: "kiro-config", level: "error", detail: issue });
     }
     const openCodeVersion = openCodeVersions[0] ?? "1";
-    const files =
-      platform === "opencode"
-        ? [OPENCODE_ENTRIES[openCodeVersion]]
-        : PLATFORM_CHECKS[platform];
-    const present = files.filter(exists);
-    if (present.length === 0) continue;
+    let files: string[];
     if (platform === "minimax") {
+      if (!platforms.includes(platform)) continue;
       try {
-        resolvePlatformOptions(cwd, [platform]);
+        const project = checkMiniMaxProject(cwd);
+        files = project.files;
+        if (!project.registered && exists(MINIMAX_HOOKS_PATH)) {
+          checks.push({
+            name: "minimax-config",
+            level: "error",
+            detail:
+              "SessionStart is not registered. Run mini-trellis refresh --minimax",
+          });
+          continue;
+        }
       } catch (error) {
         if (!(error instanceof ManagedAssetConflict)) throw error;
         checks.push({ name: platform, level: "error", detail: error.message });
         continue;
       }
+    } else {
+      files =
+        platform === "opencode"
+          ? [OPENCODE_ENTRIES[openCodeVersion]]
+          : PLATFORM_CHECKS[platform];
     }
+    const present = files.filter(exists);
+    if (present.length === 0) continue;
     const complete = present.length === files.length;
     checks.push({
       level: complete ? "ok" : "warn",
@@ -366,7 +381,6 @@ export function buildDoctorReport(cwd: string): DoctorReport {
           level: "warn",
           detail: issue,
         });
-      continue;
     }
     if (platform === "codebuddy" && exists(".codebuddy/settings.json")) {
       const issue = readCodeBuddySettingsIssue(
@@ -477,15 +491,17 @@ export function buildDoctorReport(cwd: string): DoctorReport {
               ? "no real hook execution observed; ensure Codex trusts this project, then use /hooks to review/trust the project hook and start a new session"
               : platform === "cursor"
                 ? "no real local hook execution observed; Cursor-managed cloud agents do not run sessionStart"
-                : platform === "trae"
-                  ? "no hook execution observed; trust the project and enable its hooks in Trae Settings > Hooks, then start a new session"
-                  : platform === "zcode"
-                    ? "no hook execution observed; review/trust the project hook in ZCode, then start a new session. Config presence does not prove trust or model delivery"
-                    : platform === "antigravity"
-                      ? "no hook execution observed; check /hooks in agy or Customizations in the desktop host, then start a new session"
-                      : platform === "droid"
-                        ? "no hook execution observed; start droid from the project root, check /hooks, then start a new session"
-                        : "no real hook execution observed; run one host session",
+                : platform === "minimax"
+                  ? `no hook execution observed. ${MINIMAX_HOOK_HINT} Skills work with hooks off.`
+                  : platform === "trae"
+                    ? "no hook execution observed; trust the project and enable its hooks in Trae Settings > Hooks, then start a new session"
+                    : platform === "zcode"
+                      ? "no hook execution observed; review/trust the project hook in ZCode, then start a new session. Config presence does not prove trust or model delivery"
+                      : platform === "antigravity"
+                        ? "no hook execution observed; check /hooks in agy or Customizations in the desktop host, then start a new session"
+                        : platform === "droid"
+                          ? "no hook execution observed; start droid from the project root, check /hooks, then start a new session"
+                          : "no real hook execution observed; run one host session",
         });
       } else if (
         runtime.last_status === "ok" ||

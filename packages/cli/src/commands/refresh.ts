@@ -51,6 +51,11 @@ import { writeFileAtomic } from "../utils/atomic-write.js";
 import { readCursorHooksConfigIssue } from "../utils/cursor-hooks-config.js";
 import { mergeTraeHooks } from "../utils/trae-hooks.js";
 import {
+  MINIMAX_HOOKS_PATH,
+  mergeMiniMaxHooks,
+  writeMiniMaxHooks,
+} from "../utils/minimax-hooks.js";
+import {
   ANTIGRAVITY_HOOKS_PATH,
   mergeAntigravityHooks,
   writeAntigravityHooks,
@@ -99,6 +104,7 @@ const JSON_PATHS = new Set([
   ".claude/settings.json",
   ".codex/hooks.json",
   ".cursor/hooks.json",
+  MINIMAX_HOOKS_PATH,
   ".trae/hooks.json",
   ".pi/settings.json",
   ".codebuddy/settings.json",
@@ -121,6 +127,10 @@ function renderedJsonMerge(
   if (!fs.existsSync(filePath)) return "merge";
   try {
     const current = fs.readFileSync(filePath, "utf8");
+    if (relative === MINIMAX_HOOKS_PATH)
+      return mergeMiniMaxHooks(current, content) === current
+        ? "unchanged"
+        : "merge";
     if (relative === ANTIGRAVITY_HOOKS_PATH)
       return mergeAntigravityHooks(current, content, manifest) === current
         ? "unchanged"
@@ -375,6 +385,10 @@ function applyRefresh(cwd: string, report: RefreshReport): void {
     }
     if (!content || item.action === "unchanged" || item.action === "conflict")
       continue;
+    if (item.path === MINIMAX_HOOKS_PATH) {
+      writeMiniMaxHooks(filePath, content);
+      continue;
+    }
     if (item.path === ANTIGRAVITY_HOOKS_PATH) {
       writeAntigravityHooks(filePath, content);
       continue;

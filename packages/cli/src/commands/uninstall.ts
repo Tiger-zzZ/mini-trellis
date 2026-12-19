@@ -11,8 +11,10 @@ import chalk from "chalk";
 import inquirer from "inquirer";
 
 import { resolveDroidHooksPath } from "../utils/droid-hooks.js";
-import { readManifest } from "../utils/managed-manifest.js";
+import { hashFile, readManifest } from "../utils/managed-manifest.js";
+import { MINIMAX_HOOKS_PATH } from "../utils/minimax-hooks.js";
 import { DIR_NAMES } from "../constants/paths.js";
+import { assertHostTemplatePath } from "../configurators/shared.js";
 import {
   collectPlatformTemplates,
   getConfiguredPlatforms,
@@ -29,7 +31,6 @@ import {
 } from "../utils/managed-removal.js";
 import { installedOpenCodeVersions } from "../utils/opencode-version.js";
 import {
-  assertSafeManagedPath,
   lstatIfPresent,
   ManagedAssetConflict,
 } from "../utils/managed-path-safety.js";
@@ -151,13 +152,16 @@ function collectOwnedPaths(cwd: string): Record<string, string> {
           id === "antigravity" ||
           id === "droid"
         ) {
-          const file = assertSafeManagedPath(fs.realpathSync(cwd), rel, {
-            followLeaf: true,
-          });
-          // Preserve skipped skills and links that replaced installed files.
+          const file = assertHostTemplatePath(fs.realpathSync(cwd), rel);
+          // The shared hooks.json can contain user entries. Its scrubber
+          // removes our registration only when the script is ours to remove.
           if (
             id === "minimax" &&
-            (!miniMaxFiles[rel] || lstatIfPresent(file)?.isSymbolicLink())
+            (lstatIfPresent(file)?.isSymbolicLink() ||
+              (rel !== MINIMAX_HOOKS_PATH &&
+                (!miniMaxFiles[rel] ||
+                  (fs.existsSync(file) &&
+                    hashFile(file) !== miniMaxFiles[rel]))))
           )
             continue;
         }

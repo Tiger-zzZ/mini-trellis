@@ -16,7 +16,8 @@ import { collectOpenCodeTemplates, configureOpenCode } from "./opencode.js";
 import { collectCodexTemplates, configureCodex } from "./codex.js";
 import { collectPiTemplates, collectOmpTemplates } from "./pi.js";
 import { collectDshTemplates } from "./dsh.js";
-import { collectMiniMaxTemplates, MINIMAX_FILES } from "./minimax.js";
+import { checkMiniMaxProject, collectMiniMaxTemplates } from "./minimax.js";
+import { MINIMAX_SESSION_START } from "../utils/minimax-hooks.js";
 import { collectCursorTemplates } from "./cursor.js";
 import { collectTraeTemplates } from "./trae.js";
 import { readTraeHooksIssue } from "../utils/trae-hooks.js";
@@ -128,7 +129,13 @@ const DETECT_FILES: Record<AITool, string[]> = {
     ".omp/skills/mini-trellis-session-insight/SKILL.md",
   ],
   dsh: [".dsh/skills/mini-trellis-remember/SKILL.md"],
-  minimax: MINIMAX_FILES,
+  // A user's hooks.json alone does not identify a mini-trellis install.
+  minimax: [
+    MINIMAX_SESSION_START,
+    ".minimax/skills/mini-trellis-remember/SKILL.md",
+    ".minimax/skills/mini-trellis-session-insight/SKILL.md",
+    ".minimax/skills/mini-trellis-update-spec/SKILL.md",
+  ],
   cursor: [".cursor/hooks.json", ".cursor/hooks/session-start.py"],
   trae: [
     ".trae/hooks/session-start.py",
@@ -249,7 +256,7 @@ export function resolvePlatformOptions(
     assertProjectTemplatePaths(cwd, collectOmpTemplates());
   }
   if (platforms.includes("minimax")) {
-    assertProjectTemplatePaths(cwd, collectMiniMaxTemplates());
+    checkMiniMaxProject(cwd);
   }
   if (platforms.includes("antigravity")) {
     assertProjectTemplatePaths(cwd, collectAntigravityTemplates());

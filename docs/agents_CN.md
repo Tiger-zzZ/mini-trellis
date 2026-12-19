@@ -17,7 +17,7 @@
 | Oh My Pi (OMP) | `--omp` | 原生扩展与命令 | — | 已保存的项目文档 |
 | Kiro CLI V3 / IDE 1.x | `--kiro` | SessionStart 与技能 | — | 已保存的项目文档 |
 | DeepSeek Harness | `--dsh` | 项目说明与技能 | — | 已保存的项目文档 |
-| MiniMax Code | `--minimax` | 项目说明与技能 | — | 已保存的项目文档 |
+| MiniMax Code | `--minimax` | 技能与可选的 SessionStart | — | 已保存的项目文档 |
 | CodeBuddy CLI / IDE | `--codebuddy` | SessionStart 与技能 | — | 已保存的项目文档 |
 | ZCode | `--zcode` | 信任后的 SessionStart | — | 已保存的项目文档 |
 | Google Antigravity | `--antigravity` | SessionStart 与技能 | 支持 | 当前会话与压缩边界 |
@@ -270,11 +270,15 @@ mini-trellis doctor
 mcode
 ```
 
-在项目根目录运行。已有 mini-trellis 的项目用 `mini-trellis init --minimax` 增加支持。初始化和刷新也接受 `--mcode`。
+在项目根目录运行。已有 mini-trellis 的项目用 `mini-trellis init --minimax` 增加支持。
 
 mini-trellis 在 `AGENTS.md` 中维护项目说明，并在 [MiniMax Code 的项目技能目录](https://github.com/MiniMax-AI/minimax-code/blob/main/docs/tui-capabilities.md#skill-directory-links) `.minimax/skills/` 安装三项技能。开启新会话后用 `/skills` 查看。用 `/mini-trellis-remember` 保存决定、`/mini-trellis-update-spec` 维护规范、`/mini-trellis-session-insight` 查找项目知识或整理 `/export` 导出的 Markdown。
 
-mini-trellis 可以将技能写入链接到项目内部的目录。`SKILL.md` 本身必须是普通文件。此集成不安装 SessionStart 插件，不改用户配置，也不直接读取 MiniMax 的本地对话库。
+若要自动注入，请先审查 `.minimax/hooks/session-start.py` 和 `.minimax/hooks.json` 中的对应配置。在提供项目 Hook 设置的客户端里启用当前项目和 `mini-trellis-session-start`，再从项目根目录启动新的 `mcode` 会话。[这两项授权由 MiniMax Code 管理](https://github.com/MiniMax-AI/minimax-code/blob/83d6ef829e74471eef2ab0adfac9fad361c71967/packages/local-runtime-v2/src/service/hook-config/turn-hook-source.ts#L174-L202)。如果客户端没有相应开关，项目说明和三项技能仍然可用。mini-trellis 会保留原有用户设置。
+
+SessionStart 发送简短的项目概况和知识目录。恢复同一会话时，内容没变就跳过，压缩或清空后重新发送。`mini-trellis doctor` 会检查注册情况并报告最近一次执行记录。下次会话能否执行，取决于宿主当前的授权。
+
+技能目录可以链接到项目内的独立目录，请避开其他 Agent 的配置目录。`SKILL.md` 本身必须是普通文件。历史整理使用导出文件，不直接读取 MiniMax Code 的本地对话库。
 
 同一目录中有非空的 `CLAUDE.md` 时，mcode 会[优先读取它](https://github.com/MiniMax-AI/minimax-code/blob/v0.8.5/packages/local-runtime-v2/src/service/turn-system/agent-host/preparation/static-prompt-reader.ts#L183-L192)。请在该文件中提示 Agent 读取 `AGENTS.md` 里的 mini-trellis 说明。初始化和 `doctor` 会提示这一情况，保留原文件。
 

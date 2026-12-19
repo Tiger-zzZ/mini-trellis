@@ -6,7 +6,7 @@
  */
 
 import { existsSync, realpathSync } from "node:fs";
-import { PATHS } from "../constants/paths.js";
+import { DIR_NAMES, PATHS } from "../constants/paths.js";
 import { writeFileAtomic } from "../utils/atomic-write.js";
 import {
   hashContent,
@@ -18,7 +18,7 @@ import {
   lstatIfPresent,
   ManagedAssetConflict,
 } from "../utils/managed-path-safety.js";
-import type { TemplateContext } from "../types/ai-tools.js";
+import { AI_TOOLS, type TemplateContext } from "../types/ai-tools.js";
 import {
   ANTIGRAVITY_HOOKS_PATH,
   ANTIGRAVITY_SESSION_HOOK,
@@ -27,6 +27,11 @@ import {
 } from "../utils/antigravity-hooks.js";
 import { readCursorHooksConfigIssue } from "../utils/cursor-hooks-config.js";
 import { readTraeHooksIssue, mergeTraeHooks } from "../utils/trae-hooks.js";
+import {
+  MINIMAX_HOOKS_PATH,
+  checkMiniMaxHooks,
+  writeMiniMaxHooks,
+} from "../utils/minimax-hooks.js";
 import {
   type DroidConfigPath,
   isDroidConfigPath,
@@ -531,6 +536,24 @@ export function renderTemplateMap(
   return rendered;
 }
 
+// MiniMax also discovers other hosts' skills. A local directory link must
+// not turn a MiniMax install into a write to another host's hooks or skills.
+const otherHostRoots = new Set([
+  DIR_NAMES.WORKFLOW,
+  ...Object.values(AI_TOOLS)
+    .filter((host) => host !== AI_TOOLS.minimax)
+    .map((host) => host.configDir.split("/")[0]),
+]);
+
+export function assertHostTemplatePath(root: string, relative: string): string {
+  return assertSafeManagedPath(root, relative, {
+    followLeaf: true,
+    protectedRoots: relative.startsWith(".minimax/")
+      ? otherHostRoots
+      : undefined,
+  });
+}
+
 /** New host integrations must not follow project links into global config. */
 export function assertProjectTemplatePaths(
   cwd: string,
@@ -558,7 +581,7 @@ export function assertProjectTemplatePaths(
   const root = realpathSync(cwd);
   for (const relative of paths) {
     try {
-      const file = assertSafeManagedPath(root, relative, { followLeaf: true });
+      const file = assertHostTemplatePath(root, relative);
       if (
         relative.startsWith(".minimax/skills/") &&
         relative.endsWith("/SKILL.md") &&
@@ -621,6 +644,7 @@ export async function writeTemplateMap(
 ): Promise<void> {
   assertProjectTemplatePaths(cwd, files);
   const rendered = renderTemplateMap(files);
+  if (rendered.has(MINIMAX_HOOKS_PATH)) checkMiniMaxHooks(cwd, rendered);
   const manifest = readManifest(cwd);
   // Incremental init must update the shared dependencies its new hooks call.
   for (const [relative, content] of rendered) {
@@ -679,6 +703,10 @@ export async function writeTemplateMap(
   for (const [relPath, content] of rendered) {
     const absPath = path.join(cwd, ...relPath.split("/"));
     ensureDir(path.dirname(absPath));
+    if (relPath === MINIMAX_HOOKS_PATH) {
+      writeMiniMaxHooks(absPath, content);
+      continue;
+    }
     if (relPath.startsWith(`${PATHS.SCRIPTS}/`)) {
       writeFileAtomic(absPath, content);
       continue;

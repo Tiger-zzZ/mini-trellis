@@ -15,6 +15,9 @@ const cli = fileURLToPath(
 const skills = ".minimax/skills";
 const remember = `${skills}/mini-trellis-remember/SKILL.md`;
 const guide = `${skills}/mini-trellis-session-insight/references/organize-history.md`;
+const config = ".minimax/hooks.json";
+const hook = ".minimax/hooks/session-start.py";
+const runtime = ".trellis/.runtime/hooks/minimax.json";
 let root: string;
 let cwd: string;
 
@@ -44,13 +47,22 @@ beforeEach(() => {
 
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
-describe("MiniMax Code project skills", () => {
-  it("installs only native skills and repairs missing references on refresh", () => {
+describe("MiniMax Code project integration", () => {
+  it.each(["init", "refresh"])("offers one MiniMax flag for %s", (command) => {
+    const help = run(command, "--help");
+    expect(help).toContain("--minimax");
+    expect(help).not.toContain("--mcode");
+    expect(() => run(command, "--mcode")).toThrow(/unknown option.*--mcode/);
+    expect(fs.readdirSync(cwd)).toEqual([]);
+  });
+
+  it("installs native skills and a project hook and repairs missing references on refresh", () => {
     write(".minimax/config.yaml", "user: true\n");
     write(`${skills}/custom/SKILL.md`, "personal");
     expect(getConfiguredPlatforms(cwd).size).toBe(0);
     const output = run("init", "--minimax", "-y", "-u", "tester");
     expect(output).toContain("/mini-trellis-remember");
+    expect(output).toContain("enable mini-trellis-session-start");
     expect(read("AGENTS.md")).toContain("MiniMax Code");
     expect(JSON.parse(run("platforms", "--json"))).toEqual({
       platforms: [
@@ -62,23 +74,32 @@ describe("MiniMax Code project skills", () => {
       expect(skill).toContain(`name: mini-trellis-${name}\n`);
       expect(skill).not.toContain("{{");
     }
-    for (const file of [
-      ".agents",
-      ".claude",
-      ".minimax/hooks",
-      ".minimax/hooks.json",
-    ]) {
+    for (const file of [".agents", ".claude"]) {
       expect(fs.existsSync(path.join(cwd, file))).toBe(false);
     }
+    expect(JSON.parse(read(config))).toEqual({
+      hooks: {
+        SessionStart: [
+          {
+            hooks: [
+              {
+                type: "command",
+                name: "mini-trellis-session-start",
+                command: expect.stringContaining(` ${hook}`),
+                timeout: 10,
+              },
+            ],
+          },
+        ],
+      },
+    });
     const checks = buildDoctorReport(cwd).checks.filter((check) =>
       check.name.startsWith("minimax"),
     );
-    expect(checks).toEqual([
-      {
-        name: "minimax",
-        level: "ok",
-        detail: "MiniMax Code skills are present",
-      },
+    expect(checks).toMatchObject([
+      { name: "minimax", level: "ok" },
+      { name: "minimax-trigger", level: "ok" },
+      { name: "minimax-runtime", level: "unknown" },
     ]);
     const original = read(guide);
     expect(original).toContain("MiniMax Code");
@@ -87,7 +108,7 @@ describe("MiniMax Code project skills", () => {
       expect.objectContaining({ name: "minimax", level: "warn" }),
     );
     const preview = JSON.parse(
-      run("refresh", "--mcode", "--dry-run", "--json"),
+      run("refresh", "--minimax", "--dry-run", "--json"),
     );
     expect(preview.items).toContainEqual(
       expect.objectContaining({ path: guide, action: "add" }),
@@ -101,12 +122,13 @@ describe("MiniMax Code project skills", () => {
       ),
     ).toBe(true);
     run("uninstall", "-y");
-    expect(fs.existsSync(path.join(cwd, remember))).toBe(false);
+    for (const file of [remember, hook, config])
+      expect(fs.existsSync(path.join(cwd, file))).toBe(false);
     expect(read(".minimax/config.yaml")).toBe("user: true\n");
     expect(read(`${skills}/custom/SKILL.md`)).toBe("personal");
   });
 
-  it("adds mcode next to Codex and Claude and warns about instruction precedence", () => {
+  it("adds MiniMax next to Codex and Claude and warns about instruction precedence", () => {
     write("AGENTS.md", "项目手写规则\n");
     write("CLAUDE.md", "Team rules\n");
     run("init", "--codex", "--claude", "-y", "-u", "tester");
@@ -114,7 +136,7 @@ describe("MiniMax Code project skills", () => {
     const shared = ".agents/skills/mini-trellis-remember/SKILL.md";
     const claude = ".claude/skills/mini-trellis-session-insight/SKILL.md";
     const before = [read(shared), read(claude)];
-    expect(run("init", "--mcode", "-y")).toContain("CLAUDE.md");
+    expect(run("init", "--minimax", "-y")).toContain("CLAUDE.md");
     expect(read("CLAUDE.md")).toBe("Team rules\n");
     expect(read("AGENTS.md")).toContain("项目手写规则");
     expect(buildDoctorReport(cwd).checks).toContainEqual(
@@ -133,6 +155,155 @@ describe("MiniMax Code project skills", () => {
     const report = JSON.parse(run("refresh", "--minimax", "--json"));
     expect(report.platforms).toEqual(["minimax"]);
     expect([read(shared), read(claude)]).toEqual(before);
+  });
+
+  it("sends just the catalog via additionalContext and isolates native sessions from inherited hosts", () => {
+    run("init", "--minimax", "-y");
+    write(".trellis/research/example.md", "private topic body");
+    write(".trellis/index.md", "- [项目入口](.trellis/research/example.md)\n");
+    const outer = path.join(root, "outer.env");
+    const invoke = (session: string, source = "startup", project = cwd) => {
+      const stdout = execFileSync("python3", [hook], {
+        cwd,
+        encoding: "utf8",
+        input: JSON.stringify({
+          cwd,
+          session_id: session,
+          hook_event_name: "SessionStart",
+          source,
+        }),
+        env: {
+          ...process.env,
+          MINIMAX_PROJECT_DIR: project,
+          CLAUDE_PROJECT_DIR: root,
+          CODEX_PROJECT_DIR: root,
+          CLAUDE_ENV_FILE: outer,
+          TRELLIS_CONTEXT_ID: "claude_outer",
+        },
+      });
+      return JSON.parse(stdout);
+    };
+    expect(invoke("one", "startup", root)).toEqual({});
+    const first = invoke("one");
+    expect(first).toEqual({
+      hookSpecificOutput: {
+        hookEventName: "SessionStart",
+        additionalContext: expect.stringContaining("项目入口"),
+      },
+    });
+    const text = first.hookSpecificOutput.additionalContext;
+    expect(text).toContain("/mini-trellis-remember");
+    expect(text).not.toContain("private topic body");
+    expect(invoke("one")).toEqual({});
+    expect(invoke("one", "resume")).toEqual({});
+    expect(JSON.parse(read(runtime))).toMatchObject({
+      platform: "minimax",
+      last_status: "deduped",
+      last_output_chars: 0,
+    });
+    expect(invoke("two").hookSpecificOutput.additionalContext).toContain(
+      "项目入口",
+    );
+    write(
+      ".trellis/index.md",
+      "- [更新后的入口](.trellis/research/example.md)\n",
+    );
+    expect(
+      invoke("one", "resume").hookSpecificOutput.additionalContext,
+    ).toContain("更新后的入口");
+    expect(
+      invoke("one", "clear").hookSpecificOutput.additionalContext,
+    ).toContain("更新后的入口");
+    const compact = invoke("one", "compact").hookSpecificOutput
+      .additionalContext;
+    expect(compact).toContain("MiniMax Code conversation history is not read");
+    expect(compact).not.toContain("mem context");
+    expect(fs.existsSync(outer)).toBe(false);
+    expect(fs.readdirSync(path.dirname(path.join(cwd, runtime)))).toEqual([
+      "minimax.json",
+    ]);
+    expect(buildDoctorReport(cwd).checks).toContainEqual(
+      expect.objectContaining({ name: "minimax-runtime", level: "ok" }),
+    );
+  });
+
+  it("keeps user hooks during init, refresh, repair and uninstall", () => {
+    const other = { type: "command", name: "custom", command: "echo hello" };
+    const original = {
+      enabled: false,
+      hooks: {
+        SessionStart: [{ matcher: "startup", hooks: [other] }],
+        Stop: [{ hooks: [other] }],
+      },
+    };
+    write(config, JSON.stringify(original));
+    expect(getConfiguredPlatforms(cwd).has("minimax")).toBe(false);
+    expect(
+      buildDoctorReport(cwd).checks.some((c) => c.name.startsWith("minimax")),
+    ).toBe(false);
+    run("init", "--minimax", "-y");
+    expect(readManifest(cwd).files[config]).toBeUndefined();
+    write(config, JSON.stringify(original));
+    expect(buildDoctorReport(cwd).checks).toContainEqual(
+      expect.objectContaining({ name: "minimax-config", level: "error" }),
+    );
+    expect(buildRefreshPlan(cwd, ["minimax"]).items).toContainEqual(
+      expect.objectContaining({ path: config, action: "merge" }),
+    );
+    run("refresh", "--minimax");
+    const registered = JSON.parse(read(config));
+    expect(registered.hooks.SessionStart).toHaveLength(2);
+    const companion = { type: "command", command: "echo companion" };
+    registered.hooks.SessionStart[1].hooks.push(companion);
+    write(config, JSON.stringify(registered));
+    run("init", "--minimax", "-y");
+    run("refresh", "--minimax");
+    expect(read(config)).toBe(JSON.stringify(registered));
+    write(remember, "locally edited skill");
+    run("uninstall", "-y");
+    expect(read(remember)).toBe("locally edited skill");
+    expect(fs.existsSync(path.join(cwd, hook))).toBe(false);
+    expect(JSON.parse(read(config))).toEqual({
+      ...original,
+      hooks: {
+        ...original.hooks,
+        SessionStart: [...original.hooks.SessionStart, { hooks: [companion] }],
+      },
+    });
+  });
+
+  it("rejects a conflicting script and invalid or duplicate registrations before writing", () => {
+    write(hook, "print('my script')");
+    expect(() => run("init", "--minimax", "-y")).toThrow(/existing script/);
+    expect(read(hook)).toContain("my script");
+    expect(fs.existsSync(path.join(cwd, config))).toBe(false);
+    fs.unlinkSync(path.join(cwd, hook));
+    write(config, '{"hooks":{"SessionStart":{}}}');
+    expect(() => run("init", "--minimax", "--force", "-y")).toThrow(
+      /must be an array/,
+    );
+    expect(fs.readdirSync(cwd)).toEqual([".minimax"]);
+    fs.unlinkSync(path.join(cwd, config));
+    run("init", "--minimax", "-y");
+    const installed = JSON.parse(read(config));
+    const unsupported = JSON.parse(read(config));
+    unsupported.hooks.SessionStart[0].hooks[0].timeout = 11;
+    installed.hooks.SessionStart.push(installed.hooks.SessionStart[0]);
+    fs.unlinkSync(path.join(cwd, guide));
+    for (const content of [
+      "{",
+      JSON.stringify(installed),
+      JSON.stringify(unsupported),
+    ]) {
+      write(config, content);
+      expect(buildRefreshPlan(cwd, ["minimax"]).items).toMatchObject([
+        { path: config, action: "conflict" },
+      ]);
+      expect(() => run("refresh", "--minimax")).toThrow();
+      expect(buildDoctorReport(cwd).ok).toBe(false);
+      expect(read(config)).toBe(content);
+      expect(fs.existsSync(path.join(cwd, guide))).toBe(false);
+    }
   });
 
   it("warns when the managed block can fall beyond mcode's instruction budget", () => {
@@ -197,6 +368,23 @@ describe("MiniMax Code project skills", () => {
       expect(read("my-remember.md")).toContain("name: mini-trellis-remember");
     },
   );
+
+  it("does not register a second hook through a link to another host", () => {
+    run("init", "--codex", "-y");
+    const original = read(".codex/hooks.json");
+    fs.symlinkSync(
+      path.join(cwd, ".codex"),
+      path.join(cwd, ".minimax"),
+      "junction",
+    );
+    expect(() => run("init", "--minimax", "-y")).toThrow(
+      /protected project directory/,
+    );
+    expect(buildRefreshPlan(cwd, ["minimax"]).ok).toBe(false);
+    expect(() => run("uninstall", "-y")).toThrow(/protected project directory/);
+    expect(read(".codex/hooks.json")).toBe(original);
+    expect(fs.existsSync(path.join(cwd, ".codex/skills"))).toBe(false);
+  });
 
   it("refuses a linked profile outside the project before any writes", () => {
     const outside = path.join(root, "profile");

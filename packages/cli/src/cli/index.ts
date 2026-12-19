@@ -35,7 +35,10 @@ program
   .option("--pi", "Include Pi Agent extension assets")
   .option("--omp", "Include Oh My Pi extension, prompts and skills")
   .option("--dsh", "Include DeepSeek Harness skills")
-  .option("--mcode, --minimax", "Include MiniMax Code project skills")
+  .option(
+    "--minimax",
+    "Include MiniMax Code project skills and SessionStart hook",
+  )
   .option("--cursor", "Include Cursor skills and local sessionStart")
   .option("--trae", "Include Trae IDE skills and project SessionStart")
   .option(
@@ -217,7 +220,10 @@ program
   .option("--pi", "Refresh Pi Agent assets")
   .option("--omp", "Refresh Oh My Pi extension, prompts and skills")
   .option("--dsh", "Refresh DeepSeek Harness skills")
-  .option("--mcode, --minimax", "Refresh MiniMax Code project skills")
+  .option(
+    "--minimax",
+    "Refresh MiniMax Code project skills and SessionStart hook",
+  )
   .option("--cursor", "Refresh Cursor skills and local sessionStart")
   .option("--trae", "Refresh Trae IDE skills and project SessionStart")
   .option("--codebuddy", "Refresh CodeBuddy CLI / IDE assets")

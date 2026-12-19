@@ -2,7 +2,7 @@
 
 ## v0.4.8 — Unreleased
 
-- Add MiniMax Code project skills with `init --minimax` and `refresh --minimax`. Both accept `--mcode`. Init and doctor warn when `CLAUDE.md` takes precedence over `AGENTS.md`.
+- Add MiniMax Code project skills and an opt-in SessionStart hook with `init --minimax` and `refresh --minimax`. The hook supplies a short project overview once enabled in MiniMax Code. Init and doctor warn when `CLAUDE.md` takes precedence over `AGENTS.md`.
 - Protect handwritten rules in `AGENTS.md` when a managed block has missing, duplicate or reversed markers. Doctor reports the problem before another refresh can overwrite those rules.
 
 [Release notes and repair steps](docs/releases/v0.4.8.md).
