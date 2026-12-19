@@ -1,6 +1,6 @@
 # Agent setup
 
-All listed integrations can use project Markdown. Startup delivery, raw conversation reading, and compact recovery depend on the platform. This page covers v0.4.7.
+All listed integrations can use project Markdown. Startup delivery, raw conversation reading, and compact recovery depend on the platform. This page covers v0.4.8.
 
 ## Capabilities
 
@@ -16,6 +16,7 @@ All listed integrations can use project Markdown. Startup delivery, raw conversa
 | Oh My Pi (OMP) | `--omp` | Native extension and command | — | Saved project documents |
 | Kiro CLI V3 / IDE 1.x | `--kiro` | SessionStart and skills | — | Saved project documents |
 | DeepSeek Harness | `--dsh` | Instructions and skills | — | Saved project documents |
+| MiniMax Code | `--minimax` | Instructions and skills | — | Saved project documents |
 | CodeBuddy CLI / IDE | `--codebuddy` | SessionStart and skills | — | Saved project documents |
 | ZCode | `--zcode` | SessionStart, after trust | — | Saved project documents |
 | Google Antigravity | `--antigravity` | SessionStart and skills | Yes | Current session / boundary |
@@ -255,6 +256,27 @@ Run both commands from the project root. Init installs remember, session-insight
 Record with `/mini-trellis-remember`. Local history is read from `~/.factory/sessions/`. Subagent sessions list their parent session, and injected reminders, skill bodies and UI notices are left out of the dialogue. The compact handoff includes the session ID; use it with `mini-trellis mem context <full-session-id> --platform droid`.
 
 Init and refresh preserve other handlers, explicit empty event lists, and `hooksDisabled`. Project settings support JSONC comments and a UTF-8 BOM. Invalid JSON or an invalid `SessionStart` array stops the write. `doctor` checks that the registration covers all four session sources and reports the last observed hook run under `droid-runtime`.
+
+<a id="minimax"></a>
+## MiniMax Code
+
+```bash
+mini-trellis init -u your-name --minimax
+mini-trellis doctor
+mcode
+```
+
+Run these commands from the project root. To add MiniMax Code to an existing project, use `mini-trellis init --minimax`. Both init and refresh accept `--mcode` as an alias.
+
+mini-trellis maintains project instructions in `AGENTS.md` and installs three skills in [MiniMax Code's project skill directory](https://github.com/MiniMax-AI/minimax-code/blob/main/docs/tui-capabilities.md#skill-directory-links) at `.minimax/skills/`. Start a new session and check `/skills`. Save decisions with `/mini-trellis-remember`, maintain contracts with `/mini-trellis-update-spec`, and use `/mini-trellis-session-insight` to find project knowledge or organize Markdown from `/export`.
+
+mini-trellis supports skill directory links that stay inside the project. Each `SKILL.md` must be a regular file. This integration does not install a SessionStart plugin, change user settings, or read MiniMax's private conversation store.
+
+When the same directory has a non-empty `CLAUDE.md`, [mcode reads it first](https://github.com/MiniMax-AI/minimax-code/blob/v0.8.5/packages/local-runtime-v2/src/service/turn-system/agent-host/preparation/static-prompt-reader.ts#L183-L192). Make sure it tells the agent to read the mini-trellis instructions in `AGENTS.md`. Init and `doctor` flag this case and leave `CLAUDE.md` untouched.
+
+mcode 0.8.x [limits each project instruction file to 32 KiB](https://github.com/MiniMax-AI/minimax-code/blob/v0.8.5/packages/local-runtime-v2/src/service/turn-system/agent-host/preparation/static-prompt-reader.ts#L240-L264). If `doctor` warns about the size of `AGENTS.md`, keep the entire managed block near the top.
+
+Running `mini-trellis mem recall` or recording a journal with `add_session.py` may require shell approval. If a non-interactive `mcode exec` run reports `PERMISSION_CONFIRMATION_UNAVAILABLE`, that command did not run. Check which topic edits already landed, then approve the remaining command in the interactive TUI or an ACP client that supports approvals.
 
 <a id="dsh"></a>
 ## DeepSeek Harness

@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.4.8 — Unreleased
+
+- Add MiniMax Code project skills with `init --minimax` and `refresh --minimax`. Both accept `--mcode`. Init and doctor warn when `CLAUDE.md` takes precedence over `AGENTS.md`.
+- Protect handwritten rules in `AGENTS.md` when a managed block has missing, duplicate or reversed markers. Doctor reports the problem before another refresh can overwrite those rules.
+
+[Release notes and repair steps](docs/releases/v0.4.8.md).
+
 ## v0.4.7 — 2026-12-14
 
 - Pi adds the mini-trellis memory entry as a prompt section when available, preserving instructions added by other extensions.
