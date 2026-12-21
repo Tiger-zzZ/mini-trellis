@@ -1,8 +1,7 @@
 /**
  * Streaming JSONL / JSON readers for the persisted-session adapters.
  *
- * Zero-dependency on purpose — `@mindfoldhq/trellis-core` does not depend on
- * `zod`. The original CLI implementation validated every line against a Zod
+ * The original CLI implementation validated every line against a Zod
  * schema; the external session formats were all declared `.loose()` with every
  * field `.optional()`, so the only thing the schema actually rejected was a
  * top-level non-object line — which the `0x7b` byte-prefix fast-reject already
@@ -12,6 +11,7 @@
 
 import * as fs from "node:fs";
 import { StringDecoder } from "node:string_decoder";
+import { Decompress } from "fzstd";
 
 import type { MemWarning } from "../types.js";
 
@@ -44,6 +44,7 @@ export function readJsonl<T>(
   let lineNumber = 0;
   let malformed = 0;
   let firstMalformed = 0;
+  let inConsumer = false;
   const consume = (line: string): boolean => {
     lineNumber++;
     if (line.charCodeAt(0) !== OPEN_BRACE) return false;
@@ -56,28 +57,58 @@ export function readJsonl<T>(
       return false;
     }
     // Consumer errors must not be mistaken for malformed JSON, including at EOF.
-    return onLine(raw as T) === "stop";
+    inConsumer = true;
+    const stop = onLine(raw as T) === "stop";
+    inConsumer = false;
+    return stop;
   };
+  let stop = false;
+  const consumeChunk = (data: Uint8Array): void => {
+    const chunk = leftover + decoder.write(data);
+    let from = 0;
+    while (true) {
+      const nl = chunk.indexOf("\n", from);
+      if (nl === -1) {
+        leftover = chunk.slice(from);
+        return;
+      }
+      const line = chunk.slice(from, nl);
+      from = nl + 1;
+      if (consume(line)) {
+        stop = true;
+        return;
+      }
+    }
+  };
+  const earlyStop = Symbol("JSONL early stop");
+  const zstd = file.endsWith(".jsonl.zst")
+    ? new Decompress((data) => {
+        consumeChunk(data);
+        if (stop) throw earlyStop;
+      })
+    : undefined;
   try {
-    let stop = false;
     while (!stop) {
       const n = fs.readSync(fd, buf, 0, CHUNK, null);
-      if (n === 0) break;
-      const chunk = leftover + decoder.write(buf.subarray(0, n));
-      let from = 0;
-      while (true) {
-        const nl = chunk.indexOf("\n", from);
-        if (nl === -1) {
-          leftover = chunk.slice(from);
-          break;
+      if (zstd) {
+        try {
+          // The decompressor can retain compressed input until the next push.
+          zstd.push(Uint8Array.from(buf.subarray(0, n)), n === 0);
+        } catch (error) {
+          if (inConsumer) throw error;
+          if (error !== earlyStop) {
+            warnings?.push({
+              code: "session-history-unreadable",
+              kind: "history-gap",
+              message: `cannot decode compressed session history ${file}; history may be incomplete.`,
+            });
+          }
+          return;
         }
-        const line = chunk.slice(from, nl);
-        from = nl + 1;
-        if (consume(line)) {
-          stop = true;
-          break;
-        }
+      } else {
+        consumeChunk(buf.subarray(0, n));
       }
+      if (n === 0) break;
     }
     if (!stop) {
       leftover += decoder.end();
@@ -97,12 +128,19 @@ export function readJsonl<T>(
 }
 
 /** Read just the first parseable JSONL object (stops after one line). */
-export function readJsonlFirst<T>(file: string): T | undefined {
+export function readJsonlFirst<T>(
+  file: string,
+  warnings?: MemWarning[],
+): T | undefined {
   let result: T | undefined;
-  readJsonl<T>(file, (obj) => {
-    result = obj;
-    return "stop";
-  });
+  readJsonl<T>(
+    file,
+    (obj) => {
+      result = obj;
+      return "stop";
+    },
+    warnings,
+  );
   return result;
 }
 

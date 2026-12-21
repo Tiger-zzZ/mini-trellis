@@ -1,9 +1,9 @@
 /**
  * Persisted Codex session reader.
  *
- * Layout: `~/.codex/sessions/**\/rollout-<ts>-<id>.jsonl`. Metadata is read
- * from the first event's `payload`; the filename timestamp is a fallback
- * `created`.
+ * Layout: `~/.codex/{sessions,archived_sessions}/**\/rollout-<ts>-<id>.jsonl[.zst]`.
+ * Metadata is read from the first event's `payload`; the filename timestamp
+ * is a fallback `created`.
  *
  * Compaction: a top-level `compacted` event marks where Codex cut its own
  * context. Its `payload.replacement_history` is NOT a summary — measured over
@@ -33,7 +33,11 @@ import {
 } from "../dialogue.js";
 import { inRangeOverlap, sameProject } from "../filter.js";
 import { readJsonl, readJsonlFirst } from "../internal/jsonl.js";
-import { CODEX_SESSIONS, walkDir } from "../internal/paths.js";
+import {
+  CODEX_ARCHIVED_SESSIONS,
+  CODEX_SESSIONS,
+  walkDir,
+} from "../internal/paths.js";
 import { parseTaskPyCommandsAll } from "../phase.js";
 import { searchInDialogue } from "../search.js";
 import type {
@@ -131,11 +135,15 @@ export function codexListSessions(
   f: MemFilter,
   warnings: MemWarning[] = [],
 ): MemSessionInfo[] {
-  if (!fs.existsSync(CODEX_SESSIONS)) return [];
   const out: MemSessionInfo[] = [];
-  for (const file of walkDir(CODEX_SESSIONS)) {
-    if (!file.endsWith(".jsonl")) continue;
-    const base = path.basename(file, ".jsonl");
+  const seen = new Set<string>();
+  const files = [...walkDir(CODEX_SESSIONS), ...walkDir(CODEX_ARCHIVED_SESSIONS)];
+  for (const file of files) {
+    const compressed = file.endsWith(".jsonl.zst");
+    if (!compressed && !file.endsWith(".jsonl")) continue;
+    const plain = compressed ? file.slice(0, -4) : file;
+    if (compressed && fs.existsSync(plain)) continue;
+    const base = path.basename(plain, ".jsonl");
     const m = base.match(
       /^rollout-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})-(.+)$/,
     );
@@ -147,7 +155,8 @@ export function codexListSessions(
           ).toISOString()
         : undefined;
 
-      const first = readJsonlFirst<CodexEvent>(file);
+      const first = readJsonlFirst<CodexEvent>(file, warnings);
+      if (compressed && !first) continue;
       const meta = first?.payload;
       const id = meta?.id ?? m?.[2] ?? base;
       const cwd = meta?.cwd;
@@ -156,6 +165,8 @@ export function codexListSessions(
       if (f.cwd && !sameProject(cwd, f.cwd)) continue;
       const updated = fs.statSync(file).mtime.toISOString();
       if (!inRangeOverlap(created, updated, f)) continue;
+      if (seen.has(id)) continue;
+      seen.add(id);
 
       out.push({
         platform: "codex",

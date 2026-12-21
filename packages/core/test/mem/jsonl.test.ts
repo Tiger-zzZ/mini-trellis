@@ -117,3 +117,95 @@ describe("JSONL integrity", () => {
     },
   );
 });
+
+describe("compressed JSONL integrity", () => {
+  const compressed = fs.readFileSync(
+    new URL("./fixtures/codex-history.jsonl.zst", import.meta.url),
+  );
+
+  beforeEach(() => {
+    file += ".zst";
+  });
+
+  it("reads concatenated Zstandard frames", () => {
+    fs.writeFileSync(file, Buffer.concat([compressed, compressed]));
+    const rows: unknown[] = [];
+    const warnings: MemWarning[] = [];
+    readJsonl(file, (row) => rows.push(row), warnings);
+    expect(rows).toHaveLength(6);
+    expect(warnings).toEqual([]);
+  });
+
+  it("preserves buffered compressed input across file-read boundaries", () => {
+    // A Zstandard skippable frame puts the following frame across the read buffer.
+    const padding = Buffer.alloc(256 * 1024 - Math.floor(compressed.length / 2));
+    padding.writeUInt32LE(0x184d2a50, 0);
+    padding.writeUInt32LE(padding.length - 8, 4);
+    fs.writeFileSync(file, Buffer.concat([padding, compressed, padding]));
+    const rows: unknown[] = [];
+    const warnings: MemWarning[] = [];
+    readJsonl(file, (row) => rows.push(row), warnings);
+    expect(rows).toHaveLength(3);
+    expect(warnings).toEqual([]);
+  });
+
+  it("stops before decoding a damaged later frame", () => {
+    fs.writeFileSync(
+      file,
+      Buffer.concat([compressed, Buffer.from("private-broken")]),
+    );
+    const warnings: MemWarning[] = [];
+    const rows: unknown[] = [];
+    readJsonl(
+      file,
+      (row) => {
+        rows.push(row);
+        return "stop";
+      },
+      warnings,
+    );
+    expect(rows).toHaveLength(1);
+    expect(warnings).toEqual([]);
+  });
+
+  it("retains decoded records and reports a damaged later frame", () => {
+    fs.writeFileSync(
+      file,
+      Buffer.concat([compressed, Buffer.from("private-broken")]),
+    );
+    const warnings: MemWarning[] = [];
+    const rows: unknown[] = [];
+    readJsonl(file, (row) => rows.push(row), warnings);
+    expect(rows).toHaveLength(3);
+    expect(warnings.map((warning) => warning.code)).toEqual([
+      "session-history-unreadable",
+    ]);
+    expect(JSON.stringify(warnings)).not.toContain("private-broken");
+  });
+
+  it("reports a truncated compressed block", () => {
+    fs.writeFileSync(file, compressed.subarray(0, compressed.length / 2));
+    const warnings: MemWarning[] = [];
+    const rows: unknown[] = [];
+    readJsonl(file, (row) => rows.push(row), warnings);
+    expect(rows).toEqual([]);
+    expect(warnings.map((warning) => warning.code)).toEqual([
+      "session-history-unreadable",
+    ]);
+  });
+
+  it("propagates consumer errors from decoded records", () => {
+    fs.writeFileSync(file, compressed);
+    const warnings: MemWarning[] = [];
+    expect(() =>
+      readJsonl(
+        file,
+        () => {
+          throw new Error("consumer failed");
+        },
+        warnings,
+      ),
+    ).toThrow("consumer failed");
+    expect(warnings).toEqual([]);
+  });
+});

@@ -47,6 +47,8 @@ RC.2 支持从根 README 通过 `notes/%E7%BB%93%E8%AE%BA.md`、`notes/结论%20
 
 本地对话读取支持 Claude Code、Codex、OpenCode V1、Pi、Factory Droid 和 Antigravity，平台差异见 [Agent 配置](agents_CN.md#capabilities)。
 
+Codex 历史覆盖 `~/.codex/sessions/` 和 `~/.codex/archived_sessions/` 中的 `.jsonl` 及 Zstandard 压缩的 `.jsonl.zst` 文件，读取时直接解码压缩内容。同名文件优先读取明文，同一会话在活动目录和归档目录均存在时优先活动目录。解码失败会随可用结果返回告警。
+
 ## 选择有效查询词
 
 当前上下文不足时，先按 `.trellis/index.md` 打开相关正文。如果非零命中仍然缺条件、互相冲突或不相关，可以展开相关引用，或依据项目叫法、笔记语言改写一次。证据足够就停止。
