@@ -36,9 +36,20 @@ const sessionId = "compressed-codex-session";
 const cwd = "/tmp/codex-compressed-project";
 const filter = { platform: "codex" as const, cwd };
 const message = "The memory leak is resolved. 防止以后重复排查 🙂";
-const name = `rollout-2026-12-01T10-00-00-${sessionId}.jsonl`;
+const recallOptions = {
+  ...filter,
+  query: "memory leak",
+  source: "history" as const,
+};
+const damaged = Buffer.from("private-broken-history");
 
-function write(directory: string, suffix = ".zst", bytes = fixture): string {
+function write(
+  directory: string,
+  suffix = ".zst",
+  bytes = fixture,
+  id = sessionId,
+): string {
+  const name = `rollout-2026-12-01T10-00-00-${id}.jsonl`;
   const file = path.join(fakeHome, ".codex", directory, name + suffix);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, bytes);
@@ -74,12 +85,7 @@ describe("Codex compressed and archived history", () => {
           text: "Confirmed. Keep the final resolution in the runbook.",
         },
       ]);
-      const recall = recallMem({
-        cwd,
-        query: "memory leak",
-        source: "history",
-        platform: "codex",
-      });
+      const recall = recallMem(recallOptions);
       expect(recall.hits[0]?.sessionId).toBe(sessionId);
       const read = readMemRefs({
         cwd,
@@ -114,8 +120,57 @@ describe("Codex compressed and archived history", () => {
     ]);
   });
 
+  it.each([
+    ["empty", Buffer.alloc(0)],
+    [
+      "missing metadata",
+      Buffer.from('{"type":"response_item","payload":{}}\n'),
+    ],
+  ] as const)(
+    "uses the compressed sibling when plain history is %s",
+    (_, bytes) => {
+      write("sessions", "", bytes);
+      const file = write("sessions");
+      expect(listMemSessions({ filter })).toMatchObject([
+        { id: sessionId, filePath: file },
+      ]);
+      const context = readMemContext({ sessionId, filter });
+      expect(context.turns[0]?.text).toBe(message);
+      expect(context.warnings.map((w) => w.code)).toEqual([
+        "session-history-unreadable",
+      ]);
+    },
+  );
+
+  it("keeps a broken active file from masking the archive in an ID lookup", () => {
+    write("sessions", "", Buffer.alloc(0));
+    write("archived_sessions");
+    expect(readMemContext({ sessionId, filter }).turns[0]?.text).toBe(message);
+  });
+
+  it("keeps ID-only history globally without hiding a project-scoped copy", () => {
+    const header = { type: "session_meta", payload: { id: sessionId } };
+    const plain = write("sessions", "", Buffer.from(JSON.stringify(header)));
+    const global = { filter: { platform: "codex" as const } };
+    expect(listMemSessions(global)).toMatchObject([
+      { id: sessionId, filePath: plain },
+    ]);
+    expect(listMemSessions({ filter })).toEqual([]);
+    const file = write("sessions");
+    expect(listMemSessions(global)).toMatchObject([
+      { id: sessionId, filePath: file },
+    ]);
+    expect(readMemContext({ sessionId, filter }).turns[0]?.text).toBe(message);
+  });
+
+  it("does not decode a broken sibling when the plain header is readable", () => {
+    write("sessions", "", plainFixture);
+    write("sessions", ".zst", damaged);
+    expect(readMemContext({ sessionId, filter }).warnings).toEqual([]);
+  });
+
   it("reports corrupt compressed history while retaining readable sessions", () => {
-    write("sessions/2026/12/01", ".zst", Buffer.from("private-broken-history"));
+    write("sessions/2026/12/01", ".zst", damaged);
     write("archived_sessions", "", plainFixture);
     const warnings: { code: string; message: string }[] = [];
     expect(
@@ -128,5 +183,38 @@ describe("Codex compressed and archived history", () => {
       "session-history-unreadable",
     );
     expect(JSON.stringify(warnings)).not.toContain("private-broken-history");
+  });
+
+  it("reports a wholly unreadable session once and keeps other recall hits", () => {
+    write("sessions", ".zst", damaged, "broken-session");
+    write("archived_sessions", "", plainFixture);
+    const result = recallMem(recallOptions);
+    expect(result.hits.map((hit) => hit.sessionId)).toEqual([sessionId]);
+    expect(result.incomplete).toBe(true);
+    expect(result.warnings).toMatchObject([
+      {
+        code: "session-history-unreadable",
+        message: expect.stringMatching(
+          /^cannot read session broken-session \(/,
+        ),
+      },
+    ]);
+    expect(JSON.stringify(result.warnings)).not.toContain(
+      "private-broken-history",
+    );
+    expect(() =>
+      readMemContext({ sessionId: "broken-session", filter }),
+    ).toThrow(expect.objectContaining({ warnings: result.warnings }));
+  });
+
+  it("keeps decoded hits with a history gap if a later frame is damaged", () => {
+    write("sessions", ".zst", Buffer.concat([fixture, damaged]));
+    const result = recallMem(recallOptions);
+    expect(result.hits[0]?.sessionId).toBe(sessionId);
+    expect(result.incomplete).toBe(false);
+    expect(result.warnings).toMatchObject([{ kind: "history-gap" }]);
+    expect(JSON.stringify(result.warnings)).not.toContain(
+      "private-broken-history",
+    );
   });
 });

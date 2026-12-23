@@ -200,6 +200,10 @@ describe("runMem subcommand integration", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    nodeFs.rmSync(nodePath.join(fakeHome, ".codex"), {
+      recursive: true,
+      force: true,
+    });
     nodeFs.rmSync(nodePath.join(fakeHome, ".gemini"), { recursive: true, force: true });
     nodeFs.rmSync(CLAUDE_PROJECTS, { recursive: true, force: true });
     nodeFs.rmSync(nodePath.join(fakeHome, ".pi"), {
@@ -480,6 +484,25 @@ describe("runMem subcommand integration", () => {
       /session-history-missing|no readable history/,
     );
   });
+
+  it.each(["context", "extract"])(
+    "%s distinguishes unreadable Codex history from a missing ID",
+    (command) => {
+      const dir = nodePath.join(fakeHome, ".codex", "archived_sessions");
+      nodeFs.mkdirSync(dir, { recursive: true });
+      nodeFs.writeFileSync(
+        nodePath.join(dir, "rollout-2026-12-01T10-00-00-broken-id.jsonl.zst"),
+        "private-broken-history",
+      );
+      expect(() => runMem([command, "broken-id", "--platform", "codex"])).toThrow(
+        /__exit__:2/,
+      );
+      expect(errs.join("\n")).toContain("cannot read session broken-id");
+      expect(errs.join("\n")).not.toMatch(
+        /not found|no readable history|private-broken-history/,
+      );
+    },
+  );
 
   it("context without grep shows the pre-compact limit, not the opening", () => {
     const id = "compact-cli-session-0001";

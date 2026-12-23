@@ -31,13 +31,29 @@ import {
  * lookup must scan everything. */
 export const WIDE_LIMIT = 1_000_000;
 
+export function sessionFileUnreadable(
+  warnings: readonly MemWarning[],
+  id: string,
+): boolean {
+  const prefix = `cannot read session ${id} (`;
+  return warnings.some(
+    (warning) =>
+      warning.code === "session-history-unreadable" &&
+      warning.message.startsWith(prefix),
+  );
+}
+
 /** Thrown by `readMemContext` / `extractMemDialogue` when the requested
  * session id cannot be resolved. */
 export class MemSessionNotFoundError extends Error {
   readonly sessionId: string;
   readonly warnings: MemWarning[];
   constructor(sessionId: string, warnings: MemWarning[] = []) {
-    super(`mem session not found: ${sessionId}`);
+    super(
+      sessionFileUnreadable(warnings, sessionId)
+        ? `mem session unreadable: ${sessionId}`
+        : `mem session not found: ${sessionId}`,
+    );
     this.name = "MemSessionNotFoundError";
     this.sessionId = sessionId;
     this.warnings = warnings;

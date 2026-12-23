@@ -180,6 +180,7 @@ describe("compressed JSONL integrity", () => {
     expect(warnings.map((warning) => warning.code)).toEqual([
       "session-history-unreadable",
     ]);
+    expect(warnings[0]?.kind).toBe("history-gap");
     expect(JSON.stringify(warnings)).not.toContain("private-broken");
   });
 
@@ -192,6 +193,7 @@ describe("compressed JSONL integrity", () => {
     expect(warnings.map((warning) => warning.code)).toEqual([
       "session-history-unreadable",
     ]);
+    expect(warnings[0]?.kind).toBeUndefined();
   });
 
   it("propagates consumer errors from decoded records", () => {

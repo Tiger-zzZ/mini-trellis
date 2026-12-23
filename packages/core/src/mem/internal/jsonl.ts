@@ -44,6 +44,7 @@ export function readJsonl<T>(
   let lineNumber = 0;
   let malformed = 0;
   let firstMalformed = 0;
+  let hasRecord = false;
   let inConsumer = false;
   const consume = (line: string): boolean => {
     lineNumber++;
@@ -56,6 +57,7 @@ export function readJsonl<T>(
       if (!firstMalformed) firstMalformed = lineNumber;
       return false;
     }
+    hasRecord = true;
     // Consumer errors must not be mistaken for malformed JSON, including at EOF.
     inConsumer = true;
     const stop = onLine(raw as T) === "stop";
@@ -99,7 +101,7 @@ export function readJsonl<T>(
           if (error !== earlyStop) {
             warnings?.push({
               code: "session-history-unreadable",
-              kind: "history-gap",
+              kind: hasRecord ? "history-gap" : undefined,
               message: `cannot decode compressed session history ${file}; history may be incomplete.`,
             });
           }
@@ -128,19 +130,12 @@ export function readJsonl<T>(
 }
 
 /** Read just the first parseable JSONL object (stops after one line). */
-export function readJsonlFirst<T>(
-  file: string,
-  warnings?: MemWarning[],
-): T | undefined {
+export function readJsonlFirst<T>(file: string): T | undefined {
   let result: T | undefined;
-  readJsonl<T>(
-    file,
-    (obj) => {
-      result = obj;
-      return "stop";
-    },
-    warnings,
-  );
+  readJsonl<T>(file, (obj) => {
+    result = obj;
+    return "stop";
+  });
   return result;
 }
 

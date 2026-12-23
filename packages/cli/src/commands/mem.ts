@@ -461,7 +461,7 @@ function cmdContext(argv: Argv): void {
   } catch (error) {
     if (error instanceof MemSessionNotFoundError) {
       printWarnings(error.warnings);
-      die(`session not found: ${id}`);
+      die(error.message);
     }
     throw error;
   }
@@ -549,7 +549,7 @@ function cmdExtract(argv: Argv): void {
   } catch (error) {
     if (error instanceof MemSessionNotFoundError) {
       printWarnings(error.warnings);
-      die(`session not found: ${id}`);
+      die(error.message);
     }
     throw error;
   }
