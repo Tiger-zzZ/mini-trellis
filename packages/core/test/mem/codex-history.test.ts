@@ -120,6 +120,33 @@ describe("Codex compressed and archived history", () => {
     ]);
   });
 
+  it.each(["sessions", "archived_sessions"])(
+    "selects the project copy in %s before deduplicating IDs",
+    (directory) => {
+      const foreign = Buffer.from(
+        plainFixture
+          .toString()
+          .replace(cwd, cwd + "-other")
+          .replace(message, "foreign-only"),
+      );
+      const active = write("sessions", "", foreign);
+      const local = write(directory);
+      expect(listMemSessions({ filter })).toMatchObject([{ filePath: local }]);
+      expect(listMemSessions({ filter: { platform: "codex" } })).toMatchObject([
+        { filePath: active },
+      ]);
+      const context = readMemContext({ sessionId, filter });
+      expect(context.turns[0]?.text).toBe(message);
+      const extracted = extractMemDialogue({ sessionId, filter: { cwd } });
+      expect(extracted.session.filePath).toBe(local);
+      expect(JSON.stringify(extracted)).not.toContain("foreign-only");
+      const [hit] = recallMem(recallOptions).hits;
+      expect(readMemRefs({ cwd, refs: [hit.ref] }).reads[0]?.text).toContain(
+        message,
+      );
+    },
+  );
+
   it.each([
     ["empty", Buffer.alloc(0)],
     [
@@ -216,5 +243,26 @@ describe("Codex compressed and archived history", () => {
     expect(JSON.stringify(result.warnings)).not.toContain(
       "private-broken-history",
     );
+    const reply = recallMem({ ...recallOptions, query: "runbook" });
+    const refs = [result.hits[0].ref, reply.hits[0].ref];
+    const read = readMemRefs({ cwd, refs });
+    expect(read.reads).toHaveLength(2);
+    expect(read.warnings).toEqual(result.warnings);
+  });
+
+  it("distinguishes an unreadable ref target from an unrelated missing one", () => {
+    const file = write("sessions");
+    const [hit] = recallMem(recallOptions).hits;
+    fs.writeFileSync(file, damaged);
+    const read = () => readMemRefs({ cwd, refs: [hit.ref] });
+    expect(read().warnings.map((w) => w.code)).toEqual([
+      "session-history-unreadable",
+    ]);
+    fs.unlinkSync(file);
+    write("archived_sessions", ".zst", damaged, "another-session");
+    expect(read().warnings.map((w) => w.code)).toEqual([
+      "session-history-unreadable",
+      "ref-missing",
+    ]);
   });
 });

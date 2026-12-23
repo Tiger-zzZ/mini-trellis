@@ -177,15 +177,14 @@ export function codexListSessions(
       if ((!cwd && !metaId) || (first?.type && first.type !== "session_meta")) {
         throw new Error("no readable session metadata");
       }
-      if (!compressed && cwd) plainWithProject.add(file);
       const id = metaId ?? m?.[2] ?? base;
       const created = first?.timestamp ?? tsFromName ?? "";
 
       if (f.cwd && !sameProject(cwd, f.cwd)) continue;
       const updated = fs.statSync(file).mtime.toISOString();
+      if (!compressed && cwd) plainWithProject.add(file);
       if (!inRangeOverlap(created, updated, f)) continue;
-      // ID lookup lists globally before it checks the project. Keep an
-      // ID-only entry only until a copy with a project is available.
+      // In global results, prefer a known project to an ID-only entry.
       const existing = sessions.get(id);
       if (existing && (existing.cwd || !cwd)) continue;
 

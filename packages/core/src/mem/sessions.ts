@@ -79,11 +79,16 @@ function inPlatformScope(f: MemFilter, kind: MemSourceKind): boolean {
 export function listAll(
   f: MemFilter,
   warnings: MemWarning[] = [],
+  mode: "list" | "lookup" = "list",
 ): MemSessionInfo[] {
   const all: MemSessionInfo[] = [];
   for (const kind of MEM_SOURCE_KINDS) {
     if (!inPlatformScope(f, kind)) continue;
-    all.push(...MEM_PLATFORMS[kind].list(f, warnings));
+    // ID lookup scans outside the derived project directory to cover nested
+    // workspaces. Codex must filter before choosing one copy of each ID.
+    const scope =
+      mode === "lookup" && kind !== "codex" ? { ...f, cwd: undefined } : f;
+    all.push(...MEM_PLATFORMS[kind].list(scope, warnings));
   }
   all.sort((a, b) =>
     (b.updated ?? b.created ?? "").localeCompare(a.updated ?? a.created ?? ""),
@@ -191,7 +196,7 @@ export function findSessionById(
 ): MemSessionInfo | undefined {
   const needle = id.trim();
   if (!needle) return undefined;
-  const all = listAll({ ...f, cwd: undefined, limit: WIDE_LIMIT }, warnings);
+  const all = listAll({ ...f, limit: WIDE_LIMIT }, warnings, "lookup");
   const exact = all.filter(
     (s) => s.id === needle && sessionInProject(s, f.cwd),
   );

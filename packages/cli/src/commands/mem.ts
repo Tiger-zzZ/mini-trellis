@@ -37,6 +37,7 @@ import type {
   MemSessionInfo,
   MemSourceFilter,
   MemSourceKind,
+  MemWarning,
 } from "mini-trellis-core/mem";
 
 // ---------- argv ----------
@@ -285,22 +286,61 @@ function cmdProjects(argv: Argv): void {
   );
 }
 
+/** Keep full file diagnostics on stderr. Under JSON budget pressure, preserve
+ * the distinction between unreadable stores and gaps in readable history. */
+function summarizeHistoryWarnings(warnings: MemWarning[]): MemWarning[] {
+  const result: MemWarning[] = [];
+  const groups = new Map<string, { warning: MemWarning; count: number }>();
+  for (const warning of warnings) {
+    if (
+      warning.code !== "session-history-unreadable" &&
+      warning.code !== "session-history-incomplete"
+    ) {
+      result.push(warning);
+      continue;
+    }
+    const key = `${warning.code}:${warning.kind ?? ""}`;
+    const group = groups.get(key);
+    if (group) group.count++;
+    else groups.set(key, { warning, count: 1 });
+  }
+  for (const { warning, count } of groups.values()) {
+    if (count === 1) result.push(warning);
+    else {
+      const reason =
+        warning.kind === "history-gap"
+          ? "gaps in session history"
+          : "unreadable session history files";
+      result.push({
+        ...warning,
+        message: `${count} ${reason}. See stderr for details.`,
+      });
+    }
+  }
+  return result;
+}
+
 /** Bound rendered stdout too; tiny budgets fail explicitly instead of hiding status. */
 function printMemoryResult<
-  T extends { truncated: boolean; warnings: { message: string }[] },
+  T extends { truncated: boolean; warnings: MemWarning[] },
 >(
   result: T,
   records: unknown[],
   maxChars: number,
   render: (value: T) => string,
 ): void {
+  const warnings = result.warnings;
   let output = render(result);
+  if (output.length + 1 > maxChars && warnings.length > 1) {
+    result.warnings = summarizeHistoryWarnings(warnings);
+    output = render(result);
+  }
   while (output.length + 1 > maxChars && records.length) {
     records.pop();
     result.truncated = true;
     output = render(result);
   }
-  printWarnings(result.warnings);
+  printWarnings(warnings);
   if (output.length + 1 > maxChars)
     die("output budget cannot fit status; increase --max-chars");
   console.log(output);

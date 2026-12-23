@@ -47,7 +47,9 @@ RC.2 支持从根 README 通过 `notes/%E7%BB%93%E8%AE%BA.md`、`notes/结论%20
 
 本地对话读取支持 Claude Code、Codex、OpenCode V1、Pi、Factory Droid 和 Antigravity，平台差异见 [Agent 配置](agents_CN.md#capabilities)。
 
-Codex 历史可直接读取 `~/.codex/sessions/` 和 `~/.codex/archived_sessions/` 中的 `.jsonl` 和 Zstandard 压缩的 `.jsonl.zst`。同一会话优先选用能读出项目路径的副本，先查活动目录，再查归档目录，同名文件优先读明文。整份文件不可读时，`recall` 标记 `incomplete` 并保留其他命中。读到部分记录后解码失败时，保留已读记录并提示 `history-gap`。
+Codex 历史可直接读取 `~/.codex/sessions/` 和 `~/.codex/archived_sessions/` 中的 `.jsonl` 和 Zstandard 压缩的 `.jsonl.zst`。先按项目筛选，再为同一会话选择副本。活动目录优先于归档目录，同名文件优先读可用的明文。只要引用对应的对话没有变化，压缩或归档后仍可展开原引用。
+
+整份文件不可读时，`recall` 标记 `incomplete` 并保留其他命中。读到部分记录后解码失败时，保留已读记录并提示 `history-gap`。如果 JSON 输出超出字符预算，`recall` 和 `read` 会先汇总同类历史告警，再按需缩减结果。文件级明细仍可在标准错误输出中查看。
 
 ## 选择有效查询词
 

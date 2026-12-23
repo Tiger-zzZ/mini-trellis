@@ -1043,6 +1043,93 @@ describe("runMem subcommand integration", () => {
     expect(joined).toContain("unbounded caches");
   });
 
+  it("keeps usable hits and reads within the JSON budget when many archives are unreadable", () => {
+    const root = nodePath.join(fakeHome, ".codex");
+    const archives = nodePath.join(root, "archived_sessions");
+    nodeFs.mkdirSync(archives, { recursive: true });
+    for (let i = 0; i < 16; i++) {
+      nodeFs.writeFileSync(
+        nodePath.join(
+          archives,
+          `rollout-2026-12-01T10-00-00-broken-${i}.jsonl.zst`,
+        ),
+        "private-broken-history",
+      );
+    }
+    for (const id of ["one", "two", "three"]) {
+      writeJsonl(
+        nodePath.join(
+          root,
+          "sessions",
+          `rollout-2026-12-01T10-00-00-${id}.jsonl`,
+        ),
+        [
+          { type: "session_meta", payload: { id, cwd: projectCwd } },
+          {
+            type: "response_item",
+            payload: {
+              type: "message",
+              role: "user",
+              content: [{ type: "input_text", text: "AmberDispatch " + id }],
+            },
+          },
+        ],
+      );
+    }
+    const flags = ["--cwd", projectCwd, "--json"];
+    runMem([
+      "recall",
+      "AmberDispatch",
+      "--source",
+      "history",
+      "--platform",
+      "codex",
+      ...flags,
+    ]);
+    const recall = JSON.parse(logs[0]);
+    expect(recall.hits).toHaveLength(3);
+    expect(recall.incomplete).toBe(true);
+    expect(recall.warnings).toMatchObject([
+      {
+        code: "session-history-unreadable",
+        message: expect.stringContaining("16"),
+      },
+    ]);
+    expect(logs[0].length + 1).toBeLessThanOrEqual(3000);
+    logs.length = errs.length = 0;
+    runMem([
+      "read",
+      ...recall.hits.map((h: { ref: string }) => h.ref),
+      ...flags,
+    ]);
+    const read = JSON.parse(logs[0]);
+    expect(read.reads).toHaveLength(3);
+    expect(read.warnings).toEqual(recall.warnings);
+    expect(logs[0].length + 1).toBeLessThanOrEqual(4000);
+    expect(
+      errs.filter((line) => line.includes("broken-0.jsonl.zst")),
+    ).toHaveLength(1);
+    expect([...logs, ...errs].join("\n")).not.toContain(
+      "private-broken-history",
+    );
+    logs.length = errs.length = 0;
+    seedProjectDocs();
+    runMem([
+      "recall",
+      "idempotency",
+      "--source",
+      "all",
+      "--platform",
+      "codex",
+      ...flags,
+    ]);
+    const mixed = JSON.parse(logs[0]);
+    expect(mixed.hits[0]?.sourceKind).toBe("doc");
+    expect(mixed.incomplete).toBe(true);
+    expect(mixed.warnings).toEqual(recall.warnings);
+    expect(logs[0].length + 1).toBeLessThanOrEqual(3000);
+  });
+
   it("recall: missing query exits non-zero", () => {
     expect(() => runMem(["recall"])).toThrow(/__exit__:2/);
     expect(errs.join("\n")).toContain("usage: recall <query>");
