@@ -14,6 +14,7 @@ import {
   listAll,
   MemSessionNotFoundError,
   resolveFilter,
+  sessionFileUnreadable,
   WIDE_LIMIT,
 } from "./sessions.js";
 import type {
@@ -203,18 +204,6 @@ export function selectContextTurns(
   out.sort((a, b) => a.idx - b.idx);
 
   return { turns: out, totalHitTurns, budgetUsed: used, anchor };
-}
-
-function sessionFileUnreadable(
-  warnings: readonly MemWarning[],
-  id: string,
-): boolean {
-  const prefix = `cannot read session ${id} (`;
-  return warnings.some(
-    (warning) =>
-      warning.code === "session-history-unreadable" &&
-      warning.message.startsWith(prefix),
-  );
 }
 
 /** Drill into a single session: top-N hit turns plus surrounding context,

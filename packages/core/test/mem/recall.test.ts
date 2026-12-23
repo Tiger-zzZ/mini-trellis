@@ -66,6 +66,27 @@ function claudeSessions(
 }
 
 describe("JSONL recall integrity", () => {
+  it("discovers each history store once per read batch and refreshes it on the next call", () => {
+    claudeSessions(
+      ["first", "second"].map((id) => ({
+        id,
+        turns: [{ role: "user" as const, text: "parcel dispatch " + id }],
+      })),
+    );
+    const refs = recallMem({
+      cwd: root,
+      query: "parcel",
+      source: "history",
+    }).hits.map((h) => h.ref);
+    expect(refs).toHaveLength(2);
+    const list = vi.mocked(MEM_PLATFORMS.claude.list).mockClear();
+    expect(readMemRefs({ cwd: root, refs }).reads).toHaveLength(2);
+    expect(list).toHaveBeenCalledTimes(1);
+    list.mockReturnValue([]);
+    expect(readMemRefs({ cwd: root, refs }).reads).toHaveLength(0);
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
   it("scans only selected sources and keeps history gaps distinct from scan and output limits", () => {
     write("docs/notes.md", "# Dispatch\nParcel totals include returns.");
     const entry = { type: "message", role: "user", content: [{ type: "input_text", text: "Parcel totals were confirmed." }] };

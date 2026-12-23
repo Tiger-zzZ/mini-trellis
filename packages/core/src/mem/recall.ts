@@ -26,11 +26,13 @@ import {
   listAll,
   prepareSqliteStores,
   resolveFilter,
+  sessionFileUnreadable,
   WIDE_LIMIT,
 } from "./sessions.js";
 import { MEM_SOURCE_KINDS } from "./types.js";
 import type {
   DialogueTurn,
+  MemSessionInfo,
   MemSourceKind,
   MemWarning,
   ReadMemRefsOptions,
@@ -790,21 +792,38 @@ function readDoc(
   };
 }
 
+interface HistoryListing {
+  sessions: MemSessionInfo[];
+  warnings: MemWarning[];
+}
+
 function readSession(
   ref: string,
   evidence: EvidenceRef,
   root: string,
   budget: number,
   warnings: MemWarning[],
+  listings: Map<MemSourceKind, HistoryListing>,
 ): RecallRead | undefined {
   const platform = evidence.platform;
   if (!platform || evidence.id === undefined || evidence.turn === undefined)
     return undefined;
-  const session = listAll(
-    resolveFilter({ cwd: root, platform, limit: WIDE_LIMIT }),
-    warnings,
-  ).find((s) => s.id === evidence.id && sessionInProject(s, root));
+  let listing = listings.get(platform);
+  if (!listing) {
+    const diagnostics: MemWarning[] = [];
+    const sessions = listAll(
+      resolveFilter({ cwd: root, platform, limit: WIDE_LIMIT }),
+      diagnostics,
+    );
+    listing = { sessions, warnings: diagnostics };
+    listings.set(platform, listing);
+    for (const warning of diagnostics) warnings.push(warning);
+  }
+  const session = listing.sessions.find(
+    (s) => s.id === evidence.id && sessionInProject(s, root),
+  );
   if (!session) {
+    if (sessionFileUnreadable(listing.warnings, evidence.id)) return undefined;
     warnings.push({
       code: "ref-missing",
       message: "session ref no longer resolves in this project",
@@ -858,6 +877,8 @@ function readSession(
 /** Expand only versioned refs emitted by recall, with one total batch budget. */
 export function readMemRefs(options: ReadMemRefsOptions): RecallReadResult {
   const cwd = options.cwd ?? process.cwd();
+  // All refs share one project. Keep discovery and its diagnostics local to this batch.
+  const listings = new Map<MemSourceKind, HistoryListing>();
   let sources: DocSources | undefined;
   let project: ReturnType<typeof resolveProjectRoot> | undefined;
   const warnings: MemWarning[] = [];
@@ -897,7 +918,7 @@ export function readMemRefs(options: ReadMemRefsOptions): RecallReadResult {
     const expand = (cap: number): RecallRead | undefined => {
       project ??= resolveProjectRoot(cwd);
       if (evidence.kind === "session") {
-        return readSession(ref, evidence, project.root, cap, warnings);
+        return readSession(ref, evidence, project.root, cap, warnings, listings);
       }
       sources ??= locateDocRefs(project.root, project.git, warnings);
       return readDoc(ref, evidence, sources, cap, warnings);
@@ -919,5 +940,19 @@ export function readMemRefs(options: ReadMemRefsOptions): RecallReadResult {
     used += JSON.stringify(read).length;
     truncated ||= read.truncated === true;
   }
-  return { reads, warnings, truncated };
+  // Different refs (and budget retries) can read the same damaged file.
+  // Keep per-ref errors independent, but report each file diagnostic once.
+  const reported = new Set<string>();
+  const uniqueWarnings = warnings.filter((warning) => {
+    if (
+      warning.kind !== "history-gap" &&
+      warning.code !== "session-history-unreadable"
+    )
+      return true;
+    const key = JSON.stringify([warning.code, warning.kind, warning.message]);
+    if (reported.has(key)) return false;
+    reported.add(key);
+    return true;
+  });
+  return { reads, warnings: uniqueWarnings, truncated };
 }

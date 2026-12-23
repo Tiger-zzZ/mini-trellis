@@ -1,9 +1,9 @@
 /**
  * Persisted Codex session reader.
  *
- * Layout: `~/.codex/sessions/**\/rollout-<ts>-<id>.jsonl`. Metadata is read
- * from the first event's `payload`; the filename timestamp is a fallback
- * `created`.
+ * Layout: `~/.codex/{sessions,archived_sessions}/**\/rollout-<ts>-<id>.jsonl[.zst]`.
+ * Metadata is read from the first event's `payload`; the filename timestamp
+ * is a fallback `created`.
  *
  * Compaction: a top-level `compacted` event marks where Codex cut its own
  * context. Its `payload.replacement_history` is NOT a summary — measured over
@@ -33,7 +33,11 @@ import {
 } from "../dialogue.js";
 import { inRangeOverlap, sameProject } from "../filter.js";
 import { readJsonl, readJsonlFirst } from "../internal/jsonl.js";
-import { CODEX_SESSIONS, walkDir } from "../internal/paths.js";
+import {
+  CODEX_ARCHIVED_SESSIONS,
+  CODEX_SESSIONS,
+  walkDir,
+} from "../internal/paths.js";
 import { parseTaskPyCommandsAll } from "../phase.js";
 import { searchInDialogue } from "../search.js";
 import type {
@@ -127,15 +131,30 @@ export function commandFromCodexArguments(argsRaw: unknown): string | undefined 
 
 // ---------- list ----------
 
+// Try plain siblings first regardless of readdir order, without letting an
+// archived plain file take precedence over an active compressed session.
+function* codexHistoryFiles(): Generator<string> {
+  for (const root of [CODEX_SESSIONS, CODEX_ARCHIVED_SESSIONS]) {
+    const compressed: string[] = [];
+    for (const file of walkDir(root)) {
+      if (file.endsWith(".jsonl")) yield file;
+      else if (file.endsWith(".jsonl.zst")) compressed.push(file);
+    }
+    yield* compressed;
+  }
+}
+
 export function codexListSessions(
   f: MemFilter,
   warnings: MemWarning[] = [],
 ): MemSessionInfo[] {
-  if (!fs.existsSync(CODEX_SESSIONS)) return [];
-  const out: MemSessionInfo[] = [];
-  for (const file of walkDir(CODEX_SESSIONS)) {
-    if (!file.endsWith(".jsonl")) continue;
-    const base = path.basename(file, ".jsonl");
+  const sessions = new Map<string, MemSessionInfo>();
+  const plainWithProject = new Set<string>();
+  for (const file of codexHistoryFiles()) {
+    const compressed = file.endsWith(".jsonl.zst");
+    const plain = compressed ? file.slice(0, -4) : file;
+    if (compressed && plainWithProject.has(plain)) continue;
+    const base = path.basename(plain, ".jsonl");
     const m = base.match(
       /^rollout-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})-(.+)$/,
     );
@@ -147,17 +166,29 @@ export function codexListSessions(
           ).toISOString()
         : undefined;
 
+      // Discovery reports one file-level failure with the filename ID.
+      // Per-record warnings belong to the selected transcript's full read.
       const first = readJsonlFirst<CodexEvent>(file);
       const meta = first?.payload;
-      const id = meta?.id ?? m?.[2] ?? base;
-      const cwd = meta?.cwd;
+      const cwd =
+        typeof meta?.cwd === "string" && meta.cwd.trim() ? meta.cwd : undefined;
+      const metaId =
+        typeof meta?.id === "string" && meta.id.trim() ? meta.id : undefined;
+      if ((!cwd && !metaId) || (first?.type && first.type !== "session_meta")) {
+        throw new Error("no readable session metadata");
+      }
+      const id = metaId ?? m?.[2] ?? base;
       const created = first?.timestamp ?? tsFromName ?? "";
 
       if (f.cwd && !sameProject(cwd, f.cwd)) continue;
       const updated = fs.statSync(file).mtime.toISOString();
+      if (!compressed && cwd) plainWithProject.add(file);
       if (!inRangeOverlap(created, updated, f)) continue;
+      // In global results, prefer a known project to an ID-only entry.
+      const existing = sessions.get(id);
+      if (existing && (existing.cwd || !cwd)) continue;
 
-      out.push({
+      sessions.set(id, {
         platform: "codex",
         id,
         cwd,
@@ -174,7 +205,7 @@ export function codexListSessions(
       });
     }
   }
-  return out;
+  return [...sessions.values()];
 }
 
 // ---------- extract ----------

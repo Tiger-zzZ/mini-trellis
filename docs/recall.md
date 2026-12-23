@@ -47,6 +47,10 @@ Ordinary documents respect `.gitignore`. Runtime files, scripts, secret-like fil
 
 The local transcript readers cover Claude Code, Codex, OpenCode V1, Pi, Factory Droid, and Antigravity. Platform support is listed in [Agent setup](agents.md#capabilities).
 
+Codex history includes `.jsonl` and Zstandard-compressed `.jsonl.zst` files in `~/.codex/sessions/` and `~/.codex/archived_sessions/`. Within the selected project, active sessions take priority over archived copies. A readable plain file takes priority over its compressed sibling. Existing refs still work after compression or archiving if the referenced dialogue is unchanged.
+
+If a file is unreadable, `recall` reports `incomplete` and keeps other hits. If decoding fails after some records were read, it keeps those records and warns of a `history-gap`. When JSON output would exceed the character budget, `recall` and `read` summarize repeated history warnings before dropping results. File details remain available on stderr.
+
 ## Choose a useful query
 
 If the current context lacks project knowledge, open the relevant entry from `.trellis/index.md`. If the answer still lacks a condition or the hits conflict, expand a relevant ref or make one rewrite using the project's wording, including when there are nonzero hits. Stop once the evidence answers the question.
