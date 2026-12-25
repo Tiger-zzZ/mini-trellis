@@ -1,6 +1,6 @@
 /**
  * Remove files written by mini-trellis init, plus `.trellis/`.
- * Ownership is the current platform template map, not a hash manifest.
+ * Use the current platform template map and preserve skipped MiniMax skills.
  */
 
 import { execFileSync } from "node:child_process";
@@ -12,7 +12,14 @@ import inquirer from "inquirer";
 
 import { resolveDroidHooksPath } from "../utils/droid-hooks.js";
 import { workflowDocumentTemplates } from "../configurators/workflow.js";
+import {
+  hashFile,
+  MANIFEST_PATH,
+  readManifest,
+} from "../utils/managed-manifest.js";
+import { MINIMAX_HOOKS_PATH } from "../utils/minimax-hooks.js";
 import { DIR_NAMES } from "../constants/paths.js";
+import { assertHostTemplatePath } from "../configurators/shared.js";
 import {
   collectPlatformTemplates,
   getConfiguredPlatforms,
@@ -28,10 +35,9 @@ import {
   type ManagedRemovalPlan,
 } from "../utils/managed-removal.js";
 import { installedOpenCodeVersions } from "../utils/opencode-version.js";
-import { MANIFEST_PATH } from "../utils/managed-manifest.js";
 import { needsTrellisMigration } from "./migrate.js";
 import {
-  assertSafeManagedPath,
+  lstatIfPresent,
   ManagedAssetConflict,
 } from "../utils/managed-path-safety.js";
 import {
@@ -89,8 +95,8 @@ async function promptContinue(): Promise<boolean> {
     {
       type: "confirm",
       name: "proceed",
-      message: "Continue?",
-      default: true,
+      message: "Remove mini-trellis and delete .trellis/ from this project?",
+      default: false,
     },
   ]);
   return proceed;
@@ -166,6 +172,7 @@ function collectOwnedPaths(cwd: string): Record<string, string> {
   const hashes: Record<string, string> = {};
   hashes[FILE_NAMES_AGENTS] = "";
   const platforms = getConfiguredPlatforms(cwd);
+  const miniMaxFiles = platforms.has("minimax") ? readManifest(cwd).files : {};
   for (const id of platforms) {
     if (id === "antigravity") {
       const registration = readAntigravityRegistration(cwd);
@@ -190,12 +197,23 @@ function collectOwnedPaths(cwd: string): Record<string, string> {
           id === "zcode" ||
           id === "kiro" ||
           id === "trae" ||
+          id === "minimax" ||
           id === "antigravity" ||
           id === "droid"
-        )
-          assertSafeManagedPath(fs.realpathSync(cwd), rel, {
-            followLeaf: true,
-          });
+        ) {
+          const file = assertHostTemplatePath(fs.realpathSync(cwd), rel);
+          // The shared hooks.json can contain user entries. Its scrubber
+          // removes our registration only when the script is ours to remove.
+          if (
+            id === "minimax" &&
+            (lstatIfPresent(file)?.isSymbolicLink() ||
+              (rel !== MINIMAX_HOOKS_PATH &&
+                (!miniMaxFiles[rel] ||
+                  (fs.existsSync(file) &&
+                    hashFile(file) !== miniMaxFiles[rel]))))
+          )
+            continue;
+        }
         hashes[rel] = "";
       }
     }
@@ -250,7 +268,9 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
       console.warn(chalk.red(`    … and ${uncommitted.length - 20} more`));
     }
     console.warn(
-      chalk.yellow("Commit or stash them first if you want to keep them.\n"),
+      chalk.yellow(
+        "Back up these files outside .trellis/ first, including files ignored by Git.\n",
+      ),
     );
   }
 
@@ -263,7 +283,7 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
     console.error(
       chalk.red(
         "Refusing to uninstall with --yes while .trellis/ has uncommitted user data. " +
-          "Commit or stash it, re-run without --yes, or set TRELLIS_ALLOW_DIRTY_UNINSTALL=1.",
+          "Back up the files first. Run without --yes to review and confirm removal.",
       ),
     );
     process.exit(1);

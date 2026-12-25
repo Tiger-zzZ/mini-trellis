@@ -29,6 +29,23 @@ afterEach(() => {
 });
 
 describe("doctor", () => {
+  it.each([
+    "<!-- TRELLIS:START -->\nRead workflow.md\n",
+    "<!-- TRELLIS:END -->",
+    "<!-- TRELLIS:END -->\n<!-- TRELLIS:START -->",
+    agentsMdContent + agentsMdContent,
+  ])("reports malformed instructions before suggesting init or migration (%#)", (content) => {
+    const cwd = makeProject();
+    fs.writeFileSync(path.join(cwd, "AGENTS.md"), content);
+    const report = buildDoctorReport(cwd);
+    expect(report.ok).toBe(false);
+    expect(report.checks).toContainEqual({
+      name: "instructions",
+      level: "error",
+      detail: expect.stringMatching(/AGENTS\.md.*marker/i),
+    });
+  });
+
   it("warns about the pre-3.15 task helper without executing it", () => {
     const cwd = makeProject(false);
     expect(runRefresh({ cwd, codex: true }).ok).toBe(true);
@@ -80,6 +97,7 @@ describe("doctor", () => {
     ["codex", "codex", ".agents"],
     ["claude-code", "claude", ".claude"],
     ["antigravity", "antigravity", ".agents"],
+    ["minimax", "mcode", ".minimax"],
   ])("reports and repairs missing managed commands, skills and helper for %s", (host, flag, folder) => {
     const cwd = makeProject(false);
     expect(runRefresh({ cwd, [flag]: true }).ok).toBe(true);
@@ -119,7 +137,6 @@ describe("doctor", () => {
     [".claude/hooks/inject-workflow-state.py", "# stage injector\n"],
     [".codex/hooks/inject-subagent-context.py", "# stage injector\n"],
     ["AGENTS.md", "<!-- TRELLIS:START -->\nRead workflow.md\n<!-- TRELLIS:END -->\n"],
-    ["AGENTS.md", "<!-- TRELLIS:START -->\nRead workflow.md\n"],
   ])("routes legacy %s to migration instead of init", (relative, content) => {
     const cwd = makeProject();
     fs.rmSync(path.join(cwd, ".trellis/scripts/add_session.py"));

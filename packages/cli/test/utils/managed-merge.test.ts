@@ -5,34 +5,50 @@ import {
 } from "../../src/utils/managed-merge.js";
 
 describe("managed merge helpers", () => {
-  it("replaces only the managed AGENTS block", () => {
-    const existing =
-      "# My rules\n\n<!-- TRELLIS:START -->\nold\n<!-- TRELLIS:END -->\n\nKeep this.";
-    const managed = "<!-- TRELLIS:START -->\nnew\n<!-- TRELLIS:END -->";
-    expect(
-      mergeManagedBlock(
-        existing,
-        managed,
-        "<!-- TRELLIS:START -->",
-        "<!-- TRELLIS:END -->",
-      ),
-    ).toBe(
-      "# My rules\n\n<!-- TRELLIS:START -->\nnew\n<!-- TRELLIS:END -->\n\nKeep this.\n",
+  const start = "<!-- TRELLIS:START -->";
+  const end = "<!-- TRELLIS:END -->";
+  const block = `${start}\nmini\n${end}`;
+
+  it.each([
+    ["missing end", start],
+    ["missing start", end],
+    ["reversed", `${end}\n${start}`],
+    ["nested start", `${start}\nKeep this.\n${block}`],
+    ["extra start", `${block}\n${start}`],
+    ["extra end", `${block}\n${end}`],
+    ["leading end", `${end}\n${block}`],
+    ["two blocks", `${block}\nKeep this.\n${block}`],
+  ])("rejects %s in the file or template", (_, malformed) => {
+    expect(() => mergeManagedBlock(malformed, block, start, end)).toThrow(
+      /marker/i,
+    );
+    expect(() => mergeManagedBlock(block, malformed, start, end)).toThrow(
+      /marker/i,
     );
   });
 
-  it("appends a managed block without dropping existing instructions", () => {
-    expect(
-      mergeManagedBlock(
-        "# My rules\n",
-        "<!-- TRELLIS:START -->\nmini\n<!-- TRELLIS:END -->",
-        "<!-- TRELLIS:START -->",
-        "<!-- TRELLIS:END -->",
-      ),
-    ).toBe(
-      "# My rules\n\n<!-- TRELLIS:START -->\nmini\n<!-- TRELLIS:END -->\n",
-    );
+  it("replaces only the managed block, including on repeated refresh", () => {
+    const before = "# My rules  \r\n\r\n";
+    const after = "\r\n\r\n    Keep this.\r\n";
+    const existing = before + start + "\nold\n" + end + after;
+    const merged = mergeManagedBlock(existing, block, start, end);
+    expect(merged).toBe(before + block + after);
+    expect(mergeManagedBlock(merged, block, start, end)).toBe(merged);
   });
+
+  it.each([
+    ["", ""],
+    ["# My rules  ", "\n\n"],
+    ["# My rules\n", "\n"],
+    ["# My rules\r\n\r\n", ""],
+  ])(
+    "appends a single block without changing existing instructions (%#)",
+    (existing, gap) => {
+      const merged = mergeManagedBlock(existing, block, start, end);
+      expect(merged).toBe(existing + gap + block + "\n");
+      expect(mergeManagedBlock(merged, block, start, end)).toBe(merged);
+    },
+  );
 
   it("preserves user JSON values and adds missing arrays", () => {
     expect(

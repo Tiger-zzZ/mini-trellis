@@ -7,6 +7,8 @@ import figlet from "figlet";
 import inquirer from "inquirer";
 import { createWorkflowStructure } from "../configurators/workflow.js";
 import { needsTrellisMigration } from "./migrate.js";
+import { miniMaxInstructionIssue } from "../configurators/minimax.js";
+import { MINIMAX_HOOK_HINT } from "../utils/minimax-hooks.js";
 import {
   getInitToolChoices,
   resolveCliFlag,
@@ -28,6 +30,10 @@ import { agentsMdContent } from "../templates/markdown/index.js";
 import { collectTrellisScriptTemplates } from "../templates/extract.js";
 import { setWriteMode, type WriteMode } from "../utils/file-writer.js";
 import { mergeManagedBlockFile } from "../utils/managed-merge.js";
+import {
+  TRELLIS_BLOCK_END,
+  TRELLIS_BLOCK_START,
+} from "../utils/managed-paths.js";
 import {
   assertSafeManagedPath,
   lstatIfPresent,
@@ -226,6 +232,7 @@ export interface InitOptions {
   pi?: boolean;
   omp?: boolean;
   dsh?: boolean;
+  mcode?: boolean;
   cursor?: boolean;
   trae?: boolean;
   codebuddy?: boolean;
@@ -265,8 +272,8 @@ async function createRootFiles(cwd: string): Promise<void> {
   const changed = mergeManagedBlockFile(
     agentsPath,
     agentsMdContent,
-    "<!-- TRELLIS:START -->",
-    "<!-- TRELLIS:END -->",
+    TRELLIS_BLOCK_START,
+    TRELLIS_BLOCK_END,
   );
   if (changed)
     console.log(chalk.blue("📄 Updated mini-trellis block in AGENTS.md"));
@@ -495,7 +502,18 @@ async function handleReinit(
   await createRootFiles(cwd);
   if (platformsToAdd.includes("antigravity")) printAntigravityHint();
   if (platformsToAdd.includes("trae")) printTraeHint();
+  if (platformsToAdd.includes(AI_TOOLS.minimax.cliFlag)) printMiniMaxHint(cwd);
   return true;
+}
+
+function printMiniMaxHint(cwd: string): void {
+  console.log(
+    chalk.gray(
+      `  ${MINIMAX_HOOK_HINT}\n  Check /skills and record with /mini-trellis-remember even if hooks are off.`,
+    ),
+  );
+  const issue = miniMaxInstructionIssue(cwd);
+  if (issue) console.log(chalk.yellow(`  ${issue}`));
 }
 
 function printTraeHint(): void {
@@ -689,6 +707,7 @@ export async function init(options: InitOptions): Promise<void> {
   console.log(chalk.green("\n✓ mini-trellis initialized."));
   if (tools.includes("antigravity")) printAntigravityHint();
   if (tools.includes("trae")) printTraeHint();
+  if (tools.includes(AI_TOOLS.minimax.cliFlag)) printMiniMaxHint(cwd);
   const recordCommands: string[] = [];
   if (tools.includes("claude") || tools.includes("opencode")) {
     recordCommands.push("/mini-trellis:remember");

@@ -22,3 +22,4 @@ delete process.env.GEMINI_PROJECT_DIR;
 delete process.env.KIRO_PROJECT_DIR;
 delete process.env.COPILOT_PROJECT_DIR;
 delete process.env.TRAE_PROJECT_DIR;
+delete process.env.MINIMAX_PROJECT_DIR;

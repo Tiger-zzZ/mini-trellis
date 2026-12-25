@@ -18,7 +18,7 @@ From v0.4.5, the refreshed remember skill makes journals optional. If your stock
 
 `refresh` preserves your project's `.trellis/spec/guides/mini-memory.md`. If its Recall row says conversations are searched by default, update just that row to say “Project Markdown by default, `--source history` for original turns” and keep your other edits.
 
-Stable installations update from `latest`. To try 0.5 RC, use `mini-trellis upgrade --tag rc`. RC installations continue on `rc` during ordinary upgrades; `mini-trellis upgrade --tag latest` switches to stable. You can also select an exact version with `--tag 0.5.0-rc.3` once published. `--dry-run` previews the steps. [Candidate guide](releases/v0.5.0-rc.3.md)
+Stable installations update from `latest`. To try 0.5 RC, use `mini-trellis upgrade --tag rc`. RC installations continue on `rc` during ordinary upgrades; `mini-trellis upgrade --tag latest` switches to stable. You can also select an exact version with `--tag 0.5.0-rc.4` once published. `--dry-run` previews the steps. [Candidate guide](releases/v0.5.0-rc.4.md)
 
 After `npm install -g mini-trellis@latest`, or an `upgrade` started by 0.3.7 or earlier, refresh the project once:
 
@@ -30,6 +30,10 @@ mini-trellis doctor
 
 Normal updates to recorded templates run directly. When local edits or missing previous-version records cause a content conflict, refresh lists the files and asks once `[y/N]`. Enter `Y` to replace the listed files and complete the update. `N`, Enter or EOF leaves the project unchanged. Shared JSON settings are merged, `AGENTS.md` keeps instructions outside the managed block, and project knowledge stays in place. A missing or damaged manifest can be rebuilt through the same confirmation.
 
+If `doctor` reports a marker error under `instructions`, `refresh` stops even if you enter `Y`. Back up `AGENTS.md` and check its history. Keep exactly one `<!-- TRELLIS:START -->` followed by one `<!-- TRELLIS:END -->` around the mini-trellis instructions only. If an older version appended a second block, move any handwritten rules between the two start markers outside the block. Verify the rules before running `mini-trellis refresh --dry-run`. When both markers are absent, refresh appends a block.
+
+If a marker error interrupts `upgrade`, check `mini-trellis --version` after the repair. If the old version remains, repeat the upgrade command. If the CLI already reports the target version, preview and run `mini-trellis refresh` in this project.
+
 `refresh --dry-run` previews the changes. For replacements requiring confirmation, `--json` and non-interactive runs report the affected files and return exit code 1; run `mini-trellis refresh` in a terminal to confirm and complete those replacements. Updates without content conflicts complete directly.
 
 Use the same Python launcher when running `init`, `refresh` and `migrate`. If you specify `TRELLIS_PYTHON_CMD` for setup, supply it to later commands too. Without an override, the CLI looks for an available Python 3.9+ launcher. Run `mini-trellis platforms --json` to check which integrations a plain refresh will update. A settings file shared with other tools can remain after uninstall.
@@ -39,7 +43,7 @@ Use the same Python launcher when running `init`, `refresh` and `migrate`. If yo
 <a id="check-capabilities"></a>
 ### Check an existing installation
 
-With RC.3, run `mini-trellis doctor` in the project. A `task-support` warning can mean the installation predates Plan and Task. A `managed-capabilities` error names missing files for detected hosts, including a missing task helper. Claude Code installs remember as a command. Codex and Antigravity share skill files.
+With RC.4, run `mini-trellis doctor` in the project. A `task-support` warning can mean the installation predates Plan and Task. A `managed-capabilities` error names missing files for detected hosts, including a missing task helper. Claude Code installs remember as a command. Codex and Antigravity share skill files.
 
 Preview `mini-trellis refresh --dry-run` with the intended CLI version. Review conflicts, run `mini-trellis refresh`, then run doctor again. Refresh keeps existing plans. Start a new host session to check the updated hook. A runtime result of `unknown` means no usable observation is available yet.
 
@@ -76,7 +80,9 @@ mini-trellis uninstall --dry-run
 mini-trellis uninstall
 ```
 
-Uninstall checks for uncommitted and ignored project material, including Markdown plans elsewhere under `.trellis/`. Clearing a session selection preserves this protection. The interactive command asks for confirmation. A scripted `-y` run stops when it finds unprotected data. Removing the global npm package alone does not remove project files:
+Uninstall checks for uncommitted and ignored project material, including Markdown plans elsewhere under `.trellis/`. Clearing a session selection preserves this protection. In 0.5.0-rc.4 and 0.5.0, pressing Enter cancels interactive removal. Type `y` to confirm deletion. Earlier versions may default to deletion, so check the prompt. A scripted `-y` run stops by default when it detects uncommitted project material.
+
+Back up anything you want to keep outside `.trellis/`, including files ignored by Git. To remove only the global CLI and leave the project files in place, use the following command.
 
 ```bash
 npm uninstall -g mini-trellis

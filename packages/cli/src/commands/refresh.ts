@@ -31,7 +31,15 @@ import {
 import { collectTrellisScriptTemplates } from "../templates/extract.js";
 import { PATHS } from "../constants/paths.js";
 import { agentsMdContent } from "../templates/markdown/index.js";
-import { mergeJsonFile, mergeManagedBlock } from "../utils/managed-merge.js";
+import {
+  mergeJsonFile,
+  mergeManagedBlock,
+  mergeManagedBlockFile,
+} from "../utils/managed-merge.js";
+import {
+  TRELLIS_BLOCK_END,
+  TRELLIS_BLOCK_START,
+} from "../utils/managed-paths.js";
 import {
   hashContent,
   hashFile,
@@ -42,6 +50,11 @@ import {
 } from "../utils/managed-manifest.js";
 import { writeFileAtomic } from "../utils/atomic-write.js";
 import { readCursorHooksConfigIssue } from "../utils/cursor-hooks-config.js";
+import {
+  MINIMAX_HOOKS_PATH,
+  mergeMiniMaxHooks,
+  writeMiniMaxHooks,
+} from "../utils/minimax-hooks.js";
 import {
   ANTIGRAVITY_HOOKS_PATH,
   mergeAntigravityHooks,
@@ -88,6 +101,7 @@ const JSON_PATHS = new Set([
   ".claude/settings.json",
   ".codex/hooks.json",
   ".cursor/hooks.json",
+  MINIMAX_HOOKS_PATH,
   ".trae/hooks.json",
   ".pi/settings.json",
   ".codebuddy/settings.json",
@@ -115,6 +129,10 @@ function renderedJsonMerge(
   if (!fs.existsSync(filePath)) return "merge";
   try {
     const current = fs.readFileSync(filePath, "utf8");
+    if (relative === MINIMAX_HOOKS_PATH)
+      return mergeMiniMaxHooks(current, content) === current
+        ? "unchanged"
+        : "merge";
     if (relative === ANTIGRAVITY_HOOKS_PATH)
       return mergeAntigravityHooks(current, content, manifest) === current
         ? "unchanged"
@@ -325,8 +343,8 @@ export function buildRefreshPlan(
   const mergedAgents = mergeManagedBlock(
     existingAgents,
     agentsMdContent,
-    "<!-- TRELLIS:START -->",
-    "<!-- TRELLIS:END -->",
+    TRELLIS_BLOCK_START,
+    TRELLIS_BLOCK_END,
   );
   items.push({
     path: "AGENTS.md",
@@ -356,19 +374,12 @@ function applyRefresh(cwd: string, report: RefreshReport): void {
     const filePath = path.join(cwd, ...item.path.split("/"));
     const content = templates.get(item.path);
     if (item.path === "AGENTS.md") {
-      const existing = fs.existsSync(filePath)
-        ? fs.readFileSync(filePath, "utf8")
-        : "";
-      const merged = mergeManagedBlock(
-        existing,
+      mergeManagedBlockFile(
+        filePath,
         agentsMdContent,
-        "<!-- TRELLIS:START -->",
-        "<!-- TRELLIS:END -->",
+        TRELLIS_BLOCK_START,
+        TRELLIS_BLOCK_END,
       );
-      if (merged !== existing) {
-        fs.mkdirSync(path.dirname(filePath), { recursive: true });
-        writeFileAtomic(filePath, merged);
-      }
       continue;
     }
     if (item.action === "remove") {
@@ -378,6 +389,10 @@ function applyRefresh(cwd: string, report: RefreshReport): void {
     }
     if (!content || item.action === "unchanged" || item.action === "conflict")
       continue;
+    if (item.path === MINIMAX_HOOKS_PATH) {
+      writeMiniMaxHooks(filePath, content);
+      continue;
+    }
     if (item.path === ANTIGRAVITY_HOOKS_PATH) {
       writeAntigravityHooks(filePath, content);
       continue;

@@ -1,6 +1,6 @@
 # Agent setup
 
-All listed integrations can use project Markdown. Startup delivery, raw conversation reading, and compact recovery depend on the platform. The table describes 0.5.0-rc.3.
+All listed integrations can use project Markdown. Startup delivery, raw conversation reading, and compact recovery depend on the platform. The table describes 0.5.0-rc.4.
 
 ## Capabilities
 
@@ -16,6 +16,7 @@ All listed integrations can use project Markdown. Startup delivery, raw conversa
 | Oh My Pi (OMP) | `--omp` | Native extension and command | — | Saved project documents |
 | Kiro CLI V3 / IDE 1.x | `--kiro` | SessionStart and skills | — | Saved project documents |
 | DeepSeek Harness | `--dsh` | Instructions and skills | — | Saved project documents |
+| MiniMax Code | `--mcode` | Skills and opt-in SessionStart | — | Saved project documents |
 | CodeBuddy CLI / IDE | `--codebuddy` | SessionStart and skills | — | Saved project documents |
 | ZCode | `--zcode` | SessionStart, after trust | — | Saved project documents |
 | Google Antigravity | `--antigravity` | SessionStart, PreInvocation and skills | Yes | Current session / boundary |
@@ -27,7 +28,7 @@ A dash means native transcripts are not parsed. You can supply Markdown/text exp
 
 Codex and Claude Code look up the selection by checkout and host session ID on startup, resume and compact. Ordinary Claude Code resume requires the hook registration added in RC.2. Clear skips this lookup. A missing or unreadable original leaves the selection intact. Open the original before acting, even with a short preview.
 
-On Antigravity, provide the original plan path. Its knowledge and compact handoff hooks do not restore a task selection. A shared `.agents/skills/` directory alone cannot identify which hosts are configured. [Plan and resume work](using.md#follow-a-plan)
+On Antigravity and MiniMax Code, provide the original plan path. Their startup hooks do not restore a task selection. A shared `.agents/skills/` directory alone cannot identify which hosts are configured. [Plan and resume work](using.md#follow-a-plan)
 
 <a id="claude"></a>
 ## Claude Code
@@ -261,6 +262,35 @@ Run both commands from the project root. Init installs remember, session-insight
 Record with `/mini-trellis-remember`. Local history is read from `~/.factory/sessions/`. Subagent sessions list their parent session, and injected reminders, skill bodies and UI notices are left out of the dialogue. The compact handoff includes the session ID; use it with `mini-trellis mem context <full-session-id> --platform droid`.
 
 Init and refresh preserve other handlers, explicit empty event lists, and `hooksDisabled`. Project settings support JSONC comments and a UTF-8 BOM. Invalid JSON or an invalid `SessionStart` array stops the write. `doctor` checks that the registration covers all four session sources and reports the last observed hook run under `droid-runtime`.
+
+<a id="minimax"></a>
+## MiniMax Code
+
+```bash
+mini-trellis init -u your-name --mcode
+mini-trellis doctor
+mcode
+```
+
+Run these commands from the project root. To add MiniMax Code to an existing project, use `mini-trellis init --mcode`.
+
+By default, `refresh` detects MiniMax Code through mini-trellis skills or installation records. A project's own `.minimax/hooks/session-start.py` does not trigger setup. If that script conflicts with the integration, `init --mcode` and `refresh --mcode` stop and preserve the file.
+
+Git may check the script out with CRLF line endings. Starting with RC.4, if the rest of the script matches the template or the recorded installation, it can go through normal refresh. Run `mini-trellis refresh --dry-run` first. If prompted to overwrite, review each listed file before confirming.
+
+mini-trellis maintains project instructions in `AGENTS.md` and installs five skills in [MiniMax Code's project skill directory](https://github.com/MiniMax-AI/minimax-code/blob/main/docs/tui-capabilities.md#skill-directory-links) at `.minimax/skills/`. Start a new session and check `/skills`. Save decisions with `/mini-trellis-remember`, maintain contracts with `/mini-trellis-update-spec`, and use `/mini-trellis-session-insight` to find project knowledge or organize Markdown from `/export`. Create a plan with `/mini-trellis-plan`. To continue in another session, give `/mini-trellis-task` the original plan path.
+
+For automatic context, review `.minimax/hooks/session-start.py` and its entry in `.minimax/hooks.json`. In a client with project hook settings, enable the project and `mini-trellis-session-start`, then start a fresh `mcode` session from the project root. [MiniMax Code controls both switches](https://github.com/MiniMax-AI/minimax-code/blob/83d6ef829e74471eef2ab0adfac9fad361c71967/packages/local-runtime-v2/src/service/hook-config/turn-hook-source.ts#L174-L202). If your client has no such controls, project instructions and all five skills still work. mini-trellis leaves user settings unchanged.
+
+SessionStart sends a short project overview and catalog. When you resume a session, the hook skips an unchanged overview. After compaction or a clear, it sends the overview again. `mini-trellis doctor` checks registration and reports the last observed execution. The host still controls whether the hook can run in the next session.
+
+Link skill directories only to a dedicated location inside the project. Keep them separate from other agents' configuration directories, and use a regular file for each `SKILL.md`. History review uses exported conversations and leaves MiniMax Code's private conversation store untouched.
+
+When the same directory has a non-empty `CLAUDE.md`, [mcode reads it first](https://github.com/MiniMax-AI/minimax-code/blob/v0.8.5/packages/local-runtime-v2/src/service/turn-system/agent-host/preparation/static-prompt-reader.ts#L183-L192). Make sure it tells the agent to read the mini-trellis instructions in `AGENTS.md`. Init and `doctor` flag this case and leave `CLAUDE.md` untouched.
+
+mcode 0.8.x [limits each project instruction file to 32 KiB](https://github.com/MiniMax-AI/minimax-code/blob/v0.8.5/packages/local-runtime-v2/src/service/turn-system/agent-host/preparation/static-prompt-reader.ts#L240-L264). If `doctor` warns about the size of `AGENTS.md`, keep the entire managed block near the top.
+
+Running `mini-trellis mem recall` or recording a journal with `add_session.py` may require shell approval. If a non-interactive `mcode exec` run reports `PERMISSION_CONFIRMATION_UNAVAILABLE`, that command did not run. Check which topic edits already landed, then approve the remaining command in the interactive TUI or an ACP client that supports approvals.
 
 <a id="dsh"></a>
 ## DeepSeek Harness

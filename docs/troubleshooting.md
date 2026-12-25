@@ -14,7 +14,7 @@ mini-trellis platforms --json
 | --- | --- |
 | `legacy-trellis` | Review `mini-trellis migrate --dry-run` and the [migration guide](migration.md). |
 | `memory-layer` | Check `.trellis/` and its scripts; initialize the intended project. |
-| `instructions` | Check the managed block in `AGENTS.md`; run init for the intended agent. |
+| `instructions` | If `AGENTS.md` has no managed block, run `init` to add it. If a marker is missing, duplicated or out of order, back up the file and [repair the boundaries](upgrade.md) first. |
 | No configured platform | Run init with the agent flag you use. |
 | `<host>-runtime: unknown` | Start a new agent session after reviewing required trust prompts. The status means no runtime result has been observed yet. |
 | `<host>-runtime: warn` | Read the reported error and inspect the indicated script or configuration. |

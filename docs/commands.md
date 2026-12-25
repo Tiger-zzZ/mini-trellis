@@ -14,7 +14,7 @@ Run project commands from the repository root. `mini-trellis --help`, `<command>
 | `platforms` | List configured agents | `--json` |
 | `uninstall` | Remove the project's integration and all of `.trellis/` | `--dry-run`, `-y` |
 
-Init and refresh accept `--claude`, `--codex`, `--cursor`, `--trae`, `--opencode`, `--pi`, `--omp`, `--kiro`, `--dsh`, `--codebuddy`, `--zcode`, `--antigravity`, and `--droid`. OpenCode also accepts `--opencode-version 1|2`.
+Init and refresh accept `--claude`, `--codex`, `--cursor`, `--trae`, `--opencode`, `--pi`, `--omp`, `--kiro`, `--dsh`, `--mcode`, `--codebuddy`, `--zcode`, `--antigravity`, and `--droid`. OpenCode also accepts `--opencode-version 1|2`.
 
 For init, `-y` accepts defaults, `-s` skips existing files, and `-f` overwrites existing files. Prefer ordinary init and review its prompts when adding an integration. Refresh applies normal managed updates directly; replacements requiring confirmation are listed in one `[y/N]` prompt. See [upgrade and refresh](upgrade.md).
 
@@ -69,17 +69,19 @@ These are instructions used inside the coding agent, rather than additional `min
 | --- | --- |
 | `mini-trellis-remember` | Save a confirmed correction, research finding or project description in its owning document. Add a dated journal only when useful or requested. |
 | `mini-trellis-plan` | Ground a plan in the project, clarify decisions and define acceptance. |
-| `mini-trellis-task` | Resume a selected plan or give a handoff. RC.2 can also find candidates and check their status in the original plans. [Example](using.md#follow-a-plan) |
+| `mini-trellis-task` | Resume a selected plan or give a handoff. Task can also find candidates and check their status in the original plans. [Example](using.md#follow-a-plan) |
 | `mini-trellis-update-spec` | Maintain a durable contract and its index. Keep an existing docs contract in place. |
-| `mini-trellis-session-insight` | Find project evidence or organize selected historical material. RC.2 can also check existing notes for conflicts, duplication and broken links on request. |
+| `mini-trellis-session-insight` | Find project evidence or organize selected historical material. It can also check existing notes for conflicts, duplication and broken links on request. |
 
 ### Finding plans with the installed helper
 
-Since RC.2, you can run `python3 .trellis/scripts/task_record.py list` from the project root. It checks up to 100 directory entries per batch. In RC.3 a page can end sooner for large results. When `truncated` is true, pass the returned `next_offset` to `python3 .trellis/scripts/task_record.py list --offset 100`, replacing 100 with that value. The offset includes skipped files. Combine the original paths across batches and restart if the directory changes. Review `issues` for unreadable or missing originals. Listing works without a session ID and leaves selections unchanged. [How Task reviews the results](using.md#follow-a-plan)
+A new project may have no `.trellis/work/` directory yet. In that case `list` returns `not_found` without creating the directory. If you expect a plan, check the project root and where the plan was saved.
 
-In RC.3, if the host cuts off the JSON, retry the **same offset** with a smaller batch, such as `python3 .trellis/scripts/task_record.py list --offset 0 --limit 10`. Use the returned `next_offset` for the next call. The limit counts 1–100 directory entries, including skipped files. The list reads a file prefix and shows up to 320 characters from the first nonempty line. `first_line_truncated` flags a clipped or unavailable first line even on the final page. Search the originals for the requested issue or goal.
+Run `python3 .trellis/scripts/task_record.py list` from the project root. It checks up to 100 directory entries per batch. A page can end sooner for large results. When `truncated` is true, pass the returned `next_offset` to `python3 .trellis/scripts/task_record.py list --offset 100`, replacing 100 with that value. The offset includes skipped files. Combine the original paths across batches and restart if the directory changes. Review `issues` for unreadable or missing originals. Listing works without a session ID and leaves selections unchanged. [How Task reviews the results](using.md#follow-a-plan)
 
-In Codex, `python3 .trellis/scripts/task_record.py selected --host codex` checks the selected original. Use `--host claude` for Claude Code. In RC.3, `whole_plan` indicates that the command returned the entire short plan. SessionStart reserves space for project knowledge and recovery instructions, then includes the plan only if it fits in full. With `excerpt_omitted`, open the original path. For files over 1,000,000 bytes the helper checks the location without validating the encoding of the entire file. `current_lines` can point to a conventional heading, or `opening_lines` to the opening of another layout. Both are optional and give inclusive line numbers starting at 1. Conditions and acceptance can be elsewhere. Refresh locations after edits.
+If the host cuts off the JSON, retry the **same offset** with a smaller batch, such as `python3 .trellis/scripts/task_record.py list --offset 0 --limit 10`. Use the returned `next_offset` for the next call. The limit counts 1–100 directory entries, including skipped files. The list reads a file prefix and shows up to 320 characters from the first nonempty line. `first_line_truncated` flags a clipped or unavailable first line even on the final page. Search the originals for the requested issue or goal.
+
+In Codex, `python3 .trellis/scripts/task_record.py selected --host codex` checks the selected original. Use `--host claude` for Claude Code. `whole_plan` indicates that the command returned the entire short plan. SessionStart reserves space for project knowledge and recovery instructions, then includes the plan only if it fits in full. With `excerpt_omitted`, open the original path. For files over 1,000,000 bytes the helper checks the location without validating the encoding of the entire file. `current_lines` can point to a conventional heading, or `opening_lines` to the opening of another layout. Both are optional and give inclusive line numbers starting at 1. Conditions and acceptance can be elsewhere. Refresh locations after edits.
 
 ### Recording by host
 
@@ -87,7 +89,7 @@ In Codex, `python3 .trellis/scripts/task_record.py selected --host codex` checks
 | --- | --- |
 | Claude Code / OpenCode | `/mini-trellis:remember` |
 | Codex / ZCode | `$mini-trellis-remember` or the named skill |
-| Pi / OMP / Kiro / Antigravity / Droid / Trae | `/mini-trellis-remember` |
+| Pi / OMP / Kiro / Antigravity / Droid / Trae / MiniMax Code | `/mini-trellis-remember` |
 | Cursor / DeepSeek Harness | `mini-trellis-remember` skill |
 | CodeBuddy | Named skill; CLI also supports `/mini-trellis:remember` |
 

@@ -21,7 +21,7 @@ Existing project documents remain in place. A journal links to the current topic
 
 Supported integrations show the active journal and selected entries from `.trellis/index.md`, with a 1,200-character budget for navigation. Each line gives a document path and when to open it. When the catalog is missing or has no usable entries, the hook lists existing spec indexes.
 
-Injection timing depends on the agent. Claude Code uses SessionStart; OpenCode V2 rebuilds the short entry for each outgoing model request; DeepSeek Harness uses project instructions and skills. The [platform matrix](agents.md#capabilities) describes the differences. Startup size is therefore a measured property of a particular integration and version, rather than a universal constant.
+Claude Code uses SessionStart. OpenCode V2 rebuilds the short entry for each outgoing request. DeepSeek Harness and MiniMax Code use project instructions and skills. MiniMax Code can also send the short entry through SessionStart once you enable the project hook. See the [platform matrix](agents.md#capabilities) for details. Startup size depends on the integration and version.
 
 ## Open a relevant entry and search remaining gaps
 

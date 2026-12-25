@@ -14,6 +14,7 @@ export type AITool =
   | "pi"
   | "omp"
   | "dsh"
+  | "minimax"
   | "cursor"
   | "trae"
   | "codebuddy"
@@ -31,6 +32,7 @@ export type CliFlag =
   | "pi"
   | "omp"
   | "dsh"
+  | "mcode"
   | "cursor"
   | "trae"
   | "codebuddy"
@@ -162,6 +164,22 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
       agentCapable: true,
       hasHooks: false,
       cliFlag: "dsh",
+    },
+  },
+  minimax: {
+    name: "MiniMax Code",
+    templateDirs: ["common"],
+    configDir: ".minimax",
+    cliFlag: "mcode",
+    defaultChecked: false,
+    hasPythonHooks: true,
+    templateContext: {
+      cmdRefPrefix: "/mini-trellis-",
+      executorAI: "Bash scripts or tool calls",
+      userActionLabel: "Skills",
+      agentCapable: true,
+      hasHooks: true,
+      cliFlag: "mcode",
     },
   },
   /**
