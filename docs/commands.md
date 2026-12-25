@@ -10,7 +10,7 @@ Run project commands from the repository root. `mini-trellis --help`, `<command>
 | `migrate` | Convert a Trellis installation | `--dry-run`, `-y`, `--opencode-version <version>` |
 | `upgrade` | Update the global CLI and refresh the current initialized project | `--dry-run`, `--tag <tag-or-version>` |
 | `refresh` | Update managed project files | `--dry-run`, `--json`, agent flags, `--opencode-version <version>` |
-| `doctor` | Inspect configuration, files, and the last observed hook result | `--json` |
+| `doctor` | Inspect configuration, files and the last observed hook run. It can also [locate missing managed entries and scripts](upgrade.md#check-capabilities) | `--json` |
 | `platforms` | List configured agents | `--json` |
 | `uninstall` | Remove the project's integration and all of `.trellis/` | `--dry-run`, `-y` |
 
@@ -69,9 +69,9 @@ These are instructions used inside the coding agent, rather than additional `min
 | --- | --- |
 | `mini-trellis-remember` | Save a confirmed correction, research finding or project description in its owning document. Add a dated journal only when useful or requested. |
 | `mini-trellis-plan` | Ground a plan in the project, clarify decisions and define acceptance. |
-| `mini-trellis-task` | Resume a selected plan or give a handoff. Task can also find candidates and check their status in the original plans. [Example](using.md#follow-a-plan) |
+| `mini-trellis-task` | Report progress, execute, verify or hand off the original plan. Find plans by goal and review open work without making changes. [Example](using.md#follow-a-plan) |
 | `mini-trellis-update-spec` | Maintain a durable contract and its index. Keep an existing docs contract in place. |
-| `mini-trellis-session-insight` | Find project evidence or organize selected historical material. It can also check existing notes for conflicts, duplication and broken links on request. |
+| `mini-trellis-session-insight` | Find project evidence or local history. Organize selected records on request. Check for conflicts, duplicates and broken links without editing. |
 
 ### Finding plans with the installed helper
 

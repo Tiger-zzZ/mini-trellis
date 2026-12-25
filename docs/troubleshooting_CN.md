@@ -18,7 +18,7 @@ mini-trellis platforms --json
 | 未配置平台 | 用实际使用的 Agent 参数运行 init。 |
 | `<host>-runtime: unknown` | 完成必要的信任设置后开启新会话。该状态表示尚未观察到运行结果。 |
 | `<host>-runtime: warn` | 阅读具体错误，检查提示中的脚本或配置。 |
-| `task-compatibility` | 项目仍保留旧版 `task_record.py`。使用 RC.3 或更高版本运行 `mini-trellis refresh --dry-run`，检查后刷新，再次执行 `doctor`。 |
+| `task-compatibility` | 项目仍在用旧的 `task_record.py`。Python 3.15 下可能出现 `PureWindowsPath.is_reserved` 报错。升级 CLI 后，在每个项目运行 `mini-trellis refresh --dry-run`，检查后执行 `mini-trellis refresh`，再运行 `mini-trellis doctor`。 |
 | `codex-config` / `claude-code-config` / `pi-config` | 先修正提示的 JSON 格式或配置项。若缺少注册，用 `refresh --dry-run` 预览修复。更新后复查宿主信任。 |
 | `cursor-config` | 修正 JSON/Hook 结构，或通过 init 补回缺失的 sessionStart 注册。 |
 | `kiro-config` | 检查 `.kiro/hooks/mini-trellis.json` 与 SessionStart 注册，用 `mini-trellis refresh --kiro --dry-run` 预览更新。 |

@@ -1,4 +1,6 @@
-# 从 Trellis 迁移
+# 迁移已有项目
+
+<a id="从-trellis-迁移"></a>
 
 [返回 README](../README_CN.md)
 
@@ -46,10 +48,10 @@ v0.4.6 统一了 Claude Code、Codex 和 CodeBuddy 的脚本删除与配置清�
 <a id="resume-legacy"></a>
 ## 继续一项未完成的旧任务
 
-假设迁移保留了 `.trellis/research/12-03-order-export/legacy/prd.md`。原需求是订单导出 CSV 和 JSON。CSV 已有验收回执，JSON 还缺一份样例。可以告诉 Agent “继续这项订单导出，保留已验收的 CSV”。
+假设迁移保留了 `.trellis/research/12-03-report-export/legacy/prd.md`。原需求是报表导出 CSV 和 JSON。CSV 已有验收回执，JSON 还缺一份样例。可以告诉 Agent “继续这项报表导出，保留已验收的 CSV”。
 
 1. 阅读保留的需求、相关设计和实际 CSV 产物，核对旧回执适用的输入和当前授权。若迁移时已删除 PRD，先从备份找回需求，缺少关键决定时再确认。
-2. 在 `.trellis/work/` [查找同目标原计划](using_CN.md#follow-a-plan)，找到就复用。没有匹配项时才用 Plan 为这一项目标建档，例如 `.trellis/work/12-12-order-export/task_plan.md`。链接旧 PRD 和回执，归档证据留在原处。
+2. 在 `.trellis/work/` [查找同目标原计划](using_CN.md#follow-a-plan)，找到就复用。没有匹配项时才用 Plan 为这一项目标建档，例如 `.trellis/work/12-12-report-export/task_plan.md`。链接旧 PRD 和回执，归档证据留在原处。
 3. 原计划写明“等待 JSON 样例”。拿到样例后，用 Task 按原要求验收 JSON，记录实际结果。CSV 回执仍适用就直接复用。
 
 迁移把历史资料留在 research。只有选定的目标进入当前工作，旧材料里的项目约定也要另行核实。

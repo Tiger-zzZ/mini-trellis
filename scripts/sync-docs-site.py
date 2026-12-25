@@ -15,7 +15,8 @@ from urllib.parse import urlsplit, unquote
 ROOT = Path(__file__).resolve().parents[1]
 REPO_URL = "https://github.com/Tiger-zzZ/mini-trellis/blob/main/"
 GROUPS = [
-    ("Start here", "开始使用", ["index", "install", "how-it-works", "scenarios"]),
+    ("Start here", "开始使用", ["index", "first-run", "install", "design", "how-it-works"]),
+    ("Examples", "使用案例", ["scenarios", "case-memory", "case-plan", "case-handoff", "case-find-plan", "case-guide-links", "case-order-handoff"]),
     ("Guides", "使用指南", ["using", "writing-notes", "history", "recall"]),
     ("Reference", "参考", ["agents", "commands", "configuration"]),
     ("Maintenance", "维护与支持", ["migration", "upgrade", "faq", "troubleshooting"]),
@@ -131,8 +132,9 @@ def render_outputs(site):
     version = json.loads((ROOT / "packages/cli/package.json").read_text())["version"]
     for path, data in [("_data/navigation.json", navigation), ("_data/docs.json", {"version": version, "source_repository": REPO_URL})]:
         outputs[Path(path)] = (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode()
-    for asset in sorted((ROOT / "docs/assets").glob("*.svg")):
-        outputs[Path("assets") / asset.name] = asset.read_bytes()
+    for asset in sorted((ROOT / "docs/assets").iterdir()):
+        if asset.is_file() and asset.suffix in {".svg", ".png", ".gif", ".webm", ".mp4", ".zip"}:
+            outputs[Path("assets") / asset.name] = asset.read_bytes()
     outputs[Path("assets/favicon.svg")] = (ROOT / "docs/assets/logo.svg").read_bytes()
     return outputs
 

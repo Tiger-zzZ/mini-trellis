@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.5.0 — 2026-12-25
+
+- Plan brings the project’s existing decisions into the acceptance criteria. Task finds work by goal, reports progress without changing the selection, and carries scope changes and results back to the original Markdown plan.
+- Continue a selected plan in Codex and Claude Code, or use its path in another agent. A plan inventory can continue beyond the first batch. Existing Trellis tasks can be picked up individually.
+- Use the current source of a rule across sessions. Recall follows declared replacements and verifies links with encoded characters. Session Insight can check stale references and conflicting notes.
+- Read compressed and archived Codex sessions. Existing references still work when the dialogue is unchanged.
+- Task paths support Python 3.15. Refresh recognizes installed integrations, preserves unrelated settings and repairs older Python launchers. Doctor points to outdated scripts and missing managed files.
+- Pressing Enter cancels interactive project removal.
+- Existing MiniMax Code projects gain Plan and Task on refresh. Preserve handwritten rules when a project has damaged management markers and keep reading conditions on catalog links.
+
+[Release notes and the upgrade from 0.4 or a 0.5 RC](docs/releases/v0.5.0.md).
+
 ## v0.5.0-rc.4 — 2026-12-25
 
 - Read compressed and archived Codex sessions. Preserve references to unchanged conversations and distinguish unreadable files from gaps in partially readable history.

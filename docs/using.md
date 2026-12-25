@@ -31,11 +31,15 @@ If nothing matches, inspect the current code and relevant documentation. [Search
 
 Implement the fix with your usual tools. Keep the test result and any new conclusion that a future change should use. For example: repeated callbacks return the first result, and a regression test now covers duplicate delivery.
 
-## Save the conclusion
+## When the change teaches the project something new
+
+If the test confirms the rule already in the spec, record the result in the plan or report and finish. If the team has just settled the rule, a request like this will preserve it.
 
 ```text
-Update the existing callback spec with the confirmed idempotency rule.
-Add the rejected approach and its reason to the research note.
+Add the retry rule we just agreed on to the existing callback spec.
+Only retry a transient failure if the upstream guarantees idempotency.
+Allow one retry (2 attempts including the first). In all other cases, allow 1 attempt.
+If the rejected approach will matter to another task, add its reason to the existing research topic.
 Use mini-trellis-remember to save these conclusions and link the evidence.
 ```
 
@@ -54,50 +58,48 @@ Implement attempt_limit(failure_kind, upstream_idempotent) in policy.py,
 returning the total number of callback attempts. Add basic tests.
 ```
 
-Give the new session the development request directly. Check the actual implementation: for the README example, idempotent transient failures allow 2 attempts, all other cases 1. If the agent misses the condition, inspect the source and retrieval before changing the rule.
+In the new session, send only the request above. Leave out the numbers. Check the code and tests. The function should return `2` only when `upstream_idempotent` is true and `failure_kind` is `transient`. Every other combination should return `1`. If the agent misses a condition, check the saved rule and what the agent read.
 
 Then confirm a correction to 4 total attempts for idempotent transient failures, keeping the other cases at 1. Update the same topic, retain the source of the earlier decision, and repeat the development request in a fresh session. Ordinary spelling fixes and unconfirmed ideas need no new knowledge entry.
 
 <a id="follow-a-plan"></a>
 ## Plan and resume work across sessions
 
-You can create a plan and resume it by its original path in [0.5.0-rc.4](releases/v0.5.0-rc.4.md).
-
-In a project with Plan and Task installed, give the agent your goal and the scope of this request.
+Suppose the payment guide already says which callbacks may be retried. You still need to decide which customers to cover in this release. Bring that question to [Plan](case-plan.md).
 
 ```text
-Create a task with mini to plan payment callback acceptance for this project. Track it across sessions. For now, just plan.
+Use mini to plan the payment callback checks. Find the current retry policy and help me choose the scope. Give me the plan first and wait for approval before implementation.
 ```
 
-`mini-trellis-plan` starts with the business operation and affected module. Reuse relevant evidence already in context. Follow `.trellis/index.md` or the module's spec index to the governing rule and check its version, exceptions, implementation and tests. Fill gaps with `mini-trellis mem recall` and expand references with `mem read`. Use `--source history` for original wording or undocumented decisions. Link the rule beside the work or acceptance check it affects. For example, receipts keyed by input and row IDs call for separate checks of same-input retries and reused row IDs in a different input. [Search and recall](recall.md)
+Plan starts with decisions already made in the conversation. It checks relevant project documents, code and tests, following the index in `.trellis/index.md` and using [recall and read](recall.md) when needed. Supported local histories can supply the original discussion. Plan reuses an existing plan for the same goal or writes a new mini task to `.trellis/work/<date-goal>/task_plan.md`.
 
-You can discuss the project over several turns before invoking Plan. Plan reads its bundled grilling workflow, carries forward confirmed decisions, and checks whether the proposed outcome and acceptance really answer your goal. It asks about consequential gaps with a recommendation, then follows dependent choices in later rounds. It does not ask you to repeat settled decisions or look up available project facts. When no material choice remains, it briefly states the outcome and evidence it checked. No separate grill-me invocation or external skill installation is needed.
+The built-in grilling step brings consequential choices to you with a recommendation and tradeoffs. Suppose you choose blue first. Keep the decision and its scope in the original plan.
 
-For example, project rules can establish which callbacks may be retried. Which teams to include in this batch is a business decision. Plan recommends a route and explains which project fact or settled choice supports it. Before handoff, answered questions become decisions with their constraints, sources and acceptance. The original plan distinguishes agreed outcomes from the implementation route the agent may adjust: running a test is an activity; showing that the callback is not applied twice is the result. The first deliverable, normal usage entry and acceptance check stay together. The example request authorizes planning only.
+> Check only blue this time. Keep amber paused until I confirm. Replaying the same event twice must add just one entry to the event log. Update the plan and start implementation.
 
-With the creation request above, mini looks for the same goal under `.trellis/work/`. If it finds no match, it creates a plan such as `.trellis/work/12-07-payment-callbacks/task_plan.md` and links any project documents it used. If you already work from `docs/plans/payment.md`, ask “Continue this plan” with that path. Task uses the same file in a fresh session. To change the plan itself, ask Plan to revise that file. For ambiguous names the agent shows the goals and paths before acting.
+If you have a plan, go straight to **Task**. When you change scope and authorize work together, Task records the new scope before or alongside the first affected edit. The model chooses the implementation, verifies the event log through the normal entry point and records results, evidence and remaining work in the plan or its report.
 
-Lead with the goal, current stage and result, holds and next permitted action. Keep the project's language and headings. Keep all requirements and checks in the original plan. A simple task can use just that file. For complex work, plan stages around verifiable results. Use `findings.md` for reasoning and `progress.md` for attempts, failures and results that matter to a future handoff. Link existing reports.
+In a new session, ask “What is left on payment callbacks? Report progress only.” To continue, say “Find the callback plan, finish the checks for blue and keep amber paused.” You can also give a path directly, including an existing `docs/plans/payment.md`. Ask for routine edits directly.
 
-After agreeing the plan, ask Task to carry it out. At stage boundaries or before a consequential decision, revisit the affected entries and linked rules if the scope or evidence could have changed. Task identifies the current deliverable, normal usage entry and acceptance from the plan, checking only prerequisites that could change the first action. It proceeds using applicable evidence; an unknown that changes the route calls for a targeted check first. Its first formal delivery answers each agreed acceptance condition with actual artifacts or results. A stage can finish while required outcomes remain unverified; Task keeps that distinction and continues feasible authorized work in the same execution request. A one-off evaluation can finish with a supported negative verdict. If work is blocked or the agreed budget is exhausted, it reports the concrete gap and resumption condition.
+With a reliable session ID, Codex and Claude Code can locate a selected plan in the same checkout. The hook only includes a short plan when the full text is suitable for display. For long plans it may give just the path and [line hints](commands.md#finding-plans-with-the-installed-helper). Reopen the original before acting. Follow each issue by name or ID to its constraints, work and acceptance checks, reading in sections if needed. If the file is missing or unreadable, keep the selection and check that path first. [Compare hosts](agents.md#task-continuity) · [Try a handoff](case-handoff.md)
 
-For example, when the user confirms “blue this batch, amber next month,” record that decision in the original plan. If blue covers two issues, keep their original names or IDs visible. A single retry change may address both. For B1, verify that replaying a callback applies it once. For B2, check that a new callback still goes through. Keep each result and any remaining work beside the corresponding issue. If they also ask to implement blue, the plan should already show the confirmed scope when the first code or test change lands. This decision only needs one entry. Add findings when new evidence changes the reasoning. Link existing rules, test reports and business receipts at their sources. Use progress for execution history worth handing off.
+Verify each agreed outcome at delivery. Reuse evidence that still covers the code, inputs and scope. Verify affected behavior again and record what would unblock any remaining work. Update the relevant guide or spec when a new lasting rule is confirmed. No separate `remember` request is needed at completion. [Where knowledge belongs](writing-notes.md)
 
-In a fresh session ask “Continue `.trellis/work/12-07-payment-callbacks/task_plan.md` using the current rule. Finish blue and leave amber until next month.” `mini-trellis-task` checks the actual artifacts and receipts, reuses valid results and revalidates the affected part. Status is read-only. Discussion follows the user's current question. A handoff includes verified state, remaining work and the original path. Completion requires the deliverable and its applicable checks. Unrelated small edits proceed directly.
+<a id="task-inventory"></a>
+### Find a plan and decide when the work is complete
 
-Before repeating a saved check, compare the code, inputs and acceptance it covered with the current work. Reuse results that still apply; validate changed behavior and new entry points, and complete required project checks. Other notes can link to the current plan instead of copying its status.
+Ask “Which payment checks are still open? Report only.” You can also ask for all open work without giving a keyword. Task [checks successive batches](commands.md#skills) of `.trellis/work/*/task_plan.md` and legacy `.trellis/work/*.md` in this project. It reads the originals and reports any gaps without editing plans or changing selections. For a plan such as `docs/plans/payment.md`, give the path directly.
 
-In Claude Code and Codex, a reliable session ID lets the hook locate the selected plan. RC.4 includes the original text only when a short plan fits in full. Long plans, hidden material or code examples may produce just a path and [navigation hints](commands.md#finding-plans-with-the-installed-helper). Before acting, reopen the latest original and trace requests by name or ID across sections to their constraints, work and acceptance. Read clipped output in smaller ranges. If the file is missing or unreadable, resolve its path first. The selection stays in place. Use the original path across hosts or when a session ID is unavailable.
+Suppose blue passed replay and amber is deferred until next month. If the agreed delivery covers only blue, the receipt can establish completion. If both batches are required, amber remains open. If acceptance needs your sign-off, the plan records who needs to confirm. Canceled or fully replaced goals leave the open list with their reasons preserved. They do not count as accepted work.
 
-The Claude Code installation imports the shared project instructions when a project already has its own `CLAUDE.md`. For other agents, give the original plan path when resuming work.
+Keep the current section brief, with detailed evidence and history below it. Keep the conditions and the permitted action together so the next person can check both in the original.
 
-### Finding and closing the callback task
+```markdown
+## Current state and next action
+Blue passed replay. Amber is on hold until the user confirms it can proceed.
+```
 
-For the retry limit, ask directly. For a task, try “Where is the payment callback plan?” or “Which tasks are still open across this project?” Task checks `.trellis/work/*/task_plan.md` and older `.trellis/work/*.md` files. An inventory [continues across batches](commands.md#skills) without a keyword. The agent reads the originals, reports gaps and leaves files and selections alone. Supply a path for a plan elsewhere, such as `docs/plans/payment.md`. Name the goal to resume work. A fresh session with only “continue” needs a target.
-
-If the blue export passes and the retry test fails, keep the export receipt, fix the retry behavior and repeat the affected check. Waiting for user acceptance stays open. A checked phase with no receipt remains unclear. A different implementation or a change to one condition keeps the same plan. A cancellation or full replacement ends the old goal without counting it as accepted. Save and verify the reason and any replacement link before clearing this session's matching selection. A replacement needs its own authorization.
-
-For the blue callback batch above, Task checks the actual receipt against the original request. It saves and verifies the outcome in that plan before clearing this session’s matching selection. Another session working from the same plan can see the result and reuse the receipt. This delivery applied an existing retry rule, so the receipt and plan update finish the task. If the retry condition changes, update the rule in its owning document as well.
+An item marked done without evidence still needs review. For a partial change, keep the plan, reuse valid receipts and recheck affected outcomes. Verify the result and evidence at delivery, or the reason and any replacement link on cancellation or supersession. After checking the saved text, clear only this session’s selection of that path. Follow the current authorization for any new goal.
 
 ## More guides
 

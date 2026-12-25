@@ -106,6 +106,8 @@ node packages/cli/scripts/release-preflight.js verify-npm
 
 主仓库 `docs/index.md` / `docs/index_CN.md` 是完整指南的入口，`docs/` 下的配对 Markdown 与根目录贡献指南是正文维护位置。官网对应页面由 `scripts/sync-docs-site.py` 生成，front matter 的 `source_path` 指向原文件。官网首页、版式、搜索和历史版本页在官网仓库维护。
 
+README 介绍产品，操作步骤与可复跑的案例放在主仓 `docs/`。增加一篇使用指南时，同时交付英文原稿与 `_CN.md` 中文稿，加入导航，再同步官网。以生成页面的 `source_path` 核对两种语言分别来自哪份原稿。
+
 在主仓库执行，`--site` 显式指定官网工作副本：
 
 ```bash
@@ -113,7 +115,12 @@ python3 scripts/sync-docs-site.py --site /path/to/mini-trellis.github.io
 python3 scripts/sync-docs-site.py --site /path/to/mini-trellis.github.io --check
 ```
 
-脚本同步明确列出的指南、导航、CLI 版本元数据和 SVG 资源，并转换正文链接。它不删除文件，不提交、不推送、不构建或发布；`--check` 只报告差异。新的指南需加入脚本中的导航清单，并同时提供中英文文件。正文链接、旧页面地址与语言切换需要保持可用。
+脚本同步明确列出的指南、导航、CLI 版本元数据、品牌图和演示素材，并转换正文链接。首页只引用官网仓库的 `assets/groove-zh.mp4`，两个语言版本共用同一片源。`--check` 报告差异。正文链接、旧页面地址与语言切换需要保持可用。
+
+<a id="literal-markdown"></a>
+### Markdown 链接与原样示例
+
+官网正文里的 Markdown 链接按页面路由转换。行内代码和围栏代码块是读者要复制到仓库的原稿，保留 literal Markdown，包括其中的相对文件名。例如同一条 `install.md` 在正文中应打开 `/install/`，在示例中保留 `install.md`。修改发布器时同时核对两种产物。[原始修复](https://github.com/Tiger-zzZ/mini-trellis/commit/c0b2ae2c4369c4e8b22c1220876129fecbf97155)
 
 官网在其工作目录按 README 的步骤构建。检查生成页的本地链接和锚点、语言切换、搜索、复制命令、移动端菜单，以及桌面和移动端的长表格/代码块。两个仓库分别执行 `git diff --check`。历史评测保留实际测量版本；公开能力以选定的发布基线为准。
 

@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 448" width="1100" height="448" role="img" aria-labelledby="title desc">
+  <title id="title">项目知识与任务如何协作</title>
+  <desc id="desc">项目知识按需进入 Agent 的上下文。Agent 选择实现方式，按原计划验收。确认的新结论回到知识原文。</desc>
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.15" fill="#bccdbb"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1 1L7 4 1 7" fill="none" stroke="#23604b" stroke-width="1.4"/>
+    </marker>
+    <style>
+      text {font-family: -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",Arial,sans-serif;fill:#173f35}
+      .cap {font:600 15px "SFMono-Regular",Consolas,monospace;letter-spacing:1.5px}
+      .head {font-size:28px;font-weight:650;letter-spacing:-.5px}
+      .body {font-size:20px}
+      .route {fill:none;stroke:#23604b;stroke-width:2.4;marker-end:url(#arrow)}
+      .white {fill:#fffef8}
+    </style>
+  </defs>
+  <rect width="1100" height="448" rx="24" fill="#f6f6ee"/>
+  <rect width="1100" height="448" rx="24" fill="url(#grid)" opacity=".62"/>
+  <path class="route" d="M332 199H410"/>
+  <path class="route" d="M688 199H766"/>
+  <path class="route" d="M914 326V364Q914 388 890 388H210Q186 388 186 364V330" stroke-dasharray="6 5"/>
+  <rect x="268" y="364" width="564" height="48" rx="24" fill="#d4eedf"/>
+  <text class="body" x="550" y="395" text-anchor="middle" font-weight="600">只把新确认的长期结论写回原文</text>
+  <g transform="translate(40 46)">
+    <rect width="292" height="280" rx="19" fill="#fffefa" stroke="#aec6b6" stroke-width="1.5"/>
+    <text class="cap" x="24" y="37">01 / KNOWLEDGE</text>
+    <g transform="translate(25 64)" stroke="#1d513d" stroke-width="2" stroke-linejoin="round">
+      <path d="M0 0H52V56H0Z" fill="#b9e4cc"/>
+      <path d="M11 9H63V65H11Z" fill="#f9d583"/>
+      <path d="M22 18H74V74H22Z" fill="#fffefa"/>
+      <path d="M32 34H64M32 45H64M32 56H51"/>
+    </g>
+    <text class="head" x="24" y="187">项目记忆</text>
+    <text class="body" x="24" y="225">约定、理由与出处</text>
+    <text class="body" x="24" y="253">按需检索，回到原文</text>
+  </g>
+  <g transform="translate(414 46)">
+    <rect width="272" height="280" rx="19" fill="#173f35"/>
+    <text class="cap" x="24" y="37" style="fill:#bee7cf">02 / AGENT</text>
+    <g transform="translate(30 65)" fill="none" stroke-width="3">
+      <path d="M0 36H29C57 36 54 0 85 0H135C166 0 163 36 190 36H211" stroke="#c6bdef"/>
+      <path d="M0 36H211" stroke="#f7d183" stroke-dasharray="6 5"/>
+      <path d="M0 36H29C57 36 54 72 85 72H135C166 72 163 36 190 36H211" stroke="#abe4bf"/>
+      <path d="M-6 30H6V42H-6Z" fill="#f7d183"/><path d="M205 30H217V42H205Z" fill="#abe4bf"/>
+    </g>
+    <text class="head white" x="24" y="187">自主推理</text>
+    <text class="body white" x="24" y="225">人定义结果</text>
+    <text class="body white" x="24" y="253">模型选择解法</text>
+  </g>
+  <g transform="translate(768 46)">
+    <rect width="292" height="280" rx="19" fill="#fffefa" stroke="#aec6b6" stroke-width="1.5"/>
+    <text class="cap" x="24" y="37">03 / DELIVERY</text>
+    <g transform="translate(25 64)" fill="none" stroke="#1d513d" stroke-width="2.5" stroke-linejoin="round">
+      <path d="M0 0H60V73H0Z" fill="#d8d0f7"/>
+      <path d="M12 16H47M12 29H36M12 42H23"/>
+      <circle cx="54" cy="53" r="24" fill="#c0ebd2"/>
+      <path d="M42 53L51 62 67 44" stroke-width="4"/>
+    </g>
+    <text class="head" x="24" y="187">同一份计划</text>
+    <text class="body" x="24" y="225">Plan 定目标与验收</text>
+    <text class="body" x="24" y="253">Task 接续并验证</text>
+  </g>
+</svg>
