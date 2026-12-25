@@ -1,8 +1,8 @@
-# Your first search
+# First retrieval
 
 Can we publish the English guide today if the translation isn't ready?
 
-Put a release policy in an empty repo, find the answer and change it yourself. You'll need Git and the [mini-trellis CLI](install.md). The entire exercise runs in your terminal without an agent or a model call.
+Try retrieval in an empty repository. Add a release policy, run your first search, then change the policy and ask the same question again. You'll need Git and the [mini-trellis CLI](install.md). The entire exercise runs in your terminal without an agent or a model call.
 
 Run `mini-trellis --version` first. If the CLI is missing, make sure you have Node.js 18.17 or later, then run `npm install -g mini-trellis`. You can skip project initialization for this exercise.
 

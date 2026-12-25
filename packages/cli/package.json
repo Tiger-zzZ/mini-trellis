@@ -1,12 +1,12 @@
 {
   "name": "mini-trellis",
   "version": "0.5.0",
-  "description": "Minimal memory layer for AI coding agents: spec, research, journal, and cross-session recall.",
+  "description": "A lightweight harness for coding agents that brings project knowledge into planning, task handoffs, and verification.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Tiger-zzZ/mini-trellis.git"
   },
-  "homepage": "https://github.com/Tiger-zzZ/mini-trellis#readme",
+  "homepage": "https://mini-trellis.github.io/",
   "bugs": {
     "url": "https://github.com/Tiger-zzZ/mini-trellis/issues"
   },
@@ -40,6 +40,9 @@
   "keywords": [
     "ai",
     "memory",
+    "coding-agents",
+    "project-knowledge",
+    "task-planning",
     "claude",
     "codex",
     "opencode",

@@ -69,4 +69,4 @@ We focus on **Codex, Claude Code and Antigravity**. In 0.5, every supported host
 
 ---
 
-[Documentation](https://mini-trellis.github.io/docs/) · [FAQ](https://mini-trellis.github.io/faq/) · [Contributing](https://github.com/Tiger-zzZ/mini-trellis/blob/main/CONTRIBUTING.md) · [AGPL-3.0](https://github.com/Tiger-zzZ/mini-trellis/blob/main/LICENSE) · [Community on LINUX DO](https://linux.do/t/topic/3017334) · [Star History](https://www.star-history.com/?repos=Tiger-zzZ%2Fmini-trellis&type=date&legend=top-left)
+[Documentation](https://mini-trellis.github.io/docs/) · [FAQ](https://mini-trellis.github.io/faq/) · [Contributing](https://github.com/Tiger-zzZ/mini-trellis/blob/main/CONTRIBUTING.md) · [AGPL-3.0](https://github.com/Tiger-zzZ/mini-trellis/blob/main/LICENSE) · [Community on LINUX DO](https://linux.do/t/topic/3017334) · [From Trellis to mini-trellis (in Chinese)](https://linux.do/t/topic/3430174) · [Star History](https://www.star-history.com/?repos=Tiger-zzZ%2Fmini-trellis&type=date&legend=top-left)
