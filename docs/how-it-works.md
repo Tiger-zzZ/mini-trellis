@@ -1,23 +1,25 @@
 # How it works
 
-mini-trellis keeps the reason for a decision beside the code and the evidence for a delivery beside its plan.
+In the [quickstart](install.md#new-project), a fresh session gets two orders. The input starts with an order ID, yet the warehouse expects a SKU in the first column. Where does the agent find that detail?
 
-## From a project decision to a finished task
+## From the first conversation to the next export
 
-1. **Find the decision.** Read the publishing guide to see which translations ship together. Follow the generated page’s `source_path` to the original.
-2. **Use Plan when the outcome needs defining.** Name the two source files. Agree to test the generated links and copy examples from code blocks. Already have a plan? Give Task its goal or the original path.
-3. **Let Task follow the original plan.** Ask it to carry out the work. A fresh session can open the same file, reuse applicable results and run the remaining checks. At delivery, it compares the actual outcome with the original goal and records the evidence or the specific gap in the plan or report.
-4. **Keep what another task will use.** A newly confirmed rule belongs in the guide or spec that owns it. If the work only verifies an existing rule, the acceptance record completes the job. There is no extra `remember` step for the user.
+1. **Set up the project.** `init` installs project instructions, agent integrations and local tools. Ask the agent to read the code and existing docs. Check its findings together before you save them.
+2. **Record a decision.** You confirm that the importer reads fields by position. The agent saves the column order and the reason in `docs/shipping.md`. A developer can now see why sorting rows by order ID is fine while moving the order ID column would break imports.
+3. **Use it in a new session.** Ask for today's shipping file. Project instructions tell the agent where to look. It can read the guide, select the orders and arrange the fields. Open the cited file to check its reasoning.
+4. **Hand off a feature.** If you decide to turn the export into a command, the plan can link the rule and include an input and expected output. The next session can check which samples passed and what is left to test.
 
-[Try a handoff](case-handoff.md) · [Use an existing plan](using.md#follow-a-plan)
+A second warehouse may need another format. Agree on which format applies where and update the shipping guide. The check for today's batch belongs in the task.
+
+[Change a requirement](scenarios.md#change-scope) · [Find the existing plan](using.md#follow-a-plan)
 
 ## Knowledge lives in the project
 
 | Content | Location | Example |
 | --- | --- | --- |
 | Catalog | `.trellis/index.md` | When to open a topic by path. |
-| Conventions | `.trellis/spec/` | A callback requires an idempotency key. |
-| Research | `.trellis/research/` | A recurring question, such as which upstream responses are safe to retry. |
+| Conventions | `.trellis/spec/` | Allowed changes between order states. |
+| Research | `.trellis/research/` | Import formats supported by different warehouses and sample files. |
 | Task and acceptance | `.trellis/work/` or the original plan you specified | Goal, verified results, evidence links and remaining work. |
 | Local state | `.trellis/.runtime/` | Session selection and recent hook or recorder results. |
 | Journals | `.trellis/workspace/<name>/` | A dated milestone or handoff, with a link when relevant. |
@@ -26,20 +28,21 @@ mini-trellis keeps the reason for a decision beside the code and the evidence fo
 
 Existing project documents remain in place. A journal links to the current topic instead of copying the whole explanation. See [writing knowledge](writing-notes.md).
 
-## The startup entry points to knowledge
+## What the agent sees at startup
 
 Supported integrations show the active journal and selected entries from `.trellis/index.md`, with a 1,200-character budget for navigation. Each line gives a document path and when to open it. When the catalog is missing or has no usable entries, the hook lists existing spec indexes.
 
 Claude Code uses SessionStart. OpenCode V2 rebuilds the short entry for each outgoing request. DeepSeek Harness and MiniMax Code use project instructions and skills. MiniMax Code can also send the short entry through SessionStart once you enable the project hook. See the [platform matrix](agents.md#capabilities) for details. Startup size depends on the integration and version.
 
-## Open a relevant entry and search remaining gaps
+## Check what a search can find
 
 ```bash
-mini-trellis mem recall "callback retries"
-mini-trellis mem read "<ref-from-recall>"
+mini-trellis mem recall "warehouse importer"
 ```
 
-`recall` searches project Markdown by default. Select `--source history` for supported local transcripts or `--source all` for both. It returns short excerpts with source references. `read` expands a reference. The search is local and lexical; it uses words and identifiers in the material. No embedding service is involved.
+Look for a path and a `ref` in the result. To read the surrounding text, run `mini-trellis mem read "<ref-from-recall>"`, replacing the placeholder with the actual reference.
+
+`recall` searches project Markdown by default. Select `--source history` for supported local transcripts or `--source all` for both. The search runs locally and matches words and identifiers in the material. No embedding service is involved.
 
 ## Update the knowledge as the project changes
 

@@ -15,12 +15,12 @@ from urllib.parse import urlsplit, unquote
 ROOT = Path(__file__).resolve().parents[1]
 REPO_URL = "https://github.com/Tiger-zzZ/mini-trellis/blob/main/"
 GROUPS = [
-    ("Start here", "开始使用", ["index", "first-run", "install", "design", "how-it-works"]),
-    ("Examples", "使用案例", ["scenarios", "case-memory", "case-plan", "case-handoff", "case-find-plan", "case-guide-links", "case-order-handoff"]),
-    ("Guides", "使用指南", ["using", "writing-notes", "history", "recall"]),
+    ("Start here", "开始使用", ["index", "install", "how-it-works", "using", "scenarios"]),
+    ("Examples", "使用案例", ["first-run", "case-memory", "case-plan", "case-handoff", "case-order-handoff", "case-find-plan"]),
+    ("Guides", "使用指南", ["design", "writing-notes", "history", "recall"]),
     ("Reference", "参考", ["agents", "commands", "configuration"]),
     ("Maintenance", "维护与支持", ["migration", "upgrade", "faq", "troubleshooting"]),
-    ("Project", "项目", ["benchmarks", "contributing"]),
+    ("Project", "项目", ["benchmarks", "contributing", "case-guide-links"]),
 ]
 
 

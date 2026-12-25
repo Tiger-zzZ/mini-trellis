@@ -1,17 +1,92 @@
-# Migrate an existing project
+# Migrate from Trellis
 
 <a id="migrating-from-trellis"></a>
 
-[Back to README](../README.md)
+Trellis and mini share `.trellis/`. Use `migrate` for this repository and skip the new-project `init` step. You can keep using your specs and pick up unfinished work one task at a time.
 
-Trellis and mini-trellis share `.trellis/`. Use the migration command to replace the existing integration instead of installing both into the same project. Back up project knowledge and host configuration, including ignored files, before proceeding.
+Already running an earlier version of mini? See [Upgrade and refresh](upgrade.md).
+
+## 1. Back up and preview
+
+Back up `.trellis/`, `AGENTS.md` and your agent configuration directories, including Git-ignored files. Migration does not create a backup. If needed, [install the CLI](install.md#setup) and return here.
+
+<a id="preview"></a>
+In a terminal at the repository root, preview the changes. This step is read-only.
 
 ```bash
-mini-trellis migrate --dry-run   # preview migration changes
-mini-trellis migrate             # confirm migration; defaults to no
+mini-trellis migrate --dry-run
 ```
 
-It rewrites the detected host surfaces with mini-trellis's versions, deletes the Trellis-only instruction files (skills, commands, agents, per-turn injectors, `workflow.md`, `task.py`), replaces the Trellis block in `AGENTS.md`, and drops `.trellis/.version` so the Trellis CLI stops offering to update the project back to the four-phase workflow.
+Check three things in the preview.
+
+- **Agents.** Look for the agent you use. Mini replaces recognized Trellis instructions, hooks and skills and removes old workflow files such as `workflow.md` and `task.py`.
+- **Local edits.** The first migration replaces `.trellis/config.yaml` and reinstalls bundled scripts. Note any changes you want to reapply.
+- **Project files.** Existing specs, research and workspace notes stay in place. Old tasks under `.trellis/tasks/` move into research. Resolve any destination conflicts and preview again before proceeding.
+
+## 2. Confirm the migration
+
+Once you have reviewed the preview, run the following command.
+
+```bash
+mini-trellis migrate
+```
+
+The first prompt defaults to cancelling. Enter `y` to proceed. If asked what to do with old task files, keep the default **Archive** to retain requirements and previous checks. **Delete permanently** discards those files.
+
+Review the Git changes and agent settings, then run the installation check.
+
+```bash
+mini-trellis doctor
+```
+
+Check the `instructions` line. If it says `AGENTS.md is missing the managed mini-trellis block`, the project still needs instructions for your agent. **After migration**, run the setup command for that agent. For Codex, run `mini-trellis init -u Alex --codex` with your name, then repeat `mini-trellis doctor`. Skip this step if the instructions check passed.
+
+Review the new hooks for [your agent](agents.md) and open a fresh session in the same project. For example, in Codex review and approve the project hook in `/hooks`.
+
+## 3. Find a familiar rule
+
+Replace “report exports” with a feature you know. Ask in the new chat.
+
+```text
+I want to add a format to report exports. What rules apply here?
+Show me the existing specs and the relevant implementation, with file paths.
+Keep this read-only.
+```
+
+Open a spec you maintained before migration. Check that the answer includes the conditions you remember. Your original `.trellis/spec/` files are available for [everyday work](using.md).
+
+<a id="resume-legacy"></a>
+## 4. Pick up one unfinished task
+
+If you chose Archive, a requirement such as `.trellis/tasks/12-03-report-export/prd.md` now lives at `.trellis/research/12-03-report-export/legacy/prd.md`. Substitute your task name below.
+
+```text
+Find the original requirements and checks for “Report exports” from before the migration.
+For each requirement, show what passed, what is missing and where the evidence is.
+Just check progress for now.
+```
+
+Suppose CSV already passed and JSON is waiting on a sample. Once it arrives, attach it and send this follow-up.
+
+```text
+Continue “Report exports”. Use mini to find and reuse the plan for this goal.
+If only the old requirements exist, create a plan for this task and link the requirements
+and previous results. Check JSON against the attached sample. Keep the CSV result if
+it still applies and record the outcome in the plan.
+```
+
+The [plan](using.md#follow-a-plan) tracks active work. Historical material stays in the archive. Give the next session the plan path. If you chose deletion, recover any required material from your backup first.
+
+## Where task material goes
+
+Task material moves from `.trellis/tasks/` into research topics:
+
+- Each task directory becomes one research topic: `.trellis/tasks/<name>/` → `.trellis/research/<name>/`, and archived ones go to `.trellis/research/archive/YYYY-MM/<name>/`. Date prefixes and directory names are kept, preserving relative links within the retained task content. Links to files moved into `legacy/` or deleted, such as `../prd.md`, are not repaired.
+- Each topic retains its `research/` subtree and `design.md` structure. Other task-root material — `task.json`, `prd.md`, `implement*`, `check.jsonl`, `drafts/`, and unrecognised files — is archived to `.trellis/research/<topic>/legacy/` or deleted according to the choice made at the start of migration. Archive is the default, including with `--yes`.
+- Repo-relative `.trellis/tasks/…` mentions inside the notes that stay are repointed by their full source paths. Stale pre-archive paths are repaired only when the task name is unique. Ambiguous or unsupported references are left unchanged and counted; references to other repositories are not rewritten.
+- The `current_task` pointer in `.trellis/.runtime/sessions/*.json` is cleared, and `.trellis/tasks/` is removed once it is empty.
+
+If a topic destination already exists under `.trellis/research/`, or a task root already contains `legacy`, migrate stops before touching anything and lists the collisions. Move or rename those entries before retrying. Migration directories must be real directories, not symlinks. Unprocessed entries, including dangling symlinks, keep `tasks/` from being removed and are reported. Note symlinks are never followed for rewriting.
 
 ## Integration and configuration updates
 
@@ -32,31 +107,7 @@ If an earlier migration left known `inject-*.py` registrations, preview the repa
 
 v0.4.6 aligns hook deletion and configuration cleanup for Claude Code, Codex, and CodeBuddy. Direct Python script calls and Python interpreter calls with ordinary script arguments are recognized. Combined shell commands are preserved for manual review. Text-only mentions in environment values or `echo` commands no longer trigger a legacy-hook error.
 
-## Where task material goes
-
-Task material moves from `.trellis/tasks/` into research topics:
-
-- Each task directory becomes one research topic: `.trellis/tasks/<name>/` → `.trellis/research/<name>/`, and archived ones go to `.trellis/research/archive/YYYY-MM/<name>/`. Date prefixes and directory names are kept, preserving relative links within the retained task content. Links to files moved into `legacy/` or deleted, such as `../prd.md`, are not repaired.
-- Each topic retains its `research/` subtree and `design.md` structure. Other task-root material — `task.json`, `prd.md`, `implement*`, `check.jsonl`, `drafts/`, and unrecognised files — is archived to `.trellis/research/<topic>/legacy/` or deleted according to the choice made at the start of migration. Archive is the default, including with `--yes`.
-- Repo-relative `.trellis/tasks/…` mentions inside the notes that stay are repointed by their full source paths. Stale pre-archive paths are repaired only when the task name is unique. Ambiguous or unsupported references are left unchanged and counted; references to other repositories are not rewritten.
-- The `current_task` pointer in `.trellis/.runtime/sessions/*.json` is cleared, and `.trellis/tasks/` is removed once it is empty.
-
-If a topic destination already exists under `.trellis/research/`, or a task root already contains `legacy`, migrate stops before touching anything and lists the collisions. Move or rename those entries before retrying. Migration directories must be real directories, not symlinks. Unprocessed entries, including dangling symlinks, keep `tasks/` from being removed and are reported. Note symlinks are never followed for rewriting.
-
-Before migration, back up project knowledge and custom configuration, including Git-ignored files. The migration command does not create backups; files selected for deletion are permanently removed.
-
-<a id="resume-legacy"></a>
-## Resume one unfinished task
-
-Suppose migration kept `.trellis/research/12-03-report-export/legacy/prd.md`. The original request covered CSV and JSON. CSV has a receipt and JSON needs a sample. Ask the agent to continue the report export and preserve the accepted CSV work.
-
-1. Read the retained requirements, design and actual CSV output. Check the receipt against current inputs and confirm what remains authorized. If the PRD was deleted, recover the requirements from a backup or ask for the missing decision.
-2. [Find the original plan](using.md#follow-a-plan) under `.trellis/work/` and reuse it for the same deliverable. If none matches, use Plan to create just this task, for example `.trellis/work/12-12-report-export/task_plan.md`. Link the PRD and receipt. Leave the archive intact.
-3. Record the sample as the condition for continuing. Once supplied, use Task to check JSON against the original requirement and record the result. Reuse the CSV receipt while it still applies.
-
-Migration leaves historical material in research. Only the selected goal enters active work. Review proposed project rules separately.
-
-## After migration
+## Files and settings after migration
 
 - `.trellis/spec/`, `research/`, and `workspace/` are left alone. Your spec content survives, including any `backend/`/`frontend/` docs Trellis wrote; these remain searchable. SessionStart supplies a short entry, and articles are retrieved on demand.
 - The first migration replaces `.trellis/config.yaml` with mini-trellis defaults. When the mini-trellis manifest is present, a repair keeps the existing config. Both install the bundled `.trellis/scripts/`. Re-apply any local script edits.

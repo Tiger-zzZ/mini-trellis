@@ -1,5 +1,13 @@
 # 常见问题
 
+## 刚装好怎么用？怎么让助手熟悉我的项目？
+
+如果只装了命令行工具，先[接入助手](install_CN.md#setup)。用过 Trellis 的项目走[迁移](migration_CN.md)。接入后，在项目根目录运行 `mini-trellis doctor` 检查配置。
+
+打开助手的新会话，让它先读 README、找启动命令，选一个常用功能带你走一遍。你跑通后，再让它把核实的内容补回原有说明。下一次会话问这个功能怎么跑，核对它给的文件和命令。
+
+[复制接手项目的第一段对话](install_CN.md#existing-project) · [空仓库从头做一次](install_CN.md#new-project) · [继续旧任务](migration_CN.md#resume-legacy)
+
 ## 新会话应该给它哪一个路径？
 
 把原计划路径交给 Task，例如 `.trellis/work/12-09-release-guides/task_plan.md` 或项目已有的 `docs/plans/payment.md`。告诉它这次要查进度还是继续执行。换机器时带上计划、它引用的材料和正在改的文件。[跨会话接手教程](case-handoff_CN.md) · [各宿主怎样恢复计划](agents_CN.md#task-continuity)

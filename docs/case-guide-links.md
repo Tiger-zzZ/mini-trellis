@@ -1,6 +1,10 @@
-# One link. Two jobs.
+# Website publisher check
 
-Open the link below. Then copy the line under it. You’ve just tried the two acceptance checks for a real fix in mini’s own publishing pipeline.
+When editing `scripts/sync-docs-site.py`, check both outputs of the same Markdown line. Links in prose must point to the website route. A code sample must keep the relative path a reader can paste into a repository. [Maintenance rule](maintenance-workflow.md#literal-markdown) · [Original fix](https://github.com/Tiger-zzZ/mini-trellis/commit/c0b2ae2c4369c4e8b22c1220876129fecbf97155)
+
+## Check the published page
+
+Both editions use this sample pointing to the English install guide. Clicking the prose link should open `/install/`. Copying the code block should preserve `install.md`.
 
 <!-- guide-link-sample -->
 [Install mini](install.md)
@@ -10,19 +14,9 @@ Open the link below. Then copy the line under it. You’ve just tried the two ac
 ```
 <!-- end-guide-link-sample -->
 
-On the website the first link opens `/install/`. In the snippet, `install.md` survives exactly as typed. Both started as the same Markdown. One takes you somewhere. The other shows you what to write in a repository. [The original fix](https://github.com/Tiger-zzZ/mini-trellis/commit/c0b2ae2c4369c4e8b22c1220876129fecbf97155)
+## Check the export in the source repository
 
-## Give the agent the part only the team can decide
-
-“Fix the links” leaves an important product choice open. A blanket replacement makes the page look right and quietly teaches readers the wrong source syntax. Here is a request you can use in a checkout of mini with [the harness installed](install.md).
-
-> We publish this guide as both GitHub Markdown and a website. Readers should be able to follow the first link on the site and copy the second into their own Markdown. Use mini-trellis-plan to make those the two acceptance checks. Choose the implementation yourself.
-
-Keep the path to the plan mini creates under `.trellis/work/`. The team owns those two outcomes. The agent can inspect the publisher, choose a parser or a small change, and decide what to test.
-
-## Give that decision a second use
-
-After the behavior is confirmed, ask the agent to use `mini-trellis-remember` to update the publishing guide with **why** examples stay literal. In mini, the existing passage lives in the [maintenance guide](maintenance-workflow.md#literal-markdown). To find it from a fresh session in this project, run:
+Run this at the root of the mini-trellis source repository. It exports the guides to a temporary directory that is removed when the check finishes.
 
 ```bash
 mini-trellis mem recall "Markdown literal install.md" --limit 3
@@ -54,5 +48,3 @@ with TemporaryDirectory() as directory:
     print("Prose opens /install/. The snippet keeps install.md.")
 PY
 ```
-
-Next time the publisher changes, a new agent can recover the reason and run the same two checks. For a longer task, [follow the three terminal exercises](scenarios.md).

@@ -1,5 +1,13 @@
 # Frequently asked questions
 
+## I just installed mini. How do I introduce my project to the agent?
+
+If you have only installed the CLI, [connect your agent](install.md#setup). If the project uses Trellis, follow the [migration guide](migration.md). Once connected, run `mini-trellis doctor` at the repository root.
+
+Start a new session. Ask the agent to read the README, find the startup commands and walk you through one common feature. Try the commands, then have the agent update the existing guide with what you verified. Ask how to run that feature in the next session and check the files and commands it cites.
+
+[First conversation in an existing project](install.md#existing-project) · [Start with an empty repository](install.md#new-project) · [Resume a task from Trellis](migration.md#resume-legacy)
+
 ## What should I give a new session?
 
 Give Task the original plan path, such as `.trellis/work/12-09-release-guides/task_plan.md` or an existing `docs/plans/payment.md`. Say whether you want a status check or further work. On another machine, share the plan, its references and the files under change. [Try a handoff](case-handoff.md) · [Plan recovery by host](agents.md#task-continuity)
