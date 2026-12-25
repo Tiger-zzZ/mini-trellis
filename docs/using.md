@@ -1,105 +1,115 @@
-# Day-to-day use
+# Commands, upgrades, tasks and specs
 
-Use mini-trellis when previous decisions matter, and record conclusions that will help a later change. The examples below follow one callback fix from lookup to reuse.
+Use the **terminal** to set up and check mini. In your **agent chat**, describe what you want to do. For a small edit, “Rename the download button to Export shipments and run the relevant tests” is enough.
 
-## Start with one useful rule
+## 1. Commands and skills
 
-| Starting point | First useful knowledge |
+Run commands at the repository root.
+
+| Goal | Terminal |
 | --- | --- |
-| Empty project | Confirm one real convention in discussion, then save it. Generated tool guides are not project rules. |
-| Existing code and docs | Update the README, guide or topic that already explains the behavior; check implementation claims against code. |
-| Existing conversations | Select the sessions or text exports to [organize](history.md); preserve corrections and source links. |
-| Trellis or another tool | Follow [migration](migration.md) where applicable; continue maintaining the original knowledge files. |
+| Check the installed version | `mini-trellis --version` |
+| Connect Codex to this project | [`mini-trellis init -u Alex --codex`](install.md) |
+| Preview a migration from Trellis | [`mini-trellis migrate --dry-run`](migration.md) |
+| List the agents in this project | `mini-trellis platforms` |
+| Check project setup | `mini-trellis doctor` |
+| Look for shipping instructions | [`mini-trellis mem recall "warehouse importer"`](recall.md) |
 
-After saving, follow the link to the updated topic. Recording confirms that notes were saved; development and test outcomes still come from the work described in them. Existing documents keep their language; new notes follow the discussion or requested language.
+In chat, use your own words or name a skill explicitly.
 
-## Look up the existing rule
+| Example request | Skill |
+| --- | --- |
+| Add the startup steps we verified to the README | `mini-trellis-remember` |
+| Find the original discussion about this column order | `mini-trellis-session-insight` |
+| Use mini to plan “Export shipments” and agree on checks | `mini-trellis-plan` |
+| Find the “Export shipments” plan and finish the remaining work | `mini-trellis-task` |
+| Update the existing spec with the API contract we agreed on | `mini-trellis-update-spec` |
+
+To call the recording skill directly, type `$mini-trellis-remember` in Codex or `/mini-trellis:remember` in Claude Code followed by the decision to save. See [skill names by agent](commands.md#skills).
+
+## 2. Upgrade mini or refresh a project
+
+**Moving to the stable release?** Back up your configuration and project notes. Preview the upgrade at the root of a repository that already uses mini.
 
 ```bash
-mini-trellis mem recall "callback idempotency"
+mini-trellis upgrade --tag latest --dry-run
 ```
 
-Read the source and its conditions. Expand a returned reference when the excerpt is missing context:
+Review the version and file changes. When ready, run `mini-trellis upgrade --tag latest`. Keep `--tag latest` when switching from an RC to stable.
 
-```bash
-mini-trellis mem read "<ref-from-recall>"
-```
+**Upgraded the CLI in another repository?** In this project, run `mini-trellis refresh --dry-run`, review the changes and then run `mini-trellis refresh`.
 
-If nothing matches, inspect the current code and relevant documentation. [Search guidance](recall.md) explains source coverage and warnings.
-
-## Make and verify the change
-
-Implement the fix with your usual tools. Keep the test result and any new conclusion that a future change should use. For example: repeated callbacks return the first result, and a regression test now covers duplicate delivery.
-
-## When the change teaches the project something new
-
-If the test confirms the rule already in the spec, record the result in the plan or report and finish. If the team has just settled the rule, a request like this will preserve it.
-
-```text
-Add the retry rule we just agreed on to the existing callback spec.
-Only retry a transient failure if the upstream guarantees idempotency.
-Allow one retry (2 attempts including the first). In all other cases, allow 1 attempt.
-If the rejected approach will matter to another task, add its reason to the existing research topic.
-Use mini-trellis-remember to save these conclusions and link the evidence.
-```
-
-Check the updated topic. Keep test runs in the plan or report. Write a journal if a milestone or handoff is worth finding by date. New installations leave Git commits to you.
-
-## Keep the project description current
-
-Use remember to update the project introduction in place. A retry limit in configuration establishes the declared value. Trace the callback handler to describe which requests actually use it. Cite a test result or receipt for the cases you call verified. Keep agreed future work separate. Preserve the document's language and update renamed paths or symbols.
-
-A formatting change or rename can be handled as a normal documentation edit. Save reusable conclusions in their owning topic. See [writing and updating knowledge](writing-notes.md).
-
-## Reuse it in the next session
-
-```text
-Implement attempt_limit(failure_kind, upstream_idempotent) in policy.py,
-returning the total number of callback attempts. Add basic tests.
-```
-
-In the new session, send only the request above. Leave out the numbers. Check the code and tests. The function should return `2` only when `upstream_idempotent` is true and `failure_kind` is `transient`. Every other combination should return `1`. If the agent misses a condition, check the saved rule and what the agent read.
-
-Then confirm a correction to 4 total attempts for idempotent transient failures, keeping the other cases at 1. Update the same topic, retain the source of the earlier decision, and repeat the development request in a fresh session. Ordinary spelling fixes and unconfirmed ideas need no new knowledge entry.
+Run `mini-trellis doctor` and open a new session. [Check the upgraded capabilities](upgrade.md#check-capabilities).
 
 <a id="follow-a-plan"></a>
-## Plan and resume work across sessions
+## 3. Plan, implement and resume a task
 
-Suppose the payment guide already says which callbacks may be retried. You still need to decide which customers to cover in this release. Bring that question to [Plan](case-plan.md).
+For work that spans sessions, agree on what a finished result looks like. This example builds on the [shipping tool](install.md#new-project).
+
+### Agree on a plan
 
 ```text
-Use mini to plan the payment callback checks. Find the current retry policy and help me choose the scope. Give me the plan first and wait for approval before implementation.
+Use mini to create a task called “Export shipments”. I want one command to export each
+day's orders. Find the project rules and give me a sample input and expected output.
+Send me the plan path and wait for confirmation.
 ```
 
-Plan starts with decisions already made in the conversation. It checks relevant project documents, code and tests, following the index in `.trellis/index.md` and using [recall and read](recall.md) when needed. Supported local histories can supply the original discussion. Plan reuses an existing plan for the same goal or writes a new mini task to `.trellis/work/<date-goal>/task_plan.md`.
+Plan checks prior decisions, project docs, code and tests, then brings up choices that affect delivery. It reuses an existing plan for the same goal. A new plan usually lives at `.trellis/work/<date-goal>/task_plan.md`.
 
-The built-in grilling step brings consequential choices to you with a recommendation and tradeoffs. Suppose you choose blue first. Keep the decision and its scope in the original plan.
+### Start the work
 
-> Check only blue this time. Keep amber paused until I confirm. Replaying the same event twice must add just one entry to the event log. Update the plan and start implementation.
+Open the plan. Check that the expected file matches the warehouse requirements. When ready, tell your agent to proceed.
 
-If you have a plan, go straight to **Task**. When you change scope and authorize work together, Task records the new scope before or alongside the first affected edit. The model chooses the implementation, verifies the event log through the normal entry point and records results, evidence and remaining work in the plan or its report.
+```text
+Implement the export and run it. Record the command, output path and results of each check
+in this plan.
+```
 
-In a new session, ask “What is left on payment callbacks? Report progress only.” To continue, say “Find the callback plan, finish the checks for blue and keep amber paused.” You can also give a path directly, including an existing `docs/plans/payment.md`. Ask for routine edits directly.
-
-With a reliable session ID, Codex and Claude Code can locate a selected plan in the same checkout. The hook only includes a short plan when the full text is suitable for display. For long plans it may give just the path and [line hints](commands.md#finding-plans-with-the-installed-helper). Reopen the original before acting. Follow each issue by name or ID to its constraints, work and acceptance checks, reading in sections if needed. If the file is missing or unreadable, keep the selection and check that path first. [Compare hosts](agents.md#task-continuity) · [Try a handoff](case-handoff.md)
-
-Verify each agreed outcome at delivery. Reuse evidence that still covers the code, inputs and scope. Verify affected behavior again and record what would unblock any remaining work. Update the relevant guide or spec when a new lasting rule is confirmed. No separate `remember` request is needed at completion. [Where knowledge belongs](writing-notes.md)
+Task works from the plan. When scope changes, record additions, cancellations and holds there before continuing the affected work. [See a mid-task change](scenarios.md#change-scope).
 
 <a id="task-inventory"></a>
-### Find a plan and decide when the work is complete
+### Check progress in a new session
 
-Ask “Which payment checks are still open? Report only.” You can also ask for all open work without giving a keyword. Task [checks successive batches](commands.md#skills) of `.trellis/work/*/task_plan.md` and legacy `.trellis/work/*.md` in this project. It reads the originals and reports any gaps without editing plans or changing selections. For a plan such as `docs/plans/payment.md`, give the path directly.
+```text
+Where did we leave “Export shipments”? Find the original plan and show me which checks
+passed and what is waiting. Just check progress.
+```
 
-Suppose blue passed replay and amber is deferred until next month. If the agreed delivery covers only blue, the receipt can establish completion. If both batches are required, amber remains open. If acceptance needs your sign-off, the plan records who needs to confirm. Canceled or fully replaced goals leave the open list with their reasons preserved. They do not count as accepted work.
+Paste the path if you have it, including plans such as `docs/plans/export.md`. With only a name, Task [searches in batches](commands.md#skills) under `.trellis/work/*/task_plan.md` and older `.trellis/work/*.md` files. It reads the plans and reports any gaps. A status request leaves the plan and the session selection untouched.
 
-Keep the current section brief, with detailed evidence and history below it. Keep the conditions and the permitted action together so the next person can check both in the original.
+Supported agents can surface the selected plan. A long plan may appear as a path or line hints. Open the original before doing the work. Check the path if the file is unavailable. [Session recovery by agent](agents.md#task-continuity).
+
+### Finish the remaining checks
+
+Suppose the regular batch passed and the team still needs to agree on a batch with only cancelled orders. Keep that condition next to the next action.
 
 ```markdown
 ## Current state and next action
-Blue passed replay. Amber is on hold until the user confirms it can proceed.
+Regular batch passed. See the sample and output below. Wait for the warehouse to confirm
+the empty batch format before handling an all-cancelled batch.
 ```
 
-An item marked done without evidence still needs review. For a partial change, keep the plan, reuse valid receipts and recheck affected outcomes. Verify the result and evidence at delivery, or the reason and any replacement link on cancellation or supersession. After checking the saved text, clear only this session’s selection of that path. Follow the current authorization for any new goal.
+Once the warehouse replies, send the decision to the next session.
+
+```text
+The warehouse confirmed that an empty batch should contain only the header.
+Resume the original plan and add this check. Keep earlier results that still apply.
+Verify each original requirement before closing the task.
+```
+
+Review the actual result for each requirement. Fix failed checks and identify decisions still pending. Record the reason for cancelled or superseded work. At completion, save the plan and clear only this session's selection of it.
+
+## 4. Maintain project specs
+
+If the header-only rule applies to future exports, put it in the shipping guide.
+
+```text
+The warehouse confirmed that all future empty batches must contain only the header.
+Use mini to update our shipping guide with the scope and the sample we tested.
+Show me the change.
+```
+
+Edit the existing guide in `docs/` if that is where the rule lives. If the project maintains contracts in `.trellis/spec/`, update the relevant spec and index. Distinguish what was agreed, what the code does and what a test verified. A one-time count for a single batch can stay in the plan. [Where to save knowledge](writing-notes.md).
 
 ## More guides
 

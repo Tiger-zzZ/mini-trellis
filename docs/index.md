@@ -1,39 +1,28 @@
-# Documentation
+# mini-trellis
 
-**Can we publish the English guide today?** [Change one release rule](first-run.md), repeat the same search and see which files you now need. All you need is Git and the CLI.
+mini-trellis helps a coding agent find decisions your project already made and pick up unfinished work. Keep asking for changes in Codex, Claude Code or your usual agent. Your team can read the rules and plans as Markdown in the repository.
 
-Already using an agent? [Pick a prompt for your task](scenarios.md), from updating an old decision to finishing work in a new session. For a challenge, [find one original among 124 plans](case-find-plan.md).
-
-These guides cover **[v0.5.0](releases/v0.5.0.md)**. [Install the stable release](install.md) to use Plan and Task. Moving from an RC? Run `mini-trellis upgrade --tag latest` in your project, then [check the integration](upgrade.md#check-capabilities).
-
-[Design](design.md) · [A real fix](case-guide-links.md) · [All examples](scenarios.md)
+Suppose your warehouse reads a shipping file by column position. Agree on the order with your agent and save it in the shipping guide. Tomorrow, open a fresh session, paste a new batch of orders and ask for a shipping file. Does the SKU still come first? Ask which document the agent used and check it yourself.
 
 ## Start here
 
-| Your starting point | Guide |
+- **[Set up mini for the first time](install.md)** — Install the CLI, connect your agent and try a project rule in a fresh session.
+- **[Migrate from Trellis](migration.md)** — Preview file changes, keep your specs and pick up an unfinished task.
+- **[Already installed?](install.md#first-project)** Walk through an existing codebase or build a shipping tool in an empty repository.
+
+## Start working
+
+| What you want to do | Guide |
 | --- | --- |
-| A new or existing codebase | [Install and save your first decision](install.md) |
-| An earlier project setup | [Migration guide](migration.md) |
-| Useful conversations to organize | [Turn selected history into project knowledge](history.md) |
-| A working installation | [Use it during development](using.md) |
+| See how your agent finds project decisions | [How it works](how-it-works.md) |
+| Check commands, upgrade a project, plan a task or maintain specs | [Commands, upgrades, tasks and specs](using.md) |
+| Join a project, add a feature, change scope or switch sessions | [Real-world scenarios](scenarios.md) |
+| Try a search in your terminal | [First retrieval](first-run.md) |
 
-## Guides
+## More guides
 
-- [How it works](how-it-works.md): startup context, project files, and local history.
-- [Writing and updating knowledge](writing-notes.md): conventions, research, journals, and changed decisions.
-- [Search and recall](recall.md): sources, excerpts, references, and compact recovery.
-- [Prompts by task](scenarios.md) cover finding a source, saving a decision, tracing a discussion, making a plan and resuming work.
-- [Agent setup](agents.md): platform capabilities and installation details.
-
-## Reference and maintenance
-
-- [Commands and skills](commands.md)
-- [Configuration and shared repositories](configuration.md)
-- [Upgrade, refresh, and uninstall](upgrade.md)
-- [FAQ](faq.md)
-- [Troubleshooting](troubleshooting.md)
-- [Project knowledge experiments](benchmarks.md)
-- [Release history](../CHANGELOG.md)
-- [Contributing](../CONTRIBUTING.md)
-
-The website guides come from `docs/` in the main repository. See [documentation maintenance](maintenance-workflow.md#documentation-source) for synchronization and checks.
+- [Design](design.md) · [Project knowledge experiments](benchmarks.md)
+- [Write and update notes](writing-notes.md) · [Organize past conversations](history.md) · [Retrieval](recall.md)
+- [Agent setup](agents.md) · [Commands and skills](commands.md) · [Configuration and sharing](configuration.md)
+- [Upgrade, refresh and uninstall](upgrade.md) · [FAQ](faq.md) · [Troubleshooting](troubleshooting.md)
+- [v0.5.0 release notes](releases/v0.5.0.md) · [Changelog](../CHANGELOG.md) · [Contributing](../CONTRIBUTING.md) · [Maintaining the docs](maintenance-workflow.md#documentation-source)

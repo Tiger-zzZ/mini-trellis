@@ -1,66 +1,128 @@
-# 安装与快速开始
+# 安装与快速上手
 
-在 Git 项目根目录操作。项目中已安装 Trellis 时，先阅读[迁移指南](migration_CN.md)。
+按项目的情况选一个入口。接好助手后，我们会留下一条项目约定，换个会话试试它能不能用上。
 
-## 环境要求
+- **[第一次接入 mini](#setup)** 适合新项目，或还没用过 Trellis 的已有项目。
+- **[从 Trellis 迁移](migration_CN.md)** 预览改动，沿用原有规范，接着做旧任务。
 
-- Node.js 18.17 或更新版本
-- Python 3.9 或更新版本（macOS/Linux 使用 `python3`，Windows 使用 `python`）
-- Git，以及一个支持的编程 Agent
+已经跑过 `init`？直接看[第一次怎么整理项目](#first-project)。项目已经在用旧版 mini？看[升级与刷新](upgrade_CN.md)。
 
-## 安装 CLI
+<a id="setup"></a>
+## 1. 安装命令行工具
+
+准备好 Git、Node.js 18.17+、Python 3.9+ 和一个编程助手。macOS、Linux 通常用 `python3`，Windows 用 `python`。
+
+在**终端**里运行一次。
 
 ```bash
 npm install -g mini-trellis
 mini-trellis --version
 ```
 
-默认安装 npm 的 `latest` 正式版，0.5 已包含 Plan 和 Task。已有 RC 的项目请运行 `mini-trellis upgrade --tag latest`，按[升级指南](upgrade_CN.md)检查各工作目录。
+看到版本号就装好了。同一台电脑只需安装一次，每个项目分别接入助手。用过 Trellis 的项目，现在[回到迁移预览](migration_CN.md#preview)。
 
-想先体验检索？装好 CLI 后，在空仓库里[改一次约定，再查同一个词](first-run_CN.md)。
+## 2. 初始化项目，接入助手
 
-## 初始化项目
+**已有项目**可以直接在仓库根目录运行下方的 `mini-trellis init`。
 
-选择实际使用的 Agent，将 `your-name` 换成开发者名称。该名称用作日志目录名，不能包含路径分隔符。含空格时请加引号，例如 `-u "Alex Lee"`。省略 `-u` 时会优先读取 Git 用户名。
+**还没有项目**的话，先建个空仓库试试。
 
 ```bash
-mini-trellis init -u your-name --claude
+mkdir my-project
+cd my-project
+git init
+```
+
+在仓库根目录选择你用的助手。下面以 Codex 为例，把 `Alex` 换成自己的名字。用 Claude Code 时，把 `--codex` 换成 `--claude`。用 Antigravity 时换成 `--antigravity`。
+
+```bash
+mini-trellis init -u Alex --codex
 mini-trellis doctor
 ```
 
-同一个项目可以使用多个工具：
+`init` 会创建 `.trellis/`、项目说明和所选助手的集成文件。`doctor` 检查这些文件和配置。看到 `Doctor passed.` 后，在这个目录打开编程助手。
 
-```bash
-mini-trellis init -u your-name --claude --codex
-```
+- **Codex**　确认项目信任，在 `/hooks` 中审查并批准项目 Hook，再开新会话。
+- **Claude Code**　审查项目和 Hook 提示，再开新会话。
+- **Antigravity**　在 CLI 的 `/hooks` 或应用的 Customizations 里检查 `mini-trellis-session-start`，再开新会话。
 
-平台参数包括 `--claude`、`--codex`、`--cursor`、`--trae`、`--opencode`、`--pi`、`--omp`、`--kiro`、`--dsh`、`--mcode`、`--codebuddy`、`--zcode`、`--antigravity` 和 `--droid`。信任设置及平台差异见 [Agent 配置](agents_CN.md)。
+同一个项目用两个助手，可以一起指定，比如 `mini-trellis init -u "Alex Lee" --codex --claude`。名字用于日志目录，含空格时加引号。其他助手见[平台参数](commands_CN.md)。
 
-初始化创建 `.trellis/`、受管说明块和所选 Agent 的集成文件，保留已有项目知识。若 `.trellis/` 下已有计划或资料，增量安装会补齐缺失的脚本和基础文件；已有内容原位保留。可用 `refresh --dry-run` 查看已安装资源的更新。开发日志位于 `.trellis/workspace/<name>/`。初始化完成后，按项目惯例检查并提交文件变更。
+第一次运行 `doctor` 时，可能还没有 Hook 运行记录。遇到报错时，按[助手配置](agents_CN.md)检查对应项，或查看[故障排查](troubleshooting_CN.md)。
 
-## 保存第一条知识
+<a id="first-project"></a>
+## 3. 第一次使用，怎么整理项目？
 
-上面选了 Claude Code。打开新的 Claude Code 会话，把这条已确认的业务约定交给它。
+下面的话发在**编程助手的对话框**里。选符合你项目的那一段。
+
+<a id="existing-project"></a>
+### 接手已有代码
+
+先让助手带你看一次项目。已经知道要改哪个功能，就把“一个常用功能”换成它的名字。
 
 ```text
-/mini-trellis:remember 每个回调都携带幂等键，重复回调返回第一次的结果。
-把这条已确认、待实现的约定写回项目的回调说明。没有对应文档就新建 docs/callbacks.md。
+我刚接手这个仓库。请先读 README、项目文档和相关代码，帮我熟悉项目。
+它给谁用？本地怎么启动、怎么跑测试？主要模块分别在哪儿？
+挑一个常用功能，从用户操作讲到最终结果，给我看关键文件。
+文档和代码对不上的地方单独列出来，我去找同事确认。先只读。
 ```
 
-用 Codex 时，把开头的命令换成 `$mini-trellis-remember`。其他宿主见[各宿主保存入口](commands_CN.md#skills)。
+按它找到的步骤试着跑一下。把过时的地方纠正过来，再告诉它哪些内容可以留下。例如，你刚核实了项目的启动方式。
 
-沿 Agent 给出的路径打开原文。确认「幂等键」「重复回调返回第一次的结果」和「待实现」都在。此时还没有验证代码行为。
-
-## 在新会话中找回
-
-```bash
-mini-trellis mem recall "回调 幂等"
+```text
+刚才试通的启动方式是对的。请用 mini 把项目用途、启动和测试方法补进 README，
+把我们核实过的模块入口补回已有开发指南。已经写清的地方给我链接就好。
+改完告诉我写在哪儿，还有哪些问题要找同事确认。
 ```
 
-结果包含来源、短摘录和 `ref`。需要更多细节时，复制结果中的真实引用：
+打开它改过的文件，看看下一位同事照着能不能跑起来。已有的 README 和 `docs/` 可以直接供后续会话查阅。[看一次接手旧项目的完整对话](scenarios_CN.md#existing-project)
 
-```bash
-mini-trellis mem read "<ref-from-recall>"
+<a id="new-project"></a>
+### 从空仓库开始
+
+先跟助手讨论你想做的功能。拿小店的发货工具举例，仓库管理系统按列的位置读文件。这个细节会影响以后每一次导出。
+
+```text
+我要做一个发货工具。仓库的旧系统按列的位置导入 CSV。
+发货单只收待发货的订单，三列依次是商品编码、件数、订单号。
+请用 mini 把这条约定和原因写到 docs/发货.md，标明待实现。先给我看原文。
 ```
 
-至此已经完成一次完整使用：保存决定、开启新会话、找回原文。接下来阅读[日常使用](using_CN.md)；如果没有看到预期结果，按[故障排查](troubleshooting_CN.md)检查。
+打开 `docs/发货.md`，检查列顺序和原因。这个项目现在有了第一条能指导开发的约定。
+
+<a id="next-session"></a>
+## 4. 换个会话，开始做事
+
+在同一个项目里新开会话，直接说出你要改的功能。比如接手了订单系统，就问“我要改订单导出，应该从哪个文件入手？改完怎么验证？请给出处。”
+
+如果你跟着做了发货工具，直接发下面这段话。
+
+```text
+请按项目里的约定，把下面的订单导出到发货.csv，告诉我参考了哪份说明。
+
+订单号,状态,商品编码,件数
+A17,待发货,SKU-9,2
+A08,已取消,SKU-7,1
+```
+
+打开 `发货.csv`。第一列是商品编码，已取消的 A08 留在原始订单里。助手给出的依据应该能带你回到 `docs/发货.md`。
+
+```csv
+商品编码,件数,订单号
+SKU-9,2,A17
+```
+
+想看助手能查到哪些资料，可以在终端运行 `mini-trellis mem recall "发货单"`。只想练习命令行检索，可以做[第一次检索](first-run_CN.md)。
+
+## 5. 把一次操作做成可复用的功能
+
+小改动直接告诉助手。第一次创建任务，可以请它先把目标和验收写进一份计划。
+
+```text
+使用 mini 创建“导出发货单”任务。以后我希望用一条命令从订单文件生成发货单。
+先按仓库的导入约定写出验收样例，给我计划路径，等我确认。
+```
+
+核对样例后，告诉它“按这份计划开始做，实际跑一遍，把运行方法和结果写回计划”。换会话时，把路径贴过去，或按“导出发货单”找回来。
+
+[工作原理](how-it-works_CN.md) · [命令、升级、任务与规范](using_CN.md) · [新增需求和中途变更](scenarios_CN.md#new-feature)

@@ -53,7 +53,7 @@ Both agents explained the two window behaviors correctly in the first session. T
 
 With mini, the agent could see both the indexed README and uncommitted changes. It never called `mem recall`. The trace tells us where the decisions came from, leaving retrieval ranking untested in this task.
 
-**Another task explicitly asked for a prior decision.** We added three simulated records to an earlier version of the docs publisher. The prompt said that links worked when clicked but broke when copied. Both agents found amendment G-17, rewrote links in prose and preserved copyable examples. Both passed **6/6** independent checks. [Click a link and copy the same example](case-guide-links.md).
+**Another task explicitly asked for a prior decision.** We added three simulated records to an earlier version of the docs publisher. The prompt said that links worked when clicked but broke when copied. Both agents found amendment G-17, rewrote links in prose and preserved copyable examples. Both passed **6/6** independent checks.
 
 ## Adoption · Which assertion changed?
 

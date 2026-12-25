@@ -16,7 +16,7 @@
   <a href="https://mini-trellis.github.io/zh/docs/"><img src="https://img.shields.io/badge/docs-website-28785e?style=flat-square&amp;logo=readthedocs&amp;logoColor=white&amp;labelColor=173f35" alt="中文文档" /></a>
 </p>
 
-<p align="center"><a href="https://mini-trellis.github.io/zh/docs/"><strong>阅读文档</strong></a> · <a href="https://mini-trellis.github.io/zh/design/">架构设计</a> · <a href="https://mini-trellis.github.io/zh/benchmarks/">实验记录</a> · <a href="https://github.com/Tiger-zzZ/mini-trellis/blob/main/README.md">English</a></p>
+<p align="center"><a href="https://mini-trellis.github.io/zh/install/"><strong>开始使用</strong></a> · <a href="https://mini-trellis.github.io/zh/design/">架构设计</a> · <a href="https://mini-trellis.github.io/zh/benchmarks/">实验记录</a> · <a href="https://github.com/Tiger-zzZ/mini-trellis/blob/main/README.md">English</a></p>
 
 <p align="center">
   <a href="https://mini-trellis.github.io/zh/design/">
@@ -45,27 +45,35 @@ mini-trellis 把决定、理由和验收依据写进仓库。下次改动触及�
 
 **模型有选择，项目有标准。** 你决定什么叫完成。模型自己选择工具、步骤和实现。收尾时回到最初的目标，交出结果和依据。只有下个任务也会用到的新结论，才写回项目知识。
 
-[设计取舍](https://mini-trellis.github.io/zh/design/) · [按场景选提示词](https://mini-trellis.github.io/zh/scenarios/) · [怎样衡量知识有没有用上](https://mini-trellis.github.io/zh/benchmarks/)
+[设计取舍](https://mini-trellis.github.io/zh/design/) · [真实业务场景](https://mini-trellis.github.io/zh/scenarios/) · [怎样衡量知识有没有用上](https://mini-trellis.github.io/zh/benchmarks/)
 
 ## 开始使用
 
-准备好 Git、Node.js 18.17+ 和 Python 3.9+。已在用 Trellis 的项目请先看[迁移指南](https://mini-trellis.github.io/zh/migration/)。
+- **[第一次接入 mini](https://mini-trellis.github.io/zh/install/)**　新项目和已有代码库都可以用下面的命令。
+- **[从 Trellis 迁移](https://mini-trellis.github.io/zh/migration/)**　先备份，在项目根目录用 `mini-trellis migrate --dry-run` 看变更，然后按迁移指南操作。跳过下面的 `init`。
 
-以 Codex 为例，在 Git 仓库根目录运行以下命令，把 `your-name` 换成你的名字。
+准备好 Git、Node.js 18.17+ 和 Python 3.9+。以 Codex 为例，在 Git 仓库根目录打开终端，把 `Alex` 换成你的名字。
 
 ```bash
 npm install -g mini-trellis
-mini-trellis init -u your-name --codex
+mini-trellis init -u Alex --codex
 mini-trellis doctor
 ```
 
-首次运行 `doctor` 时，可能还没有 Hook 执行记录。请在 Codex 中确认项目信任，在 `/hooks` 中审查并批准[项目 Hook](https://mini-trellis.github.io/zh/agents/#codex)，再开一个新会话。
+用 Claude Code 或 Antigravity 时，分别把 `--codex` 换成 `--claude` 或 `--antigravity`。在 Codex 中确认项目信任，在 `/hooks` 中审查并批准[项目 Hook](https://mini-trellis.github.io/zh/agents/#codex)，再开一个新会话。
 
-**[0.5.0 发布说明](https://mini-trellis.github.io/zh/releases/v0.5.0/)**　已经在用 RC？在项目根目录运行 `mini-trellis upgrade --tag latest` 切回正式版。
+**接手已有代码**，可以把这段话发给助手。
 
-重点维护 **Codex、Claude Code、Antigravity**。0.5 支持的宿主均可通过路径接手计划，会话恢复方式随宿主而异。
+```text
+我刚接手这个项目。先读 README 和代码，告诉我怎么启动、怎么跑测试。
+选一个常用功能，带我从用户操作走到实现，标出关键文件。先只读。
+```
 
-[第一次检索](https://mini-trellis.github.io/zh/first-run/) · [安装与宿主选择](https://mini-trellis.github.io/zh/install/) · [已有项目升级](https://mini-trellis.github.io/zh/upgrade/) · [宿主能力表](https://mini-trellis.github.io/zh/agents/#task-continuity)
+试通后，告诉它“用 mini 把刚才核实的启动步骤补进 README”。换个会话问怎么运行项目，看它引用的是哪一段。
+
+**刚建好空仓库**，跟着[做一个发货工具](https://mini-trellis.github.io/zh/install/#new-project)。从第一条约定到生成一份能给仓库用的 CSV，再试试[新增功能和中途改需求](https://mini-trellis.github.io/zh/scenarios/#new-feature)。
+
+[0.5.0 发布说明](https://mini-trellis.github.io/zh/releases/v0.5.0/) · [升级现有项目](https://mini-trellis.github.io/zh/upgrade/) · [宿主能力表](https://mini-trellis.github.io/zh/agents/#task-continuity) · [第一次检索](https://mini-trellis.github.io/zh/first-run/)
 
 ---
 

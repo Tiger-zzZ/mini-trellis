@@ -28,4 +28,4 @@ In a fresh session, ask “What still needs testing for the engine cutover? Repo
 
 Read the three events in order. The engine goes offline, the successful confirmation arrives two seconds later, and the order becomes paid. The timestamps and final state are the evidence for this delivery. The original guide already covers the rule, so the task ends here. Only a newly confirmed, reusable lesson calls for a guide update. You can finish without a separate `remember` request. [Where the evidence belongs](writing-notes.md)
 
-For a hands-on exercise in mini’s own repository, try the publishing fix and carry a real task into a fresh session. [One link. Two jobs.](case-guide-links.md) · [Pick up an existing task](case-handoff.md)
+At the next cutover, ask “How did we test a late payment acknowledgement last time?” Open the original sample and results, then check whether the timing still applies. [Find the original plan](using.md#task-inventory).

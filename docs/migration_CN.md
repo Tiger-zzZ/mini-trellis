@@ -1,17 +1,89 @@
-# 迁移已有项目
+# 从 Trellis 迁移到 mini
 
 <a id="从-trellis-迁移"></a>
 
-[返回 README](../README_CN.md)
+Trellis 和 mini 共用 `.trellis/`。这个项目先走 `migrate`，跳过新项目的 `init`。迁移后，你可以继续用已有规范，也可以挑一项没做完的任务接着做。
 
-Trellis 与 mini-trellis 共用 `.trellis/`。已有 Trellis 的项目应通过迁移命令替换集成，避免两套指令同时生效。操作前先备份项目知识与宿主配置，包括被 Git 忽略的文件。
+如果项目已经在用旧版 mini，请看[升级与刷新](upgrade_CN.md)。
+
+## 1. 备份并预览
+
+备份项目里的 `.trellis/`、`AGENTS.md` 和助手配置目录，包括 Git 忽略的文件。迁移命令不会自动备份。还没装 CLI 的话，先[安装命令行工具](install_CN.md#setup)，然后回到这里。
+
+<a id="preview"></a>
+在项目根目录打开终端，先看哪些文件会变。这一步只预览。
 
 ```bash
-mini-trellis migrate --dry-run   # 预览迁移变更
-mini-trellis migrate             # 确认迁移，默认 no
+mini-trellis migrate --dry-run
 ```
 
-迁移会将检测到的宿主的 hook、settings、skill 和命令替换为 mini-trellis 版本，移除 Trellis 专用的流程文件（skill、命令、agent、每轮注入插件、`workflow.md`、`task.py`），替换 `AGENTS.md` 中的 Trellis 管理块，并移除 `.trellis/.version`，停止 Trellis CLI 在该项目中的更新提示。
+对着预览核对三件事。
+
+- **助手**　确认你用的助手在列表里。mini 会替换识别到的 Trellis 指令、Hook 和技能，移除旧流程用的 `workflow.md`、`task.py` 等文件。
+- **自己改过的配置**　首次迁移会换掉 `.trellis/config.yaml`，并重新安装内置脚本。记下你想保留的改动，迁移后逐项核对。
+- **项目资料**　原有 `.trellis/spec/`、`research/` 和 `workspace/` 留在原处。`.trellis/tasks/` 下的旧任务会移到研究目录。如果预览报告路径冲突，先处理冲突再预览一次。
+
+## 2. 确认迁移
+
+确认预览里的改动都符合预期后，运行下面这条命令。
+
+```bash
+mini-trellis migrate
+```
+
+第一问默认取消。确认继续时输入 `y`。如果接着问旧任务文件怎么处理，建议选默认的 **Archive**，以后还能找回需求和验收材料。选 **Delete permanently** 会永久删除这部分文件。
+
+迁移完成后，检查 Git 变更和助手配置，再运行检查。
+
+```bash
+mini-trellis doctor
+```
+
+留意 `instructions` 一行。如果它提示 `AGENTS.md is missing the managed mini-trellis block`，说明这个旧项目还缺少给助手的项目指引。**迁移完成后**再为所用助手补一次接入。例如用 Codex 就运行 `mini-trellis init -u Alex --codex`，把 `Alex` 换成你的名字，再跑一次 `mini-trellis doctor`。看到 `instructions` 已通过就可以跳过这一步。
+
+按[助手配置](agents_CN.md)审查新的 Hook，在同一个项目里新开会话。比如用 Codex，就在 `/hooks` 里查看并批准项目 Hook。
+
+## 3. 试着找回一条旧约定
+
+挑一个你熟悉的功能，把下面的“报表导出”换成它。把问题发给助手，先让它给出处。
+
+```text
+我要给报表导出加个格式。项目里对导出有哪些约定？
+请找到现有规范和相关实现，给我文件路径。先只查资料。
+```
+
+沿路径打开你以前维护的规范，看看回答有没有漏掉适用条件。原来写在 `.trellis/spec/` 里的内容仍可直接使用。接下来就可以按[日常用法](using_CN.md)开发。
+
+<a id="resume-legacy"></a>
+## 4. 接着做一项未完的旧任务
+
+如果你选了归档，例如原来的 `.trellis/tasks/12-03-report-export/prd.md`，现在可以到 `.trellis/research/12-03-report-export/legacy/prd.md` 找。把下面的名称替换成你自己的任务。
+
+```text
+帮我找迁移前的“报表导出”需求和验收结果。
+按原需求逐项列出已完成、还缺什么、依据在哪。先查进度。
+```
+
+假设 CSV 已经验过，JSON 还在等样例。拿到样例后，把它和下面的话一起发给助手。
+
+```text
+继续“报表导出”。用 mini 找到同一目标的计划，沿用它。
+如果只有旧需求，就给这项工作建一份计划，链接原需求和已有结果。
+按附件补上 JSON 验收。CSV 的检查仍然适用就沿用，完成后把结果写回计划。
+```
+
+[原计划](using_CN.md#follow-a-plan)记录这次还要做的事，旧材料留在归档里。下次可以直接给出计划路径。若迁移时选了删除，先从备份恢复需要的材料。
+
+## 任务材料的去向
+
+`.trellis/tasks/` 中的任务材料迁入研究目录：
+
+- 每个任务目录转为一个 research topic：`.trellis/tasks/<name>/` → `.trellis/research/<name>/`，归档任务迁入 `.trellis/research/archive/YYYY-MM/<name>/`。日期前缀和目录名保留，保留内容内部的相对链接不变。指向已移入 `legacy/` 或删除文件的链接（如 `../prd.md`）不会修复。
+- 每个 topic 保留 `research/` 子树和 `design.md` 的结构。其余任务材料——`task.json`、`prd.md`、`implement*`、`check.jsonl`、`drafts/` 及未识别文件——按迁移开始时的选择归档到 `.trellis/research/<topic>/legacy/` 或删除。默认归档，`--yes` 同样使用归档方式。
+- 留在原地的笔记里，repo-relative 的 `.trellis/tasks/…` 提及按完整来源路径改指到新位置；归档前的旧路径只在任务名唯一时修复。有歧义或不支持的引用保持原样并计数告警，其他仓库的引用不改写。
+- `.trellis/.runtime/sessions/*.json` 里的 `current_task` 指针置 null；`tasks/` 搬空后才删除。
+
+如果 `.trellis/research/` 下已有目标路径，或任务根已有 `legacy` 条目，migrate 会在修改前停止并列出冲突。请移动或重命名冲突条目后重试。迁移目录必须是真实目录；`tasks/` 中未处理的条目（包括失效符号链接）会保留并告警，不会随目录删除。改写笔记时不会跟随符号链接。
 
 ## 集成与配置更新
 
@@ -32,31 +104,7 @@ mini-trellis migrate             # 确认迁移，默认 no
 
 v0.4.6 统一了 Claude Code、Codex 和 CodeBuddy 的脚本删除与配置清理规则，支持直接执行 Python 脚本、通过 Python 解释器调用，以及普通脚本参数。组合 shell 命令保留，需人工核对。环境变量或 `echo` 中仅提到旧路径的文字不再触发旧 hook 报错。
 
-## 任务材料的去向
-
-`.trellis/tasks/` 中的任务材料迁入研究目录：
-
-- 每个任务目录转为一个 research topic：`.trellis/tasks/<name>/` → `.trellis/research/<name>/`，归档任务迁入 `.trellis/research/archive/YYYY-MM/<name>/`。日期前缀和目录名保留，保留内容内部的相对链接不变。指向已移入 `legacy/` 或删除文件的链接（如 `../prd.md`）不会修复。
-- 每个 topic 保留 `research/` 子树和 `design.md` 的结构。其余任务材料——`task.json`、`prd.md`、`implement*`、`check.jsonl`、`drafts/` 及未识别文件——按迁移开始时的选择归档到 `.trellis/research/<topic>/legacy/` 或删除。默认归档，`--yes` 同样使用归档方式。
-- 留在原地的笔记里，repo-relative 的 `.trellis/tasks/…` 提及按完整来源路径改指到新位置；归档前的旧路径只在任务名唯一时修复。有歧义或不支持的引用保持原样并计数告警，其他仓库的引用不改写。
-- `.trellis/.runtime/sessions/*.json` 里的 `current_task` 指针置 null；`tasks/` 搬空后才删除。
-
-如果 `.trellis/research/` 下已有目标路径，或任务根已有 `legacy` 条目，migrate 会在修改前停止并列出冲突。请移动或重命名冲突条目后重试。迁移目录必须是真实目录；`tasks/` 中未处理的条目（包括失效符号链接）会保留并告警，不会随目录删除。改写笔记时不会跟随符号链接。
-
-迁移前请备份项目知识和自定义配置，包括被 Git 忽略的文件。迁移命令不会自动创建备份；选择删除的文件将被永久移除。
-
-<a id="resume-legacy"></a>
-## 继续一项未完成的旧任务
-
-假设迁移保留了 `.trellis/research/12-03-report-export/legacy/prd.md`。原需求是报表导出 CSV 和 JSON。CSV 已有验收回执，JSON 还缺一份样例。可以告诉 Agent “继续这项报表导出，保留已验收的 CSV”。
-
-1. 阅读保留的需求、相关设计和实际 CSV 产物，核对旧回执适用的输入和当前授权。若迁移时已删除 PRD，先从备份找回需求，缺少关键决定时再确认。
-2. 在 `.trellis/work/` [查找同目标原计划](using_CN.md#follow-a-plan)，找到就复用。没有匹配项时才用 Plan 为这一项目标建档，例如 `.trellis/work/12-12-report-export/task_plan.md`。链接旧 PRD 和回执，归档证据留在原处。
-3. 原计划写明“等待 JSON 样例”。拿到样例后，用 Task 按原要求验收 JSON，记录实际结果。CSV 回执仍适用就直接复用。
-
-迁移把历史资料留在 research。只有选定的目标进入当前工作，旧材料里的项目约定也要另行核实。
-
-## 迁移之后
+## 文件与配置明细
 
 - `.trellis/spec/`、`research/`、`workspace/` 原样保留。已有 spec 内容，包括 Trellis 创建的 `backend/`、`frontend/` 文档，仍可检索；SessionStart 提供短入口，文档按需查找。
 - 首次迁移将 `.trellis/config.yaml` 替换为 mini-trellis 默认配置。已有 mini-trellis 清单的项目重跑迁移时会保留现有配置。两种情况都会安装内置 `.trellis/scripts/`，对内置脚本的本地修改需在迁移后重新应用。

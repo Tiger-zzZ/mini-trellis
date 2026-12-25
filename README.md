@@ -16,7 +16,7 @@
   <a href="https://mini-trellis.github.io/docs/"><img src="https://img.shields.io/badge/docs-website-28785e?style=flat-square&amp;logo=readthedocs&amp;logoColor=white&amp;labelColor=173f35" alt="Documentation website" /></a>
 </p>
 
-<p align="center"><a href="https://mini-trellis.github.io/docs/"><strong>Documentation</strong></a> · <a href="https://mini-trellis.github.io/design/">Architecture</a> · <a href="https://mini-trellis.github.io/benchmarks/">Experiments</a> · <a href="https://github.com/Tiger-zzZ/mini-trellis/blob/main/README_CN.md">简体中文</a></p>
+<p align="center"><a href="https://mini-trellis.github.io/install/"><strong>Get started</strong></a> · <a href="https://mini-trellis.github.io/design/">Architecture</a> · <a href="https://mini-trellis.github.io/benchmarks/">Experiments</a> · <a href="https://github.com/Tiger-zzZ/mini-trellis/blob/main/README_CN.md">简体中文</a></p>
 
 <p align="center">
   <a href="https://mini-trellis.github.io/design/">
@@ -45,27 +45,36 @@ mini-trellis keeps decisions, their rationale and the evidence behind them in th
 
 **Freedom to choose the approach.** You define what counts as done. The model picks the tools, steps and implementation. At handoff, check the result against the original goal. Only a new lesson another task can use goes back into project knowledge.
 
-[Design decisions](https://mini-trellis.github.io/design/) · [Prompts by task](https://mini-trellis.github.io/scenarios/) · [How we measure knowledge use](https://mini-trellis.github.io/benchmarks/)
+[Design decisions](https://mini-trellis.github.io/design/) · [Real-world scenarios](https://mini-trellis.github.io/scenarios/) · [How we measure knowledge use](https://mini-trellis.github.io/benchmarks/)
 
 ## Get started
 
-You’ll need Git, Node.js 18.17+ and Python 3.9+. If the project already uses Trellis, read the [migration guide](https://mini-trellis.github.io/migration/) first.
+- **[Set up mini for the first time](https://mini-trellis.github.io/install/)** in an empty repository or an existing codebase with the commands below.
+- **[Migrate from Trellis](https://mini-trellis.github.io/migration/)** by backing up the project and previewing changes with `mini-trellis migrate --dry-run` at the repository root. Follow the migration guide and skip `init` below.
 
-For Codex, run these commands at the root of your Git repository. Replace `your-name` with your name.
+You need Git, Node.js 18.17+ and Python 3.9+. For Codex, run these commands at the root of your Git repository. Replace `Alex` with your name.
 
 ```bash
 npm install -g mini-trellis
-mini-trellis init -u your-name --codex
+mini-trellis init -u Alex --codex
 mini-trellis doctor
 ```
 
-On the first run, `doctor` may show no recorded hook runs. Open the project in Codex, confirm project trust, review and approve the [project hook](https://mini-trellis.github.io/agents/#codex) in `/hooks`, then start a new session.
+For Claude Code or Antigravity, replace `--codex` with `--claude` or `--antigravity`. In Codex, confirm project trust, review and approve the [project hook](https://mini-trellis.github.io/agents/#codex) in `/hooks` and open a new session.
 
-**[0.5.0 release notes](https://mini-trellis.github.io/releases/v0.5.0/)** · Already on an RC? Run `mini-trellis upgrade --tag latest` in your project to switch to the stable channel.
+**Joining an existing project?** Ask your agent for a walkthrough.
 
-We focus on **Codex, Claude Code and Antigravity**. In 0.5, every supported host can pick up a plan by path. Automatic session recovery varies by host.
+```text
+I just joined this project. Read the README and the code. How do I run the app and tests?
+Trace one common feature from the user action to the implementation. Show me the key files.
+Keep this first pass read-only.
+```
 
-[First retrieval](https://mini-trellis.github.io/first-run/) · [Installation and hosts](https://mini-trellis.github.io/install/) · [Upgrade an existing project](https://mini-trellis.github.io/upgrade/) · [Host capabilities](https://mini-trellis.github.io/agents/#task-continuity)
+Try the steps. Then say “Use mini to add the setup steps we verified to the README.” In a fresh session, ask how to run the project and check which passage the agent cites.
+
+**Starting with an empty repository?** [Build a shipping tool](https://mini-trellis.github.io/install/#new-project). Agree on the format, generate a CSV a warehouse can import, then [add a feature and change the requirements](https://mini-trellis.github.io/scenarios/#new-feature).
+
+[0.5.0 release notes](https://mini-trellis.github.io/releases/v0.5.0/) · [Upgrade an existing project](https://mini-trellis.github.io/upgrade/) · [Host capabilities](https://mini-trellis.github.io/agents/#task-continuity) · [First retrieval](https://mini-trellis.github.io/first-run/)
 
 ---
 
