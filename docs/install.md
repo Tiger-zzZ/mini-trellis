@@ -15,7 +15,9 @@ npm install -g mini-trellis
 mini-trellis --version
 ```
 
-The default command installs the stable version. For Plan and Task, install the published candidate with `npm install -g mini-trellis@rc`. Check the version before following the [RC.4 upgrade steps](releases/v0.5.0-rc.4.md).
+The default npm channel is `latest`. Plan and Task ship with 0.5. If you already have an RC, run `mini-trellis upgrade --tag latest` in your project and [check each checkout](upgrade.md).
+
+To try retrieval before setting up an agent, [change a decision and repeat the search](first-run.md) in an empty repository.
 
 ## Set up the project
 

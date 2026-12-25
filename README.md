@@ -2,131 +2,71 @@
   <a href="https://mini-trellis.github.io/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Tiger-zzZ/mini-trellis/main/docs/assets/wordmark-dark.svg" />
-      <img src="https://raw.githubusercontent.com/Tiger-zzZ/mini-trellis/main/docs/assets/wordmark-light.svg" alt="mini-trellis" width="460" />
+      <img src="https://raw.githubusercontent.com/Tiger-zzZ/mini-trellis/main/docs/assets/wordmark-light.svg" alt="mini-trellis" width="400" />
     </picture>
   </a>
 </h1>
 
+<h2 align="center">Keep the why with the code.</h2>
+<p align="center">A lightweight, open-source harness for frontier coding agents.</p>
+
 <p align="center">
   <a href="https://www.npmjs.com/package/mini-trellis"><img src="https://img.shields.io/npm/v/mini-trellis?style=flat-square&amp;logo=npm&amp;logoColor=white&amp;labelColor=173f35&amp;color=28785e" alt="npm version" /></a>
   <a href="https://www.npmjs.com/package/mini-trellis"><img src="https://img.shields.io/npm/dm/mini-trellis?style=flat-square&amp;logo=npm&amp;logoColor=white&amp;label=downloads&amp;labelColor=173f35&amp;color=28785e" alt="npm downloads per month" /></a>
-  <a href="https://mini-trellis.github.io/"><img src="https://img.shields.io/badge/docs-website-28785e?style=flat-square&amp;logo=readthedocs&amp;logoColor=white&amp;labelColor=173f35" alt="Documentation website" /></a>
-  <a href="https://github.com/Tiger-zzZ/mini-trellis/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-64766f?style=flat-square&amp;labelColor=173f35" alt="AGPL-3.0 license" /></a>
+  <a href="https://mini-trellis.github.io/docs/"><img src="https://img.shields.io/badge/docs-website-28785e?style=flat-square&amp;logo=readthedocs&amp;logoColor=white&amp;labelColor=173f35" alt="Documentation website" /></a>
 </p>
 
-<p align="center"><strong>Project knowledge, ready for the next session.</strong></p>
-
-<p align="center">Keep conventions, research, and development notes in project Markdown.<br/>Find the source in your docs and local agent conversations, and update it as the code evolves.</p>
+<p align="center"><a href="https://mini-trellis.github.io/docs/"><strong>Documentation</strong></a> · <a href="https://mini-trellis.github.io/design/">Architecture</a> · <a href="https://mini-trellis.github.io/benchmarks/">Experiments</a> · <a href="https://github.com/Tiger-zzZ/mini-trellis/blob/main/README_CN.md">简体中文</a></p>
 
 <p align="center">
-  <a href="https://mini-trellis.github.io/docs/">Documentation</a> ·
-  <a href="https://mini-trellis.github.io/install/">Quick start</a> ·
-  <a href="https://mini-trellis.github.io/agents/">Supported agents</a> ·
-  <a href="https://mini-trellis.github.io/faq/">FAQ</a> ·
-  <a href="https://github.com/Tiger-zzZ/mini-trellis/blob/main/README_CN.md">简体中文</a>
+  <a href="https://mini-trellis.github.io/design/">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Tiger-zzZ/mini-trellis/main/docs/assets/agent-harness-en.png" />
+      <img src="https://raw.githubusercontent.com/Tiger-zzZ/mini-trellis/main/docs/assets/agent-harness-en.gif" width="1000" alt="A model traces its own route while the project carries the decision into the next change." />
+    </picture>
+  </a>
 </p>
 
-## Carry the useful parts forward
+## Models evolve. Knowledge compounds.
 
-**New in v0.4.8.** Use `mini-trellis init --mcode` to add MiniMax Code. If the managed markers in `AGENTS.md` are damaged, refresh now stops before it can overwrite handwritten rules. [Release notes](https://github.com/Tiger-zzZ/mini-trellis/blob/v0.4.8/docs/releases/v0.4.8.md)
+If tomorrow’s model were ten times more capable, how much of today’s harness would you keep?
 
-**0.5 release candidate.** Find an unfinished task by its goal and resume from the last verified result. RC.4 adds MiniMax Code support and protects handwritten project rules. [Changes and upgrade checks](docs/releases/v0.5.0-rc.4.md)
+A stronger model might find a better implementation. It can rarely tell from the code which promising approach your team already tried, or why you walked away. **Give the next model the benefit of every hard lesson.**
 
-| Capability | How you use it |
-| --- | --- |
-| **Keep project knowledge** | Maintain conventions and conclusions in existing README, docs, spec, and research files. Use a journal for dated milestones or handoffs. |
-| **Find the source** | `mem recall` returns excerpts and references from project documents. Use `--source history` for local conversations or `--source all` for both. |
-| **Organize past discussions** | `session-insight` turns selected conversations or text exports into existing project documents. |
-| **Update decisions** | Edit the current topic, retain the reasoning, and link old notes to their replacements. |
-| **Follow a plan across sessions · 0.5 RC** | Use `mini-trellis-plan` to connect each request with project rules, work and acceptance checks. Resume the original plan with `mini-trellis-task`. [Example](docs/using.md#follow-a-plan) |
-| **Work across agents** | Different coding tools use the same project Markdown; the platform matrix lists native history support. |
+mini-trellis keeps decisions, their rationale and the evidence behind them in the repository. The next time a change touches the same boundary, an agent can turn that history into an acceptance check. How it gets there is up to the model.
 
-![How project conventions, research, and verification records are reused in later sessions](https://raw.githubusercontent.com/Tiger-zzZ/mini-trellis/main/docs/assets/knowledge-en.svg)
+## Inside 0.5 · Retrieval and tasks, rebuilt
 
-## Quick start
+![How mini-trellis works. Agents read project sources on demand and verify work against the original plan. Confirmed lessons return to their source for future tasks.](https://raw.githubusercontent.com/Tiger-zzZ/mini-trellis/main/docs/assets/harness-en.svg)
 
-Requires Node.js ≥ 18.17, Python ≥ 3.9, and Git. In the project root:
+**Project memory that carries across tasks.** Start with a map. Retrieve relevant passages as you work, follow references to the source and check whether the decision still applies. When a rule changes, revise it in place. Review the history in Git.
+
+**One plan across sessions.** Use Plan to agree on scope and acceptance criteria. Already have a plan? Go straight to Task. A fresh session, even on a different agent, can open the original, reuse valid evidence and pick up what remains.
+
+**Freedom to choose the approach.** You define what counts as done. The model picks the tools, steps and implementation. At handoff, check the result against the original goal. Only a new lesson another task can use goes back into project knowledge.
+
+[Design decisions](https://mini-trellis.github.io/design/) · [Prompts by task](https://mini-trellis.github.io/scenarios/) · [How we measure knowledge use](https://mini-trellis.github.io/benchmarks/)
+
+## Get started
+
+You’ll need Git, Node.js 18.17+ and Python 3.9+. If the project already uses Trellis, read the [migration guide](https://mini-trellis.github.io/migration/) first.
+
+For Codex, run these commands at the root of your Git repository. Replace `your-name` with your name.
 
 ```bash
 npm install -g mini-trellis
-mini-trellis init -u your-name --claude
+mini-trellis init -u your-name --codex
 mini-trellis doctor
 ```
 
-Open a new Claude Code session after the setup above. For Codex, use `--codex` during setup and start the message with `$mini-trellis-remember`.
+On the first run, `doctor` may show no recorded hook runs. Open the project in Codex, confirm project trust, review and approve the [project hook](https://mini-trellis.github.io/agents/#codex) in `/hooks`, then start a new session.
 
-```text
-/mini-trellis:remember Save this confirmed decision in the project's callback guide. Implementation is pending.
-Transient callback failures allow at most 2 attempts including the first, only when upstream idempotency is guaranteed.
-Otherwise, and for permanent failures, allow 1 attempt and never retry.
-```
+**[0.5.0 release notes](https://mini-trellis.github.io/releases/v0.5.0/)** · Already on an RC? Run `mini-trellis upgrade --tag latest` in your project to switch to the stable channel.
 
-Follow the agent's link to the updated topic. In a new session,
-give it a normal development request:
+We focus on **Codex, Claude Code and Antigravity**. In 0.5, every supported host can pick up a plan by path. Automatic session recovery varies by host.
 
-```text
-Implement attempt_limit(failure_kind, upstream_idempotent) in policy.py,
-returning the total number of callback attempts. Add basic tests.
-```
+[First retrieval](https://mini-trellis.github.io/first-run/) · [Installation and hosts](https://mini-trellis.github.io/install/) · [Upgrade an existing project](https://mini-trellis.github.io/upgrade/) · [Host capabilities](https://mini-trellis.github.io/agents/#task-continuity)
 
-Check the generated behavior against the saved conditions. Later, confirm a
-change to 4 attempts for idempotent transient failures, update the same topic,
-and repeat the development request. Keep permanent failures at 1 attempt.
-The [day-to-day guide](docs/using.md) covers starting with existing documents,
-selected history, or a migrated project.
+---
 
-For a manual lookup, expand a returned `ref` only if its excerpt lacks context:
-
-```bash
-mini-trellis mem recall "callback idempotency"
-mini-trellis mem read "<ref-from-recall>"
-```
-
-The [installation guide](https://mini-trellis.github.io/install/) covers requirements, trust settings, and verifying your first use.
-
-## Supported agents
-
-Claude Code · Codex · Cursor · Trae · OpenCode V1/V2 · Pi · OMP · Kiro · DeepSeek Harness · MiniMax Code · CodeBuddy · ZCode · Antigravity · Factory Droid
-
-Combine init flags, such as `--claude --codex`. Native transcript readers support Claude Code, Codex, OpenCode V1, Pi, Factory Droid, and Antigravity. See [Agent setup](https://mini-trellis.github.io/agents/) for the knowledge entry, recording command, and setup steps for each tool.
-
-## Documentation
-
-| What you want to do | Guide |
-| --- | --- |
-| Find and record decisions during development | [Day-to-day use](https://mini-trellis.github.io/using/) |
-| Organize existing conversations | [History](https://mini-trellis.github.io/history/) |
-| Write conventions, research, and journals | [Writing knowledge](https://mini-trellis.github.io/writing-notes/) |
-| Look up options and project settings | [Commands and skills](https://mini-trellis.github.io/commands/) · [Configuration](https://mini-trellis.github.io/configuration/) |
-| Move from Trellis or maintain an installation | [Migration](https://mini-trellis.github.io/migration/) · [Upgrades](https://mini-trellis.github.io/upgrade/) |
-| Diagnose installation or search issues | [Troubleshooting](https://mini-trellis.github.io/troubleshooting/) |
-
-The complete guides are also available in the repository's [docs](https://github.com/Tiger-zzZ/mini-trellis/blob/main/docs/index.md).
-
-## Frequently asked questions
-
-**How does this work with AGENTS.md / CLAUDE.md?** Keep those files as project entry points and maintain detailed knowledge in the existing documents. mini-trellis provides recording skills and unified retrieval.
-
-**What should I save explicitly?** Decisions, investigations, and fixes that will help a later change. Routine edits follow your own development process.
-
-**Where does the data live?** The CLI reads local document and conversation files. Project knowledge can be shared through Git; an agent may send retrieved text to its configured model provider.
-
-[Read the full FAQ](https://mini-trellis.github.io/faq/).
-
-## Measured results
-
-In the published Claude Code comparison, mini-trellis v0.3.1 versus Trellis v0.7.0-beta.4 across six task groups with three runs each used **38.4% less total wall time** and **40.1% fewer processed tokens**. These are historical measurements for the tested versions and configuration. Processed tokens include cache reads and are not a direct measure of cost.
-
-See [Benchmarks](https://mini-trellis.github.io/benchmarks/) for the environment, per-task results, and separate injected-character experiment.
-
-## Contributing and license
-
-Share feedback through [Issues](https://github.com/Tiger-zzZ/mini-trellis/issues), or follow the [contribution guide](https://github.com/Tiger-zzZ/mini-trellis/blob/main/CONTRIBUTING.md).
-
-Licensed under [AGPL-3.0](https://github.com/Tiger-zzZ/mini-trellis/blob/main/LICENSE).
-
-## Star History
-
-[![Star History](https://img.shields.io/badge/Star_History-view_chart-28785e?style=for-the-badge&logo=github&logoColor=white&labelColor=173f35)](https://www.star-history.com/?repos=Tiger-zzZ%2Fmini-trellis&type=date&legend=top-left)
-
-[Explore the star history](https://www.star-history.com/?repos=Tiger-zzZ%2Fmini-trellis&type=date&legend=top-left)
+[Documentation](https://mini-trellis.github.io/docs/) · [FAQ](https://mini-trellis.github.io/faq/) · [Contributing](https://github.com/Tiger-zzZ/mini-trellis/blob/main/CONTRIBUTING.md) · [AGPL-3.0](https://github.com/Tiger-zzZ/mini-trellis/blob/main/LICENSE) · [Community on LINUX DO](https://linux.do/t/topic/3017334) · [Star History](https://www.star-history.com/?repos=Tiger-zzZ%2Fmini-trellis&type=date&legend=top-left)

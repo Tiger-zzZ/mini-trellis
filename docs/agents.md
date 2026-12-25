@@ -1,8 +1,26 @@
 # Agent setup
 
-All listed integrations can use project Markdown. Startup delivery, raw conversation reading, and compact recovery depend on the platform. The table describes 0.5.0-rc.4.
+This guide covers the integrations in 0.5.0. Codex, Claude Code and Antigravity are the primary maintenance focus. Work on the other integrations follows user feedback.
 
 ## Capabilities
+
+<a id="task-continuity"></a>
+### Picking up a plan
+
+After initialization or refresh with this version, every integration below provides Plan, Task, remember, update-spec and session-insight through native skill, command or prompt entries. Give Task the original Markdown plan path on any host. Codex and Claude Code can also locate a plan you explicitly selected in the same checkout when the host supplies a reliable session ID. Your current request determines whether Task reports progress or continues work.
+
+| Host | Five capabilities | Recovery of a selected plan |
+| --- | --- | --- |
+| Codex | All five | The project hook registers `startup`, `resume`, `clear` and `compact`. Once trusted, it can supply the selected plan on startup, resume and compact. |
+| Claude Code | All five | The project hook can recover a selection on startup, ordinary resume and compact. [Check and refresh the integration](upgrade.md#check-capabilities) in older projects. |
+| Antigravity | All five | SessionStart provides project knowledge and PreInvocation can deliver a post-compaction handoff. Task can find a plan by goal or use the supplied path. Antigravity has no `task_record` session binding. |
+| Other listed integrations | All five | Give Task a goal or the original path to resume work. |
+
+On Codex and Claude Code, `clear` skips the previously selected plan. A missing or unreadable original leaves the selection intact. A shared `.agents/skills/` directory alone cannot identify the configured hosts. When moving to a fresh session or another host, share the plan and its referenced files. Treat a preview as a hint. Reopen the original to check any hold and the scope of the current request before acting. [Try a handoff](case-handoff.md)
+
+In any integration, Task can also [find plans by goal](case-find-plan.md) in the current project.
+
+### Project knowledge and conversation history
 
 | Agent | Init flag | Knowledge entry | Local history | Compact handoff |
 | --- | --- | --- | --- | --- |
@@ -23,12 +41,6 @@ All listed integrations can use project Markdown. Startup delivery, raw conversa
 | Factory Droid | `--droid` | SessionStart and skills | Yes | Current session / boundary |
 
 A dash means native transcripts are not parsed. You can supply Markdown/text exports to [session-insight](history.md). Combine init flags to use more than one agent in a repository.
-
-### Resuming a task
-
-Codex and Claude Code look up the selection by checkout and host session ID on startup, resume and compact. Ordinary Claude Code resume requires the hook registration added in RC.2. Clear skips this lookup. A missing or unreadable original leaves the selection intact. Open the original before acting, even with a short preview.
-
-On Antigravity and MiniMax Code, provide the original plan path. Their startup hooks do not restore a task selection. A shared `.agents/skills/` directory alone cannot identify which hosts are configured. [Plan and resume work](using.md#follow-a-plan)
 
 <a id="claude"></a>
 ## Claude Code

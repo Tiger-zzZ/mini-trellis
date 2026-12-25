@@ -7,10 +7,10 @@ Start with the document that already explains the topic. Write the decision, its
 | Material | Recommended home |
 | --- | --- |
 | Project purpose, modules, implemented behavior | Existing README or architecture guide |
-| A rule future changes should follow | `.trellis/spec/` |
-| An investigation, alternatives, or rejected approach | `.trellis/research/` |
-| Status, test runs and next steps | Existing plan or report |
-| Dated milestone or handoff | `.trellis/workspace/<name>/journal-*.md` |
+| A confirmed or corrected rule that applies to future changes | Update the guide or spec that owns it. Create a `.trellis/spec/` entry when no suitable document exists |
+| A question another task will face, with evidence and trade-offs | The existing topic or a stable topic in `.trellis/research/` |
+| Task progress, test results, outstanding checks and next steps | The original plan or report, with a link to the result |
+| A requested dated record, or an event or handoff worth finding by date | An optional `.trellis/workspace/<name>/journal-*.md` entry |
 
 Project documents under README, `docs/`, and `doc/` participate in recall. The [source reference](recall.md#sources) describes discovery in detail.
 
@@ -64,7 +64,7 @@ Write a short journal only on explicit request or when a milestone or handoff is
 <a id="journal-links"></a>
 ### Linking a journal to a topic
 
-In RC.2, `add_session.py --topic` accepts a readable, nonempty `.md` file in `.trellis/spec/` or `.trellis/research/`, a root `README*.md`, or a `.md` or `.mdx` file in project-root `docs/` or `doc/`. A package README and a task plan are outside this set. When a text reference suffices, put the actual path in `--summary` and omit the unsupported argument. If a structured link is required, report that gap. Correct invalid input before retrying.
+`add_session.py --topic` accepts a readable, nonempty `.md` file in `.trellis/spec/` or `.trellis/research/`, a root `README*.md`, or a `.md` or `.mdx` file in project-root `docs/` or `doc/`. A package README and a task plan are outside this set. When a text reference suffices, put the actual path in `--summary` and omit the unsupported argument. If a structured link is required, report that gap. Correct invalid input before retrying.
 
 Test bullets retain the supplied outcome, including failures or tests not run. No commit evidence means only that there are no associated commits. A successful recorder exit verifies the journal and index, not the topic's meaning or the completion of development.
 
@@ -84,7 +84,7 @@ superseded_by: .trellis/research/current-retries.md
 ---
 ```
 
-The target is relative to the repository root. Recall follows a bounded chain. RC.3 quotes a replacement in full when the remaining space allows, otherwise it points to the file. Open that file for its conditions. Reading a ref from the previous note still returns the previous text with its replacement path.
+The target is relative to the repository root. Recall follows a bounded chain. Recall quotes a replacement in full when the remaining space allows, otherwise it points to the file. Open that file for its conditions. Reading a ref from the previous note still returns the previous text with its replacement path.
 
 Missing targets, paths outside document sources, cycles, and overly long chains are reported as lineage faults. A changed modification time alone does not establish a replacement relationship.
 

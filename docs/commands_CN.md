@@ -10,7 +10,7 @@
 | `migrate` | 转换 Trellis 安装 | `--dry-run`、`-y`、`--opencode-version <version>` |
 | `upgrade` | 更新全局 CLI，并刷新当前已初始化项目 | `--dry-run`、`--tag <标签或版本>` |
 | `refresh` | 更新受管项目文件 | `--dry-run`、`--json`、平台参数、`--opencode-version <version>` |
-| `doctor` | 检查配置、文件和最近观察到的 Hook 结果 | `--json` |
+| `doctor` | 检查配置、文件和最近的 Hook 记录。还能[定位缺失的受管入口和脚本](upgrade_CN.md#check-capabilities) | `--json` |
 | `platforms` | 列出已配置的 Agent | `--json` |
 | `uninstall` | 删除项目集成与整个 `.trellis/` | `--dry-run`、`-y` |
 
@@ -69,9 +69,9 @@ mini-trellis mem search "回调" --cwd /path/to/project
 | --- | --- |
 | `mini-trellis-remember` | 将已确认的更正、调研发现或项目介绍写回所属原文，按需记录有追溯价值的日志。 |
 | `mini-trellis-plan` | 调查项目现状，澄清范围并形成有验收条件的计划。 |
-| `mini-trellis-task` | 跟进、接续或交接原计划。也能按需查找候选、核对原文进度。[示例](using_CN.md#follow-a-plan) |
+| `mini-trellis-task` | 按原计划查进度、执行、验收与交接。也可按目标查找和只读盘点。[示例](using_CN.md#follow-a-plan) |
 | `mini-trellis-update-spec` | 维护长期契约和索引。已有 docs 承载契约时直接维护原文。 |
-| `mini-trellis-session-insight` | 查找项目依据，按要求整理选定的历史材料。还可只读核对现有知识的冲突、重复和断链。 |
+| `mini-trellis-session-insight` | 查项目资料和历史依据，按要求整理选定对话。也可只读检查冲突、重复和断链。 |
 
 ### 用已安装的脚本查找计划
 

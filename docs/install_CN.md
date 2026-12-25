@@ -15,7 +15,9 @@ npm install -g mini-trellis
 mini-trellis --version
 ```
 
-上述命令安装正式版。试用 Plan 和 Task 可运行 `npm install -g mini-trellis@rc` 安装已发布的候选版。请先核对版本号，再按 [RC.4 升级说明](releases/v0.5.0-rc.4.md#中文)操作。
+默认安装 npm 的 `latest` 正式版，0.5 已包含 Plan 和 Task。已有 RC 的项目请运行 `mini-trellis upgrade --tag latest`，按[升级指南](upgrade_CN.md)检查各工作目录。
+
+想先体验检索？装好 CLI 后，在空仓库里[改一次约定，再查同一个词](first-run_CN.md)。
 
 ## 初始化项目
 

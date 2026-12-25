@@ -4,11 +4,17 @@
 
 ## 升级 CLI 并刷新项目
 
+**从 RC 或旧正式版升级到 0.5.0**，在已初始化的项目根目录指定 `latest`。RC 用户省略 `--tag` 会继续跟随 `rc`，正式版用户默认跟随 `latest`。如果初始化时指定了 `TRELLIS_PYTHON_CMD`，升级和刷新时也要提供同一设置。
+
 ```bash
-mini-trellis upgrade --dry-run
-mini-trellis upgrade
+mini-trellis upgrade --tag latest --dry-run
+mini-trellis upgrade --tag latest
+mini-trellis --version
+mini-trellis platforms
 mini-trellis doctor
 ```
+
+只安装指定版本时，可把 `latest` 换成 `0.5.0`。[查看 0.5.0 的变化](releases/v0.5.0.md#中文)
 
 从 0.3.8 开始，`upgrade` 在 npm 更新成功后调用新版 CLI，刷新当前已初始化项目。在未初始化的目录运行时只更新 CLI；其他项目需要分别运行 `mini-trellis refresh`。完成后开启新的 Agent 会话。
 
@@ -17,8 +23,6 @@ mini-trellis doctor
 v0.4.5 刷新后的 remember 已改为按需记日志。若旧的内置指南仍要求每次更新主题后都写 journal，可以只更新该条说明，并保留项目自定的记录要求。
 
 `refresh` 会保留项目自有的 `.trellis/spec/guides/mini-memory.md`。如果其中 Recall 一行还写着默认也查对话，只把这一行改为“默认查项目 Markdown，查对话原话用 `--source history`”，保留其他自定义内容。
-
-正式版用户默认从 `latest` 升级。试用 0.5 RC 时运行 `mini-trellis upgrade --tag rc`，之后的普通升级跟随 `rc`。用 `mini-trellis upgrade --tag latest` 切回正式版，RC.4 发布后也可用 `--tag 0.5.0-rc.4` 指定确切版本。`--dry-run` 可预览步骤。[候选版指南](releases/v0.5.0-rc.4.md#中文)
 
 通过 `npm install -g mini-trellis@latest`，或从 0.3.7 及更早版本执行 `upgrade` 时，随后刷新一次项目：
 
@@ -36,14 +40,16 @@ mini-trellis doctor
 
 `refresh --dry-run` 预览更新。需要确认覆盖时，`--json` 或非交互运行会列出相关文件并返回退出码 1；在终端运行 `mini-trellis refresh` 即可确认并完成这些更新。没有内容冲突的更新直接完成。
 
-初始化、刷新和迁移都要能用同一个 Python 启动命令。若安装时指定了 `TRELLIS_PYTHON_CMD`，后续命令也要提供该设置。未指定时，CLI 自动查找可用的 Python 3.9 或更新版本。用 `mini-trellis platforms --json` 查看默认刷新会更新哪些集成。卸载后，共享配置中的其他设置仍可保留。
+迁移也沿用初始化时的 Python 启动命令。遇到旧 Hook 中重复的路径或参数，刷新时提供原来的 `TRELLIS_PYTHON_CMD` 可修复。未指定时，CLI 自动查找可用的 Python 3.9 或更新版本。用 `mini-trellis platforms --json` 查看默认刷新会更新哪些集成。卸载后，共享配置中的其他设置仍可保留。
 
 `refresh` 只会移除内容仍与项目托管清单一致的废弃任务模块。如果这类文件出现冲突，请检查文件，将需要保留的内容移到 `.trellis/scripts/` 之外再重试。确认覆盖模板也不会删除这些冲突文件。
 
 <a id="check-capabilities"></a>
 ### 核对已有安装
 
-使用 RC.4 CLI，在项目中运行 `mini-trellis doctor`。`task-support` 警告可能表示旧安装尚无 Plan 和 Task。`managed-capabilities` 错误列出已识别宿主缺失的受管文件，包括任务脚本。Claude Code 的 remember 通过命令安装。Codex 与 Antigravity 共用技能文件。
+在项目中运行 `mini-trellis doctor`。`task-support` 警告可能表示旧安装尚无 Plan 和 Task。`managed-capabilities` 错误列出已识别宿主缺失的受管文件，包括任务脚本。Claude Code 的 remember 通过命令安装。Codex 与 Antigravity 共用技能文件。
+
+出现 `task-compatibility` 或 Python 3.15 的 `PureWindowsPath.is_reserved` 报错时，检查当前工作目录里的 `.trellis/scripts/task_record.py`。各项目都有自己的脚本副本。用新版 CLI 分别刷新，已有计划和会话选择会保留。
 
 用目标版本执行 `mini-trellis refresh --dry-run`，审阅冲突再执行 `mini-trellis refresh`，随后复查 doctor。刷新保留原计划。开启新的宿主会话检查 Hook 是否生效。运行结果为 `unknown` 表示还没有可用的执行记录。
 

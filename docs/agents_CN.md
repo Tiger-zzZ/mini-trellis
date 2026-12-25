@@ -1,9 +1,25 @@
 # Agent 配置
 
-以下集成都可以使用项目 Markdown。启动入口、原始对话读取和 compact 恢复因平台而异。下表对应 0.5.0-rc.4。
+以下能力对应 0.5.0。Codex、Claude Code 和 Antigravity 是目前重点维护的宿主，其他集成根据实际使用反馈持续改进。
 
 <a id="capabilities"></a>
 ## 平台能力
+
+<a id="task-continuity"></a>
+### 怎样接回一份计划
+
+用 0.5 初始化或刷新后，下列集成都提供 Plan、Task、remember、update-spec 和 session-insight，入口随宿主采用技能、命令或提示词。在任一宿主都可以把原 Markdown 计划路径交给 Task。Codex 和 Claude Code 取得可靠会话标识时，还能定位同一工作树里由你明确选过的计划。查进度还是继续执行，由当前请求决定。
+
+| 宿主 | 五项能力入口 | 已选计划怎样恢复 |
+| --- | --- | --- |
+| Codex | 全部 | 项目 Hook 注册 `startup`、`resume`、`clear`、`compact`。Hook 获得信任后，启动、恢复和压缩后可以带回已选计划。 |
+| Claude Code | 全部 | 项目 Hook 在启动、普通恢复（`resume`）和压缩后可带回已选计划。旧项目升级后请[检查并刷新集成](upgrade_CN.md#check-capabilities)。 |
+| Antigravity | 全部 | SessionStart 给出知识入口，PreInvocation 可在压缩后提供交接线索。可让 Task 按目标查找或直接给出原路径。此宿主没有 `task_record` 会话绑定。 |
+| 其余已接入宿主 | 全部 | 用目标或原路径接手，由 Task 读取原计划。 |
+
+Codex 和 Claude Code 的 `clear` 都会跳过上一次选定的计划。原件缺失或不可读时保留原绑定。仅凭共享的 `.agents/skills/` 目录无法确定安装了哪些宿主。换到新会话或其他宿主时，共享原计划和它引用的文件。在同一项目里，Task 还能[按目标找回计划](case-find-plan_CN.md)。恢复提示只提供线索，执行前仍需打开原件，核对暂停条件和本次授权。[跨会话接手教程](case-handoff_CN.md)
+
+### 项目知识和对话历史
 
 | Agent | 初始化参数 | 知识入口 | 本地历史 | compact 交接 |
 | --- | --- | --- | --- | --- |
@@ -24,12 +40,6 @@
 | Factory Droid | `--droid` | SessionStart 与技能 | 支持 | 当前会话与压缩边界 |
 
 “—”表示尚未解析该平台的原始对话。可以提供 Markdown/文本导出供 [session-insight](history_CN.md) 整理。同一仓库可组合多个初始化参数。
-
-### 接续任务
-
-Codex 和 Claude Code 在 startup、resume 和 compact 时按当前工作区和宿主会话 ID 查找选定的原计划。Claude Code 的普通 resume 需要 RC.2 新增的 Hook 注册。clear 跳过查找。原件缺失或不可读时保留原绑定。即使能看到短预览，执行前仍要打开原件。
-
-Antigravity 和 MiniMax Code 通过显式原路径接续任务。知识入口与 compact 交接不恢复任务绑定。仅凭共享的 `.agents/skills/` 目录无法判断项目配置了哪些宿主。[跨会话接续](using_CN.md#follow-a-plan)
 
 <a id="claude"></a>
 ## Claude Code
