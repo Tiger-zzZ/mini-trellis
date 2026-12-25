@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.5.0-rc.4 — 2026-12-25
+
+- Read compressed and archived Codex sessions. Preserve references to unchanged conversations and distinguish unreadable files from gaps in partially readable history.
+
+- Recognize a MiniMax Code startup script checked out with CRLF when it matches the template or the previous installation record. Keep blocking unrecognized scripts.
+- Default interactive uninstall to cancellation. Pressing Enter keeps project knowledge and plans.
+- Bring forward the 0.4.8 protection for handwritten `AGENTS.md` rules and reading conditions on catalog links.
+- Support MiniMax Code with five project skills and an opt-in SessionStart hook. Doctor distinguishes a pre-task installation from missing managed files.
+
+[Changes and upgrade checks](docs/releases/v0.5.0-rc.4.md).
+
 ## v0.5.0-rc.3 — 2026-12-17
 
 - Task discovery and session handoffs work on Python 3.15. Windows path rules still apply on macOS and Linux.
@@ -14,6 +25,14 @@
 - Includes the Pi and Oh My Pi prompt fixes from v0.4.7.
 
 [Changes since RC.2 and upgrade checks](docs/releases/v0.5.0-rc.3.md).
+
+## v0.4.8 — 2026-12-19
+
+- Add MiniMax Code project skills and an opt-in SessionStart hook with `init --mcode` and `refresh --mcode`. The hook supplies a short project overview once enabled in MiniMax Code. Init and doctor warn when `CLAUDE.md` takes precedence over `AGENTS.md`.
+- Keep catalog entries such as `[Title](path.md) — when to read it` visible at session start. Both the link title and its description appear in the overview.
+- Protect handwritten rules in `AGENTS.md` when a managed block has missing, duplicate or reversed markers. Doctor reports the problem before another refresh can overwrite those rules.
+
+[Release notes and repair steps](docs/releases/v0.4.8.md).
 
 ## v0.4.7 — 2026-12-14
 

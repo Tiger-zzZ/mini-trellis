@@ -9,6 +9,7 @@ import path from "node:path";
 import { type MiniTrellisManifest, readManifest } from "./managed-manifest.js";
 import { DIR_NAMES, FILE_NAMES } from "../constants/paths.js";
 import { scrubKiroHooks } from "./kiro-hooks.js";
+import { MINIMAX_HOOKS_PATH, scrubMiniMaxHooks } from "./minimax-hooks.js";
 import { DROID_CONFIG_PATHS, scrubDroidHooks } from "./droid-hooks.js";
 import { scrubZCodeConfig } from "./zcode-config.js";
 import {
@@ -73,6 +74,12 @@ export function buildStructuredFileSpecs(
   manifest?: MiniTrellisManifest,
 ): Map<string, StructuredFileSpec> {
   const specs: StructuredFileSpec[] = [
+    {
+      posixPath: MINIMAX_HOOKS_PATH,
+      reason:
+        "Remove mini-trellis SessionStart and preserve other MiniMax Code hooks",
+      scrub: scrubMiniMaxHooks,
+    },
     {
       posixPath: ANTIGRAVITY_HOOKS_PATH,
       reason:

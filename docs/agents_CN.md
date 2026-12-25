@@ -1,6 +1,6 @@
 # Agent 配置
 
-以下集成都可以使用项目 Markdown。启动入口、原始对话读取和 compact 恢复因平台而异。下表对应 0.5.0-rc.3。
+以下集成都可以使用项目 Markdown。启动入口、原始对话读取和 compact 恢复因平台而异。下表对应 0.5.0-rc.4。
 
 <a id="capabilities"></a>
 ## 平台能力
@@ -17,6 +17,7 @@
 | Oh My Pi (OMP) | `--omp` | 原生扩展与命令 | — | 已保存的项目文档 |
 | Kiro CLI V3 / IDE 1.x | `--kiro` | SessionStart 与技能 | — | 已保存的项目文档 |
 | DeepSeek Harness | `--dsh` | 项目说明与技能 | — | 已保存的项目文档 |
+| MiniMax Code | `--mcode` | 技能与可选的 SessionStart | — | 已保存的项目文档 |
 | CodeBuddy CLI / IDE | `--codebuddy` | SessionStart 与技能 | — | 已保存的项目文档 |
 | ZCode | `--zcode` | 信任后的 SessionStart | — | 已保存的项目文档 |
 | Google Antigravity | `--antigravity` | SessionStart、PreInvocation 和技能 | 支持 | 当前会话与压缩边界 |
@@ -28,7 +29,7 @@
 
 Codex 和 Claude Code 在 startup、resume 和 compact 时按当前工作区和宿主会话 ID 查找选定的原计划。Claude Code 的普通 resume 需要 RC.2 新增的 Hook 注册。clear 跳过查找。原件缺失或不可读时保留原绑定。即使能看到短预览，执行前仍要打开原件。
 
-Antigravity 通过显式原路径接续任务。知识入口与 compact 交接不恢复任务绑定。仅凭共享的 `.agents/skills/` 目录无法判断项目配置了哪些宿主。[跨会话接续](using_CN.md#follow-a-plan)
+Antigravity 和 MiniMax Code 通过显式原路径接续任务。知识入口与 compact 交接不恢复任务绑定。仅凭共享的 `.agents/skills/` 目录无法判断项目配置了哪些宿主。[跨会话接续](using_CN.md#follow-a-plan)
 
 <a id="claude"></a>
 ## Claude Code
@@ -265,6 +266,35 @@ droid
 记录使用 `/mini-trellis-remember`。本地历史读取自 `~/.factory/sessions/`。子 Agent 会话会标出父会话；注入的提醒、技能正文和界面提示不计入对话。compact 交接提示带有会话 ID，可用 `mini-trellis mem context <完整会话-id> --platform droid` 查找。
 
 初始化和刷新保留用户的其他 Hook、显式置空的事件和 `hooksDisabled`。项目配置支持 JSONC 注释和 UTF-8 BOM。JSON 语法有误或 `SessionStart` 不是数组时，写入前会报错。`doctor` 检查注册是否覆盖四种会话来源，并用 `droid-runtime` 报告最近一次 Hook 执行。
+
+<a id="minimax"></a>
+## MiniMax Code
+
+```bash
+mini-trellis init -u your-name --mcode
+mini-trellis doctor
+mcode
+```
+
+在项目根目录运行。已有 mini-trellis 的项目用 `mini-trellis init --mcode` 增加支持。
+
+普通 `refresh` 根据 mini-trellis 专属技能或安装记录识别 MiniMax Code。项目自带的 `.minimax/hooks/session-start.py` 不会触发接入。显式运行 `init --mcode` 或 `refresh --mcode` 时，如果同名脚本属于用户，命令会停止并保留原文件。
+
+Git 检出时可能把脚本的换行改成 CRLF。从 RC.4 开始，如果换行以外的内容与模板或安装记录一致，脚本可以进入常规刷新流程。先用 `mini-trellis refresh --dry-run` 查看清单。若提示覆盖，核对每个文件后再确认。
+
+mini-trellis 在 `AGENTS.md` 中维护项目说明，并在 [MiniMax Code 的项目技能目录](https://github.com/MiniMax-AI/minimax-code/blob/main/docs/tui-capabilities.md#skill-directory-links) `.minimax/skills/` 安装五项技能。开启新会话后用 `/skills` 查看。用 `/mini-trellis-remember` 保存决定、`/mini-trellis-update-spec` 维护规范、`/mini-trellis-session-insight` 查找项目知识或整理 `/export` 导出的 Markdown。用 `/mini-trellis-plan` 制定计划。跨会话接续时，把原计划路径交给 `/mini-trellis-task`。
+
+若要自动注入，请先审查 `.minimax/hooks/session-start.py` 和 `.minimax/hooks.json` 中的对应配置。在提供项目 Hook 设置的客户端里启用当前项目和 `mini-trellis-session-start`，再从项目根目录启动新的 `mcode` 会话。[这两项授权由 MiniMax Code 管理](https://github.com/MiniMax-AI/minimax-code/blob/83d6ef829e74471eef2ab0adfac9fad361c71967/packages/local-runtime-v2/src/service/hook-config/turn-hook-source.ts#L174-L202)。如果客户端没有相应开关，项目说明和五项技能仍然可用。mini-trellis 会保留原有用户设置。
+
+SessionStart 发送简短的项目概况和知识目录。恢复同一会话时，内容没变就跳过，压缩或清空后重新发送。`mini-trellis doctor` 会检查注册情况并报告最近一次执行记录。下次会话能否执行，取决于宿主当前的授权。
+
+技能目录可以链接到项目内的独立目录，请避开其他 Agent 的配置目录。`SKILL.md` 本身必须是普通文件。历史整理使用导出文件，不直接读取 MiniMax Code 的本地对话库。
+
+同一目录中有非空的 `CLAUDE.md` 时，mcode 会[优先读取它](https://github.com/MiniMax-AI/minimax-code/blob/v0.8.5/packages/local-runtime-v2/src/service/turn-system/agent-host/preparation/static-prompt-reader.ts#L183-L192)。请在该文件中提示 Agent 读取 `AGENTS.md` 里的 mini-trellis 说明。初始化和 `doctor` 会提示这一情况，保留原文件。
+
+mcode 0.8.x 对每个项目说明文件有 [32 KiB 的读取上限](https://github.com/MiniMax-AI/minimax-code/blob/v0.8.5/packages/local-runtime-v2/src/service/turn-system/agent-host/preparation/static-prompt-reader.ts#L240-L264)。若 `doctor` 提示文件过长，请把完整的管理块移到文件前部。
+
+`mini-trellis mem recall` 和写日志的 `add_session.py` 可能需要 Shell 授权。非交互的 `mcode exec` 若返回 `PERMISSION_CONFIRMATION_UNAVAILABLE`，对应命令没有执行。先核对已经写入的主题，再在交互式 `mcode` 或支持审批的 ACP 客户端中确认剩余命令。
 
 <a id="dsh"></a>
 ## DeepSeek Harness

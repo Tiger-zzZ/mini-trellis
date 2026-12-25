@@ -28,9 +28,9 @@
 
 ## Carry the useful parts forward
 
-**New in v0.4.7.** Pi keeps instructions from other extensions, and Oh My Pi preserves separate prompt blocks. Both reuse the memory entry across turns. [Release notes](docs/releases/v0.4.7.md)
+**New in v0.4.8.** Use `mini-trellis init --mcode` to add MiniMax Code. If the managed markers in `AGENTS.md` are damaged, refresh now stops before it can overwrite handwritten rules. [Release notes](https://github.com/Tiger-zzZ/mini-trellis/blob/v0.4.8/docs/releases/v0.4.8.md)
 
-**0.5 release candidate.** Find an unfinished task by its goal and resume from the last verified result. RC.3 fixes task handoffs on Python 3.15. [Changes and upgrade checks](docs/releases/v0.5.0-rc.3.md)
+**0.5 release candidate.** Find an unfinished task by its goal and resume from the last verified result. RC.4 adds MiniMax Code support and protects handwritten project rules. [Changes and upgrade checks](docs/releases/v0.5.0-rc.4.md)
 
 | Capability | How you use it |
 | --- | --- |
@@ -53,13 +53,12 @@ mini-trellis init -u your-name --claude
 mini-trellis doctor
 ```
 
-Open a new agent session and save a confirmed decision:
+Open a new Claude Code session after the setup above. For Codex, use `--codex` during setup and start the message with `$mini-trellis-remember`.
 
 ```text
-Confirmed: transient callback failures allow at most 2 total attempts,
-including the first, only when upstream idempotency is guaranteed.
+/mini-trellis:remember Save this confirmed decision in the project's callback guide. Implementation is pending.
+Transient callback failures allow at most 2 attempts including the first, only when upstream idempotency is guaranteed.
 Otherwise, and for permanent failures, allow 1 attempt and never retry.
-Use mini-trellis-remember to save this agreed future policy in the existing project document. It is not implemented yet.
 ```
 
 Follow the agent's link to the updated topic. In a new session,
@@ -87,7 +86,7 @@ The [installation guide](https://mini-trellis.github.io/install/) covers require
 
 ## Supported agents
 
-Claude Code · Codex · Cursor · Trae · OpenCode V1/V2 · Pi · OMP · Kiro · DeepSeek Harness · CodeBuddy · ZCode · Antigravity · Factory Droid
+Claude Code · Codex · Cursor · Trae · OpenCode V1/V2 · Pi · OMP · Kiro · DeepSeek Harness · MiniMax Code · CodeBuddy · ZCode · Antigravity · Factory Droid
 
 Combine init flags, such as `--claude --codex`. Native transcript readers support Claude Code, Codex, OpenCode V1, Pi, Factory Droid, and Antigravity. See [Agent setup](https://mini-trellis.github.io/agents/) for the knowledge entry, recording command, and setup steps for each tool.
 

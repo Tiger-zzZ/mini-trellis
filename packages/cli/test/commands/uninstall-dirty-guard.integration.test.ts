@@ -170,6 +170,21 @@ describe.skipIf(!canRun)("uninstall uncommitted-data guard", () => {
     expect(fs.existsSync(path.join(tmpDir, ".trellis"))).toBe(true);
   });
 
+  it("defaults to cancelling interactive removal and keeps ignored plans", async () => {
+    const plan = path.join(tmpDir, ".trellis", "work", "only-copy.md");
+    fs.mkdirSync(path.dirname(plan), { recursive: true });
+    fs.writeFileSync(plan, "# Original plan\n");
+    fs.appendFileSync(path.join(tmpDir, ".gitignore"), "\n.trellis/work/\n");
+    vi.mocked(inquirer.prompt).mockResolvedValue({ proceed: false });
+
+    await uninstall();
+
+    expect(inquirer.prompt).toHaveBeenLastCalledWith([
+      expect.objectContaining({ name: "proceed", default: false }),
+    ]);
+    expect(fs.readFileSync(plan, "utf8")).toBe("# Original plan\n");
+  });
+
   it("TRELLIS_ALLOW_DIRTY_UNINSTALL=1 overrides the guard", async () => {
     const specFile = path.join(tmpDir, ".trellis", "spec", "my-rules.md");
     fs.mkdirSync(path.dirname(specFile), { recursive: true });

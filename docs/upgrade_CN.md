@@ -18,7 +18,7 @@ v0.4.5 刷新后的 remember 已改为按需记日志。若旧的内置指南仍
 
 `refresh` 会保留项目自有的 `.trellis/spec/guides/mini-memory.md`。如果其中 Recall 一行还写着默认也查对话，只把这一行改为“默认查项目 Markdown，查对话原话用 `--source history`”，保留其他自定义内容。
 
-正式版用户默认从 `latest` 升级。试用 0.5 RC 时运行 `mini-trellis upgrade --tag rc`，之后的普通升级跟随 `rc`。用 `mini-trellis upgrade --tag latest` 切回正式版，RC.3 发布后也可用 `--tag 0.5.0-rc.3` 指定确切版本。`--dry-run` 可预览步骤。[候选版指南](releases/v0.5.0-rc.3.md#中文)
+正式版用户默认从 `latest` 升级。试用 0.5 RC 时运行 `mini-trellis upgrade --tag rc`，之后的普通升级跟随 `rc`。用 `mini-trellis upgrade --tag latest` 切回正式版，RC.4 发布后也可用 `--tag 0.5.0-rc.4` 指定确切版本。`--dry-run` 可预览步骤。[候选版指南](releases/v0.5.0-rc.4.md#中文)
 
 通过 `npm install -g mini-trellis@latest`，或从 0.3.7 及更早版本执行 `upgrade` 时，随后刷新一次项目：
 
@@ -30,6 +30,10 @@ mini-trellis doctor
 
 已记录的旧模板正常更新时直接完成。本地改动或缺失旧版本记录导致内容冲突时，refresh 列出文件并统一询问 `[y/N]`。输入 `Y` 覆盖列出的文件并完成更新；输入 `N`、直接回车或遇到 EOF，项目保持原样。共享 JSON 配置按结构合并，`AGENTS.md` 保留托管区块之外的说明，项目知识继续保留。清单缺失或损坏时，也可通过同一次确认重新生成。
 
+若 `doctor` 在 `instructions` 项报告标记错误，`refresh` 会停止，无法用 `Y` 覆盖。先备份 `AGENTS.md`，对照历史版本，让文件只保留一对按顺序排列的 `<!-- TRELLIS:START -->` 和 `<!-- TRELLIS:END -->`，且只包住 mini-trellis 的说明。旧版若已追加第二个块，请把两个起始标记之间的手写规则移到块外。确认规则完整后再运行 `mini-trellis refresh --dry-run`。如果两种标记都不存在，刷新会追加管理块。
+
+如果是 `upgrade` 被标记错误中断，修复后先运行 `mini-trellis --version`。仍是旧版就重跑原升级命令。已是目标版说明 CLI 更新完成，接下来只需在这个项目预览并执行 `mini-trellis refresh`。
+
 `refresh --dry-run` 预览更新。需要确认覆盖时，`--json` 或非交互运行会列出相关文件并返回退出码 1；在终端运行 `mini-trellis refresh` 即可确认并完成这些更新。没有内容冲突的更新直接完成。
 
 初始化、刷新和迁移都要能用同一个 Python 启动命令。若安装时指定了 `TRELLIS_PYTHON_CMD`，后续命令也要提供该设置。未指定时，CLI 自动查找可用的 Python 3.9 或更新版本。用 `mini-trellis platforms --json` 查看默认刷新会更新哪些集成。卸载后，共享配置中的其他设置仍可保留。
@@ -39,7 +43,7 @@ mini-trellis doctor
 <a id="check-capabilities"></a>
 ### 核对已有安装
 
-使用 RC.3 CLI，在项目中运行 `mini-trellis doctor`。`task-support` 警告可能表示旧安装尚无 Plan 和 Task。`managed-capabilities` 错误列出已识别宿主缺失的受管文件，包括任务脚本。Claude Code 的 remember 通过命令安装。Codex 与 Antigravity 共用技能文件。
+使用 RC.4 CLI，在项目中运行 `mini-trellis doctor`。`task-support` 警告可能表示旧安装尚无 Plan 和 Task。`managed-capabilities` 错误列出已识别宿主缺失的受管文件，包括任务脚本。Claude Code 的 remember 通过命令安装。Codex 与 Antigravity 共用技能文件。
 
 用目标版本执行 `mini-trellis refresh --dry-run`，审阅冲突再执行 `mini-trellis refresh`，随后复查 doctor。刷新保留原计划。开启新的宿主会话检查 Hook 是否生效。运行结果为 `unknown` 表示还没有可用的执行记录。
 
@@ -76,7 +80,9 @@ mini-trellis uninstall --dry-run
 mini-trellis uninstall
 ```
 
-卸载前会检查未提交或被 Git 忽略的项目材料，包括放在 `.trellis/` 其他目录的 Markdown 计划。原位计划即使已解除会话关联，仍受这项检查保护。交互命令会请求确认，有未备份材料时脚本化的 `-y` 会停止。单独卸载全局 npm 包不会清理项目文件：
+卸载前会检查未提交或被 Git 忽略的项目材料，包括放在 `.trellis/` 其他目录的 Markdown 计划。原位计划即使已解除会话关联，仍受这项检查保护。使用 0.5.0-rc.4 或 0.5.0 时，交互卸载默认取消。直接回车保留文件，输入 `y` 才会确认删除。旧版的默认选项可能是删除，请先核对提示。发现未提交的项目材料时，脚本化的 `-y` 默认停止。
+
+卸载前将需要保留的资料备份到 `.trellis/` 外，别漏掉被 Git 忽略的文件。只想移除全局 CLI 时，使用以下命令，项目文件会保留。
 
 ```bash
 npm uninstall -g mini-trellis

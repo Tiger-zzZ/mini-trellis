@@ -16,6 +16,8 @@ import { collectOpenCodeTemplates, configureOpenCode } from "./opencode.js";
 import { collectCodexTemplates, configureCodex } from "./codex.js";
 import { collectPiTemplates, collectOmpTemplates } from "./pi.js";
 import { collectDshTemplates } from "./dsh.js";
+import { checkMiniMaxProject, collectMiniMaxTemplates } from "./minimax.js";
+import { MINIMAX_SESSION_START } from "../utils/minimax-hooks.js";
 import { collectCursorTemplates } from "./cursor.js";
 import { collectTraeTemplates } from "./trae.js";
 import { readTraeHooksIssue } from "../utils/trae-hooks.js";
@@ -85,6 +87,7 @@ const PLATFORM_FUNCTIONS: Record<AITool, PlatformFunctions> = {
   pi: fromTemplates(collectPiTemplates),
   omp: fromTemplates(collectOmpTemplates),
   dsh: fromTemplates(collectDshTemplates),
+  minimax: fromTemplates(collectMiniMaxTemplates),
   cursor: fromTemplates(collectCursorTemplates),
   trae: fromTemplates(collectTraeTemplates),
   codebuddy: fromTemplates(collectCodeBuddyTemplates),
@@ -136,6 +139,14 @@ const DETECT_FILES: Record<AITool, string[]> = {
     ".omp/skills/mini-trellis-session-insight/SKILL.md",
   ],
   dsh: [".dsh/skills/mini-trellis-remember/SKILL.md"],
+  // Both hooks.json and hooks/session-start.py can belong to the user.
+  minimax: [
+    ".minimax/skills/mini-trellis-remember/SKILL.md",
+    ".minimax/skills/mini-trellis-session-insight/SKILL.md",
+    ".minimax/skills/mini-trellis-update-spec/SKILL.md",
+    ".minimax/skills/mini-trellis-plan/SKILL.md",
+    ".minimax/skills/mini-trellis-task/SKILL.md",
+  ],
   cursor: [
     ".cursor/hooks/session-start.py",
     ".cursor/skills/mini-trellis-remember/SKILL.md",
@@ -207,6 +218,7 @@ export function getConfiguredPlatforms(cwd: string): Set<AITool> {
       hits.some(
         (rel) => rel in managed || fs.existsSync(path.join(cwd, rel)),
       ) ||
+      (id === "minimax" && MINIMAX_SESSION_START in managed) ||
       hasRegistration(cwd, id)
     )
       platforms.add(id);
@@ -292,6 +304,9 @@ export function resolvePlatformOptions(
   }
   if (platforms.includes("omp")) {
     assertProjectTemplatePaths(cwd, collectOmpTemplates());
+  }
+  if (platforms.includes("minimax")) {
+    checkMiniMaxProject(cwd);
   }
   if (platforms.includes("antigravity")) {
     assertProjectTemplatePaths(cwd, collectAntigravityTemplates());

@@ -109,6 +109,17 @@ finally:
 }
 
 describe.skipIf(process.platform === "win32")("interactive refresh CLI", () => {
+  it("does not offer an overwrite when the managed block is damaged", () => {
+    write(hook, "# local edit\n");
+    write("AGENTS.md", read("AGENTS.md").replace("<!-- TRELLIS:START -->", ""));
+    const before = snapshot();
+    const result = terminal(["refresh"], "Y");
+    expect(result.status).toBe(1);
+    expect(result.output).toMatch(/AGENTS\.md.*marker/i);
+    expect(result.output).not.toContain("[y/N]");
+    expect(snapshot()).toEqual(before);
+  });
+
   it("keeps a local retired module out of template overwrite confirmation", () => {
     write(hook, "# edited hook\n");
     const local = ".trellis/scripts/common/task_store.py";
@@ -247,6 +258,40 @@ describe.skipIf(process.platform === "win32")("interactive refresh CLI", () => {
 });
 
 describe("non-interactive refresh CLI", () => {
+  it.each(["missing end", "second block appended by 0.4.7"])(
+    "keeps the project intact with damaged markers (%s)",
+    (state) => {
+      const block = read("AGENTS.md");
+      const broken = block.replace("<!-- TRELLIS:END -->", "") + "\nKeep my rules.\n";
+      write("AGENTS.md", state === "missing end" ? broken : broken + block);
+      const before = snapshot();
+
+      function blocked(...args: string[]) {
+        const result = spawnSync(process.execPath, [cli, ...args], { cwd, encoding: "utf8" });
+        const output = result.stdout + result.stderr;
+        expect(result.status, args.join(" ") + output).toBe(1);
+        expect(output).toMatch(/AGENTS\.md.*marker/i);
+        expect(snapshot()).toEqual(before);
+        return result.stdout;
+      }
+
+      const doctor = JSON.parse(blocked("doctor", "--json"));
+      expect(doctor.checks).toContainEqual(
+        expect.objectContaining({ name: "instructions", level: "error" }),
+      );
+      for (const flags of [["--dry-run"], []]) {
+        const report = JSON.parse(blocked("refresh", "--json", ...flags));
+        expect(report.ok).toBe(false);
+        expect(report.items).toContainEqual(
+          expect.objectContaining({ path: "AGENTS.md", action: "conflict" }),
+        );
+      }
+      blocked("init", "--codex", "-y", "--force", "-u", "tester");
+      blocked("migrate", "--dry-run");
+      blocked("uninstall", "--dry-run");
+    },
+  );
+
   it("keeps maintenance commands out of a legacy Trellis checkout", () => {
     const project = path.join(cwd, "legacy");
     write("legacy/.trellis/workflow.md", "# Original workflow\n");

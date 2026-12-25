@@ -15,7 +15,7 @@ npm install -g mini-trellis
 mini-trellis --version
 ```
 
-上述命令安装正式版。试用 Plan 和 Task 可运行 `npm install -g mini-trellis@rc` 安装已发布的候选版。请先核对版本号，再按 [RC.3 升级说明](releases/v0.5.0-rc.3.md#中文)操作。
+上述命令安装正式版。试用 Plan 和 Task 可运行 `npm install -g mini-trellis@rc` 安装已发布的候选版。请先核对版本号，再按 [RC.4 升级说明](releases/v0.5.0-rc.4.md#中文)操作。
 
 ## 初始化项目
 
@@ -32,23 +32,22 @@ mini-trellis doctor
 mini-trellis init -u your-name --claude --codex
 ```
 
-平台参数包括 `--claude`、`--codex`、`--cursor`、`--trae`、`--opencode`、`--pi`、`--omp`、`--kiro`、`--dsh`、`--codebuddy`、`--zcode`、`--antigravity` 和 `--droid`。信任设置及平台差异见 [Agent 配置](agents_CN.md)。
+平台参数包括 `--claude`、`--codex`、`--cursor`、`--trae`、`--opencode`、`--pi`、`--omp`、`--kiro`、`--dsh`、`--mcode`、`--codebuddy`、`--zcode`、`--antigravity` 和 `--droid`。信任设置及平台差异见 [Agent 配置](agents_CN.md)。
 
 初始化创建 `.trellis/`、受管说明块和所选 Agent 的集成文件，保留已有项目知识。若 `.trellis/` 下已有计划或资料，增量安装会补齐缺失的脚本和基础文件；已有内容原位保留。可用 `refresh --dry-run` 查看已安装资源的更新。开发日志位于 `.trellis/workspace/<name>/`。初始化完成后，按项目惯例检查并提交文件变更。
 
 ## 保存第一条知识
 
-开启新的 Agent 会话。以下示例假设团队已经确认回调行为，可以这样提出记录请求：
+上面选了 Claude Code。打开新的 Claude Code 会话，把这条已确认的业务约定交给它。
 
 ```text
-记录这条项目约定：每个回调携带幂等键，重复回调返回第一次的结果。
-更新已有的回调规范；没有合适的文件时创建一篇短 spec。
-使用 mini-trellis-remember 保存这条约定。
+/mini-trellis:remember 每个回调都携带幂等键，重复回调返回第一次的结果。
+把这条已确认、待实现的约定写回项目的回调说明。没有对应文档就新建 docs/callbacks.md。
 ```
 
-Claude Code 的记录命令是 `/mini-trellis:remember`。其他工具的入口见[命令参考](commands_CN.md#skills)。
+用 Codex 时，把开头的命令换成 `$mini-trellis-remember`。其他宿主见[各宿主保存入口](commands_CN.md#skills)。
 
-检查主题正文是否包含约定及其适用条件。示例项目可以使用 `.trellis/spec/backend/callbacks.md`；已有 README 或 docs 页面同样可以承载知识。
+沿 Agent 给出的路径打开原文。确认「幂等键」「重复回调返回第一次的结果」和「待实现」都在。此时还没有验证代码行为。
 
 ## 在新会话中找回
 

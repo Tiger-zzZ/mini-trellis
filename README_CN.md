@@ -28,9 +28,9 @@
 
 ## 为下一次开发留下依据
 
-**v0.4.7 更新。** 修复 Pi 中其他扩展的指令丢失问题，保留 Oh My Pi 的提示分段。两个宿主都在同一会话内复用记忆入口。[版本说明](docs/releases/v0.4.7.md)
+**v0.4.8 更新。** 用 `mini-trellis init --mcode` 接入 MiniMax Code。`AGENTS.md` 的管理块标记缺失一端、重复或顺序颠倒时，刷新会停止，保护手写规则。[版本说明](https://github.com/Tiger-zzZ/mini-trellis/blob/v0.4.8/docs/releases/v0.4.8.md)
 
-**0.5 候选版。** 按目标找回原计划，从上次已验收的结果继续工作。RC.3 修复了 Python 3.15 下的任务接续问题。[版本说明与升级检查](docs/releases/v0.5.0-rc.3.md#中文)
+**0.5 候选版。** 按目标找回原计划，从上次已验收的结果继续工作。RC.4 接入 MiniMax Code，补齐手写项目规则保护。[版本说明与升级检查](docs/releases/v0.5.0-rc.4.md#中文)
 
 | 能力 | 用法 |
 | --- | --- |
@@ -53,12 +53,12 @@ mini-trellis init -u your-name --claude
 mini-trellis doctor
 ```
 
-开启新的 Agent 会话，记录一条已确认的决定：
+按上例安装后，在新的 Claude Code 会话里输入以下内容。使用 Codex 时，初始化选 `--codex`，提问时把开头的命令换成 `$mini-trellis-remember`。
 
 ```text
-确认：只有上游保证幂等时，transient 回调失败总共最多尝试 2 次（含首次）。
+/mini-trellis:remember 只有上游保证幂等时，transient 回调失败才允许总共尝试 2 次（含首次）。
 未保证幂等，或 permanent 失败，只允许 1 次，禁止自动重试。
-用 mini-trellis-remember 将这条已确认、待实现的约定保存到已有项目文档。
+将这条已确认、待实现的约定保存到项目的回调说明里。
 ```
 
 沿 Agent 返回的链接检查更新后的主题。新开会话，直接提出开发需求：
@@ -83,7 +83,7 @@ mini-trellis mem read "<ref-from-recall>"
 
 ## 支持的工具
 
-Claude Code · Codex · Cursor · Trae · OpenCode V1/V2 · Pi · OMP · Kiro · DeepSeek Harness · CodeBuddy · ZCode · Antigravity · Factory Droid
+Claude Code · Codex · Cursor · Trae · OpenCode V1/V2 · Pi · OMP · Kiro · DeepSeek Harness · MiniMax Code · CodeBuddy · ZCode · Antigravity · Factory Droid
 
 可以组合初始化参数，例如 `--claude --codex`。原始对话读取支持 Claude Code、Codex、OpenCode V1、Pi、Factory Droid 和 Antigravity；全部平台的知识入口、记录命令和配置步骤见 [Agent 配置](https://mini-trellis.github.io/zh/agents/)。
 

@@ -61,7 +61,7 @@ Then confirm a correction to 4 total attempts for idempotent transient failures,
 <a id="follow-a-plan"></a>
 ## Plan and resume work across sessions
 
-You can create a plan and resume it by its original path in [0.5.0-rc.3](releases/v0.5.0-rc.3.md).
+You can create a plan and resume it by its original path in [0.5.0-rc.4](releases/v0.5.0-rc.4.md).
 
 In a project with Plan and Task installed, give the agent your goal and the scope of this request.
 
@@ -87,13 +87,13 @@ In a fresh session ask “Continue `.trellis/work/12-07-payment-callbacks/task_p
 
 Before repeating a saved check, compare the code, inputs and acceptance it covered with the current work. Reuse results that still apply; validate changed behavior and new entry points, and complete required project checks. Other notes can link to the current plan instead of copying its status.
 
-In Claude Code and Codex, a reliable session ID lets the hook locate the selected plan. RC.3 includes the original text only when a short plan fits in full. Long plans, hidden material or code examples may produce just a path and [navigation hints](commands.md#finding-plans-with-the-installed-helper). Before acting, reopen the latest original and trace requests by name or ID across sections to their constraints, work and acceptance. Read clipped output in smaller ranges. If the file is missing or unreadable, resolve its path first. The selection stays in place. Use the original path across hosts or when a session ID is unavailable.
+In Claude Code and Codex, a reliable session ID lets the hook locate the selected plan. RC.4 includes the original text only when a short plan fits in full. Long plans, hidden material or code examples may produce just a path and [navigation hints](commands.md#finding-plans-with-the-installed-helper). Before acting, reopen the latest original and trace requests by name or ID across sections to their constraints, work and acceptance. Read clipped output in smaller ranges. If the file is missing or unreadable, resolve its path first. The selection stays in place. Use the original path across hosts or when a session ID is unavailable.
 
 The Claude Code installation imports the shared project instructions when a project already has its own `CLAUDE.md`. For other agents, give the original plan path when resuming work.
 
 ### Finding and closing the callback task
 
-For the retry limit, ask directly. For a task, try “Where is the payment callback plan?” or “Which tasks are still open across this project?” RC.2 checks `.trellis/work/*/task_plan.md` and older `.trellis/work/*.md` files. An inventory [continues across batches](commands.md#skills) without a keyword. The agent reads the originals, reports gaps and leaves files and selections alone. Supply a path for a plan elsewhere, such as `docs/plans/payment.md`. Name the goal to resume work. A fresh session with only “continue” needs a target.
+For the retry limit, ask directly. For a task, try “Where is the payment callback plan?” or “Which tasks are still open across this project?” Task checks `.trellis/work/*/task_plan.md` and older `.trellis/work/*.md` files. An inventory [continues across batches](commands.md#skills) without a keyword. The agent reads the originals, reports gaps and leaves files and selections alone. Supply a path for a plan elsewhere, such as `docs/plans/payment.md`. Name the goal to resume work. A fresh session with only “continue” needs a target.
 
 If the blue export passes and the retry test fails, keep the export receipt, fix the retry behavior and repeat the affected check. Waiting for user acceptance stays open. A checked phase with no receipt remains unclear. A different implementation or a change to one condition keeps the same plan. A cancellation or full replacement ends the old goal without counting it as accepted. Save and verify the reason and any replacement link before clearing this session's matching selection. A replacement needs its own authorization.
 
@@ -116,6 +116,8 @@ For the blue callback batch above, Task checks the actual receipt against the or
 [Antigravity setup](agents.md#antigravity)
 
 [Factory Droid setup](agents.md#droid)
+
+[MiniMax Code setup](agents.md#minimax)
 
 <a id="upgrade-and-refresh"></a>
 [Upgrade and refresh](upgrade.md)

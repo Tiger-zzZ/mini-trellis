@@ -69,7 +69,7 @@ export function validateManagedRelativePath(posixPath: string): void {
 export function assertSafeManagedPath(
   projectRoot: string,
   posixPath: string,
-  options: { followLeaf?: boolean } = {},
+  options: { followLeaf?: boolean; protectedRoots?: ReadonlySet<string> } = {},
 ): string {
   validateManagedRelativePath(posixPath);
   const root = path.resolve(projectRoot);
@@ -87,6 +87,13 @@ export function assertSafeManagedPath(
     ) {
       const realParent = fs.realpathSync(current);
       assertWithinProject(root, realParent);
+      if (options.protectedRoots) {
+        const target = path.relative(root, realParent).split(path.sep)[0];
+        if (!target || options.protectedRoots.has(target.toLowerCase()))
+          throw new Error(
+            `Managed link points into a protected project directory: ${target || "."}`,
+          );
+      }
     }
     if (index === segments.length - 1) {
       if (

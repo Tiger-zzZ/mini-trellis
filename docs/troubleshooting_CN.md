@@ -14,7 +14,7 @@ mini-trellis platforms --json
 | --- | --- |
 | `legacy-trellis` | 检查 `mini-trellis migrate --dry-run`，按[迁移指南](migration_CN.md)处理。 |
 | `memory-layer` | 检查 `.trellis/` 及其中脚本，在目标项目执行初始化。 |
-| `instructions` | 检查 `AGENTS.md` 的受管块，针对使用的 Agent 执行 init。 |
+| `instructions` | 若 `AGENTS.md` 没有管理块，用 `init` 添加。若标记缺失、重复或顺序错误，先备份文件，再按[升级指南](upgrade_CN.md)手动修复边界。 |
 | 未配置平台 | 用实际使用的 Agent 参数运行 init。 |
 | `<host>-runtime: unknown` | 完成必要的信任设置后开启新会话。该状态表示尚未观察到运行结果。 |
 | `<host>-runtime: warn` | 阅读具体错误，检查提示中的脚本或配置。 |
