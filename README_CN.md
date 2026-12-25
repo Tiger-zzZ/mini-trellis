@@ -69,4 +69,4 @@ mini-trellis doctor
 
 ---
 
-[文档](https://mini-trellis.github.io/zh/docs/) · [FAQ](https://mini-trellis.github.io/zh/faq/) · [参与贡献](https://github.com/Tiger-zzZ/mini-trellis/blob/main/CONTRIBUTING_CN.md) · [AGPL-3.0](https://github.com/Tiger-zzZ/mini-trellis/blob/main/LICENSE) · [LINUX DO 讨论](https://linux.do/t/topic/3017334) · [Star History](https://www.star-history.com/?repos=Tiger-zzZ%2Fmini-trellis&type=date&legend=top-left)
+[文档](https://mini-trellis.github.io/zh/docs/) · [FAQ](https://mini-trellis.github.io/zh/faq/) · [参与贡献](https://github.com/Tiger-zzZ/mini-trellis/blob/main/CONTRIBUTING_CN.md) · [AGPL-3.0](https://github.com/Tiger-zzZ/mini-trellis/blob/main/LICENSE) · [LINUX DO 讨论](https://linux.do/t/topic/3017334) · [设计手记 · 从 Trellis 到 mini-trellis](https://linux.do/t/topic/3430174) · [Star History](https://www.star-history.com/?repos=Tiger-zzZ%2Fmini-trellis&type=date&legend=top-left)

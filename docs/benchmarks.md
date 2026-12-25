@@ -23,7 +23,7 @@ The mini run used 5.9% more tokens overall and 15.1% fewer in the new session. T
 
 In a separate aggregation task without history, both scripts passed two checks. The evaluator interrupted the mini run after self-testing and before a final response. We report that task separately.
 
-[Download the study and both submissions](assets/benchmark-rc3-2026-12-17.zip) (about 41 KB). Unpack it and open `index.html` for the prompts, criteria and individual results. Use Python 3.9 or later to run `python3 evidence/verify_receipt.py` to check scores and usage. After reviewing the scripts, add `--replay` to run the submissions in temporary directories and compare 14 saved outputs. Replay makes no model calls.
+[Download the study and both submissions](assets/benchmark-rc3-2026-12-17.zip) (about 41 KB). After unpacking, start with `report.en.md` for the English report. The interactive charts in `index.html` and the original prompts are in Chinese. Use Python 3.9 or later to run `python3 evidence/verify_receipt.py` to check scores and usage. After reviewing the scripts, add `--replay` to run the submissions in temporary directories and compare 14 saved outputs. Replay makes no model calls.
 
 ## Split-screen reader · 0.5.0-rc.2
 

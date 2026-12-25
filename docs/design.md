@@ -1,4 +1,4 @@
-# Why mini works this way
+# Architecture
 
 A model can work out how to change a function by reading it. It has a harder time discovering why your team kept an exception, or which half of a release someone already checked. mini gives that information a home in the repository and lets the agent decide when to use it.
 

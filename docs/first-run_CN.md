@@ -2,7 +2,7 @@
 
 只交英文稿，今天能发吗？
 
-给一个空仓库放进一条发布约定，找到答案，再亲手改掉它。用 Git 和 [mini-trellis CLI](install_CN.md) 就能做完这次练习。全程在本地终端运行，无需启动 Agent 或调用模型。
+在空仓库里写下一条发布约定。首次检索找到答案后，改掉约定，再问一遍同样的问题。只需要 Git 和 [mini-trellis CLI](install_CN.md)。全程在本地终端运行，无需启动 Agent 或调用模型。
 
 先运行 `mini-trellis --version`。如果还没安装 CLI，请准备好 Node.js 18.17 或更高版本，再运行 `npm install -g mini-trellis`。这次练习无需初始化 mini-trellis。
 

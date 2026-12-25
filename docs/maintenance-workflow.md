@@ -115,7 +115,7 @@ python3 scripts/sync-docs-site.py --site /path/to/mini-trellis.github.io
 python3 scripts/sync-docs-site.py --site /path/to/mini-trellis.github.io --check
 ```
 
-脚本同步明确列出的指南、导航、CLI 版本元数据、品牌图和演示素材，并转换正文链接。首页只引用官网仓库的 `assets/groove-zh.mp4`，两个语言版本共用同一片源。`--check` 报告差异。正文链接、旧页面地址与语言切换需要保持可用。
+脚本同步明确列出的指南、导航、CLI 版本元数据、品牌图和演示素材，并转换正文链接。官网首页按页面语言播放 MV03《Pass the Pixel》，中文用官网仓库的 `assets/groove-zh.mp4`，英文用 `assets/groove-en.mp4`。核对两种语言的播放器和备用链接都指向对应片源。`--check` 报告差异。正文链接、旧页面地址与语言切换需要保持可用。
 
 <a id="literal-markdown"></a>
 ### Markdown 链接与原样示例

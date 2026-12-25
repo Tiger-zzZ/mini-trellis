@@ -18,7 +18,7 @@ const program = new Command();
 program
   .name("mini-trellis")
   .description(
-    "mini-trellis — spec, research, journal, and cross-session memory",
+    "mini-trellis — project knowledge, planning, and task handoffs for coding agents",
   )
   .version(VERSION, "-v, --version", "output the version number");
 
