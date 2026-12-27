@@ -241,13 +241,13 @@ describe("platform template maps", () => {
 });
 
 describe("mem help", () => {
-  it("lists unified recall/read in top-level help mem", () => {
+  it("lists project knowledge and session commands in top-level help mem", () => {
     const text = execFileSync(
       process.execPath,
       [join(ROOT, "bin/mini-trellis.js"), "help", "mem"],
       { encoding: "utf8" },
     );
-    expect(text).toMatch(/recall\|read\|list\|search/);
+    expect(text).toContain("recall|read|related|journal|list|search");
     expect(text).toContain("project documents");
   });
 

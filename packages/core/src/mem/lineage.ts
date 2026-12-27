@@ -31,6 +31,7 @@ export interface DocLineage {
 interface RawMark {
   statusSuperseded: boolean;
   supersededByRaw?: string;
+  supersededByLine?: number;
 }
 
 function relPosix(root: string, abs: string): string {
@@ -62,7 +63,7 @@ function scalar(raw: string): string | undefined {
 const STATUS_RE = /^(#{1,6}\s+)?status:\s*(.+)$/i;
 const SUPERSEDED_BY_RE = /^(#{1,6}\s+)?superseded_by:\s*(.+)$/i;
 
-function applyLine(mark: RawMark, line: string): void {
+function applyLine(mark: RawMark, line: string, number: number): void {
   // Nested keys stay inside their parent. They do not retarget the whole note.
   if (/^\s/.test(line)) return;
   const trimmed = line.trim();
@@ -76,7 +77,10 @@ function applyLine(mark: RawMark, line: string): void {
   const by = SUPERSEDED_BY_RE.exec(trimmed);
   if (by) {
     const value = scalar(by[2] ?? "");
-    if (value) mark.supersededByRaw = value;
+    if (value) {
+      mark.supersededByRaw = value;
+      mark.supersededByLine = number;
+    }
   }
 }
 
@@ -96,16 +100,18 @@ export function parseLineageMarks(text: string): RawMark {
   const mark: RawMark = { statusSuperseded: false };
   const source = text.replace(/^\uFEFF/, "");
   const end = frontMatterEnd(source);
+  let number = 0;
   for (const match of source.matchAll(/[^\n]*\n|[^\n]+$/g)) {
+    number++;
     const line = match[0].trimEnd();
     if (match.index < end) {
-      applyLine(mark, line);
+      applyLine(mark, line, number);
       continue;
     }
     const trimmed = line.trim();
     if (!trimmed) continue;
     if (STATUS_RE.test(trimmed) || SUPERSEDED_BY_RE.test(trimmed)) {
-      applyLine(mark, line);
+      applyLine(mark, line, number);
       continue;
     }
     if (/^#{1,6}\s+superseded\s*$/i.test(trimmed)) continue;
@@ -114,7 +120,7 @@ export function parseLineageMarks(text: string): RawMark {
   return mark;
 }
 
-function escapesProject(raw: string): boolean {
+export function escapesProject(raw: string): boolean {
   return (
     /:\/\//.test(raw) ||
     raw.startsWith("/") ||

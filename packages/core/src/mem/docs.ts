@@ -19,8 +19,8 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { StringDecoder } from "node:string_decoder";
 
+import { projectEntry } from "./navigation.js";
 import type { DocumentScanOptions, MemWarning } from "./types.js";
 
 const ROOT_README = /^README.*\.md$/i;
@@ -262,30 +262,39 @@ export function readDocText(
     });
     return undefined;
   }
+  return readRegularFile(real, rel, warnings);
+}
+
+/** The caller has established which project paths belong to its operation. */
+export function readRegularFile(
+  real: string, rel: string, warnings: MemWarning[], decoding: "replace" | "strict" = "replace",
+): string | undefined {
   let fd: number | undefined;
   try {
     fd = fs.openSync(real, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
     const stat = fs.fstatSync(fd);
     if (!stat.isFile()) throw new Error("not a regular file");
     const buffer = Buffer.allocUnsafe(Math.min(stat.size + 1, 64 * 1024));
-    const decoder = new StringDecoder("utf8");
+    const decoder = new TextDecoder("utf-8", { fatal: decoding === "strict", ignoreBOM: true });
     let text = "";
     let used = 0;
     while (used <= stat.size) {
       const n = fs.readSync(fd, buffer, 0, buffer.length, null);
       if (!n) break;
       used += n;
-      text += decoder.write(buffer.subarray(0, n));
+      text += decoder.decode(buffer.subarray(0, n), { stream: true });
     }
     if (used !== stat.size || fs.fstatSync(fd).ctimeMs !== stat.ctimeMs) {
       warnings.push({ code: "doc-changed", message: `${rel} changed while reading; recall again` });
       return undefined;
     }
-    return text + decoder.end();
-  } catch {
+    return text + decoder.decode();
+  } catch (error) {
     warnings.push({
       code: "doc-unreadable",
-      message: `${rel} could not be read; check access and recall again`,
+      message: (error as NodeJS.ErrnoException).code === "ERR_ENCODING_INVALID_ENCODED_DATA"
+        ? `${rel} is not valid UTF-8. Check the original.`
+        : `${rel} could not be read; check access and recall again`,
     });
     return undefined;
   } finally {
@@ -405,12 +414,14 @@ export interface DocumentLink {
 }
 
 /** Extract the same project-local Markdown edges for discovery and ref validation. */
-function* linkedPaths(root: string, file: string, text: string): Generator<DocumentLink> {
+export function* linkedPaths(
+  root: string, file: string, text: string, mode: "discovery" | "review" = "discovery",
+): Generator<DocumentLink> {
   for (const match of text.matchAll(LINK_RE)) {
     // Split before decoding so a literal %23 in a filename survives.
     const [targetPath, rawFragment] = (match[1] ?? match[2]).split("#", 2);
     const raw = targetPath.split("?", 1)[0];
-    if (!raw) continue;
+    if (!raw && !(mode === "review" && rawFragment)) continue;
     let target: string;
     try {
       target = decodeURIComponent(raw);
@@ -418,8 +429,8 @@ function* linkedPaths(root: string, file: string, text: string): Generator<Docum
       continue; // A malformed escape invalidates only this destination.
     }
     if (/^(?:[a-z][a-z\d+.-]*:|[/\\])/i.test(target) || target.includes("\0")) continue;
-    if (!MARKDOWN_EXT.has(path.extname(target).toLowerCase())) continue;
-    const resolved = path.resolve(path.dirname(file), target);
+    if (mode === "discovery" && !MARKDOWN_EXT.has(path.extname(target).toLowerCase())) continue;
+    const resolved = target ? path.resolve(path.dirname(file), target) : file;
     const rel = path.relative(root, resolved);
     if (!rel.startsWith("..") && !path.isAbsolute(rel)) {
       let fragment: string | undefined;
@@ -528,12 +539,14 @@ export function discoverDocs(
   return scanDocuments(start, options);
 }
 
-/** Process each document while collecting its outgoing links. Only direct
- * sources can admit a new file into the result set. */
+/** Process each document while collecting its outgoing links. An explicit
+ * review path is visited first for comparisons. Like a link from a seed,
+ * it cannot expand discovery unless it is a direct source itself. */
 export function scanDocuments(
   start: string,
   options: DocumentScanOptions,
   visit?: (doc: DiscoveredDoc, text: string, links: readonly DocumentLink[]) => void,
+  reviewPath?: string,
 ): DocDiscovery {
   const { root, git } = resolveProjectRoot(start);
   const warnings: MemWarning[] = [];
@@ -564,7 +577,7 @@ export function scanDocuments(
     const text = readDocText(root, doc.filePath, warnings);
     if (text === undefined) return;
     const links = [...linkedPaths(root, doc.filePath, text)];
-    if (!linkedFrom) {
+    if (origin !== "link") {
       for (const link of links) {
         if (!seen.has(link.file) && !pending.has(link.file)) {
           pending.set(link.file, doc.alias ?? doc.relPath);
@@ -579,6 +592,11 @@ export function scanDocuments(
     for (const file of walk(root, abs, visited, ignored, warnings, stop, knowledge)) {
       consider(file, knowledge ? "trellis" : "docs");
     }
+  }
+  if (reviewPath && MARKDOWN_EXT.has(path.extname(reviewPath).toLowerCase()) &&
+      projectEntry(root, reviewPath) === "file") {
+    const file = path.join(root, reviewPath);
+    if (!stop(file)) consider(file, directSource(root, reviewPath, ignored) ?? "link");
   }
   for (const sub of ["spec", "research", "workspace"]) scan(".trellis/" + sub, true);
   if (!interrupted) {

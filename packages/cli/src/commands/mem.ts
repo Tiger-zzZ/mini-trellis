@@ -13,6 +13,8 @@
  *   projects                      list active project cwds (AI-routing entry point)
  *   recall <query>                project docs by default, optional local dialogue
  *   read <ref...>                 expand refs returned by recall
+ *   related [path]                check references, plans and shared text
+ *   journal                       browse dated entries in original volumes
  *
  * Run `mini-trellis mem help` for the full flag reference.
  */
@@ -22,6 +24,7 @@ import * as path from "node:path";
 
 import {
   extractMemDialogue,
+  listJournal,
   listMemProjects,
   listMemSessions,
   MEM_SOURCE_KINDS,
@@ -29,6 +32,7 @@ import {
   readMemContext,
   readMemRefs,
   recallMem,
+  relatedDocuments,
   searchMemSessions,
 } from "mini-trellis-core/mem";
 import type {
@@ -40,6 +44,8 @@ import type {
   MemWarning,
   RecallReadResult,
   RecallResult,
+  JournalResult,
+  RelatedResult,
 } from "mini-trellis-core/mem";
 
 // ---------- argv ----------
@@ -60,7 +66,12 @@ export function parseArgv(argv: readonly string[]): Argv {
     if (a.startsWith("--")) {
       const key = a.slice(2);
       const next = argv[i + 1];
-      if (key !== "successor" && next !== undefined && !next.startsWith("--")) {
+      if (
+        key !== "successor" &&
+        key !== "json" &&
+        next !== undefined &&
+        !next.startsWith("--")
+      ) {
         flags[key] = next;
         i++;
       } else {
@@ -320,7 +331,9 @@ function summarizeWarnings(warnings: MemWarning[]): MemWarning[] {
 /** A shorter page must have a cursor for the last *delivered* record.
  * If status or diagnostics overflow the envelope, ask core to lay out a
  * smaller page instead of removing already-counted hits. */
-function printMemoryResult<T extends RecallResult | RecallReadResult>(
+function printMemoryResult<
+  T extends RecallResult | RecallReadResult | RelatedResult | JournalResult,
+>(
   maxChars: number,
   load: (budget: number) => T,
   render: (value: T) => string,
@@ -354,6 +367,122 @@ function continuationFlag(argv: Argv): string | undefined {
   if (typeof token !== "string" || !token)
     die("--continue expects the next token");
   return token;
+}
+
+function reviewText(result: RelatedResult): string[] {
+  const { focus, scope } = result;
+  const lines = [
+    `Checked ${scope.documents} documents, ${scope.plans} plans, catalog ${scope.catalog ? "included" : "not read"}.`,
+  ];
+  if (focus) {
+    const section = focus.largestSection;
+    lines.push(
+      `${focus.path} (${focus.status}${focus.lines === undefined ? "" : ", " + focus.lines + " lines"})`,
+    );
+    if (section)
+      lines.push(
+        `Largest section at lines ${section.line}-${section.endLine} (${section.characters} characters).`,
+      );
+  }
+  for (const hit of result.hits) {
+    const reason = [hit.kind, hit.issue].filter(Boolean).join(", ");
+    const target = hit.target
+      ? " → " +
+        hit.target +
+        (hit.fragment ? "#" + hit.fragment : "") +
+        (hit.targetLine ? ":" + hit.targetLine : "")
+      : "";
+    lines.push(`[${reason}] ${hit.path}:${hit.line}${target}`);
+    if (hit.excerpt) lines.push("  " + hit.excerpt);
+  }
+  return lines;
+}
+
+function journalText(result: JournalResult): string[] {
+  const { developer, volumesRead, volumes } = result.scope;
+  const lines = [
+    `Journal ${developer ?? ""} (${volumesRead}/${volumes} volumes read)`,
+  ];
+  for (const hit of result.hits) {
+    const date = hit.date ? hit.date + "  " : "";
+    lines.push(
+      `${date}#${hit.session} ${hit.title}  ${hit.path}:${hit.line}-${hit.endLine}`,
+    );
+  }
+  return lines;
+}
+
+function cmdBrowse({ cmd, flags, positional }: Argv): void {
+  const related = cmd === "related";
+  const specific = related ? ["query"] : ["developer", "session", "volume"];
+  const allowed = [
+    ...specific,
+    "cwd",
+    "continue",
+    "limit",
+    "max-chars",
+    "json",
+  ];
+  for (const key of Object.keys(flags)) {
+    if (!allowed.includes(key)) die(`mem ${cmd} does not accept --${key}`);
+  }
+  function value(key: string): string | undefined {
+    const raw = flags[key];
+    if (raw === undefined) return;
+    if (typeof raw !== "string" || !raw.trim())
+      die(`--${key} requires a value`);
+    return raw;
+  }
+  function count(key: string): number | undefined {
+    const text = value(key);
+    if (!text) return;
+    const number = Number(text);
+    if (!Number.isSafeInteger(number) || number < 1)
+      die(`--${key} requires a positive integer`);
+    return number;
+  }
+  const maxChars = count("max-chars") ?? 3000;
+  const options = {
+    cwd: value("cwd"),
+    continuation: value("continue"),
+    limit: count("limit"),
+    includeStatus: true,
+  };
+  const query = value("query");
+  if (related && (positional.length > 1 || (!positional[0] && !query)))
+    die('usage: mem related [project-relative-path] [--query "project terms"]');
+  if (!related && positional.length)
+    die("usage: mem journal [--developer name] [--volume N] [--session N]");
+  printMemoryResult<RelatedResult | JournalResult>(
+    maxChars,
+    (budget) =>
+      related
+        ? relatedDocuments({
+            ...options,
+            maxChars: budget,
+            path: positional[0],
+            query,
+          })
+        : listJournal({
+            ...options,
+            maxChars: budget,
+            developer: value("developer"),
+            session: count("session"),
+            volume: count("volume"),
+          }),
+    (result) => {
+      if (flags.json) return JSON.stringify(result);
+      const lines =
+        "totalHits" in result ? reviewText(result) : journalText(result);
+      if (result.incomplete) lines.push("Check incomplete. See warnings.");
+      if (result.next) lines.push("Continue with --continue " + result.next);
+      else if (result.truncated)
+        lines.push("Increase --max-chars to fit an entry.");
+      else if (!result.hits.length && !result.incomplete)
+        lines.push("(no matching entries)");
+      return lines.join("\n");
+    },
+  );
 }
 
 function cmdRecall(argv: Argv): void {
@@ -703,6 +832,8 @@ function cmdHelp(): void {
 commands:
   recall <query>                find project documents (default 3 hits)
   read <ref...>                 expand refs copied from recall (one batch budget)
+  related [path]                inspect references, plans and matching passages
+  journal                       browse the original journal volumes, newest first
   list                          list sessions (default if no command)
   search <keyword>              find sessions whose contents match keyword
   context <session-id>          drill-down: top-N hit turns + surrounding context
@@ -713,18 +844,21 @@ commands:
 
 flags:
   --source docs|history|all              recall: documents (default), dialogue, or both
-  --continue <next>                     recall: same query, next results / read: same doc ref, unread text
+  --continue <next>                     next results with the same options / read: same doc ref, unread text
+  --query "terms"                       related: include passages containing these project terms
+  --developer <name>                    journal: choose a workspace when there are several
+  --volume N / --session N              journal: select a volume or a session number
   --successor                           read: open the verified replacement of one document
   --platform ${PLATFORM_HELP}   default all
   --since YYYY-MM-DD                     inclusive lower bound
   --until YYYY-MM-DD                     inclusive upper bound
   --global                               include all projects (default: cwd-scoped)
   --cwd <path>                           override the project cwd
-  --limit N                              cap output (default 50)
+  --limit N                              page size (recall 3, related/journal 10, list/search 50)
   --grep KW                              extract / context: filter turns by keyword (multi-token AND)
   --turns N                              context: number of hit turns to return (default 3)
   --around N                             context: turns of surrounding context per hit (default 1)
-  --max-chars N                          context: text budget 6000; recall/read: stdout 3000/4000
+  --max-chars N                          stdout: recall/related/journal 3000, read 4000; context text 6000
                                          (includes refs, titles, status; diagnostics on stderr)
   --include-children                     search / context: merge OpenCode / Droid / Antigravity sub-agent sessions into parent
   --json                                 emit JSON
@@ -741,6 +875,8 @@ examples:
   mini-trellis mem read "<ref copied from recall>"
   mini-trellis mem read "<document ref>" --continue "<next>"
   mini-trellis mem read "<old document ref>" --successor
+  mini-trellis mem related docs/payments.md --query "signed orders"
+  mini-trellis mem journal --session 12
 
 organize selected history:
   Ask the mini-trellis-session-insight skill to organize selected sessions or
@@ -780,6 +916,9 @@ export function runMem(args: readonly string[]): void {
       return cmdRecall(argv);
     case "read":
       return cmdRead(argv);
+    case "related":
+    case "journal":
+      return cmdBrowse(argv);
     default:
       die(`unknown command: ${argv.cmd} (try 'help')`);
   }

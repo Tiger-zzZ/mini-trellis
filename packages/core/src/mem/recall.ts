@@ -1,6 +1,6 @@
 import { sessionInProject } from "./filter.js";
 /** Unified local recall: source-scoped discovery, lexical evidence, versioned refs. */
-import { createHash } from "node:crypto";
+import { fingerprint } from "./navigation.js";
 import {
   locateDocRefs,
   scanDocuments,
@@ -61,9 +61,6 @@ interface EvidenceRef extends TextAnchor, DocRoute {
   hash: string;
 }
 
-function fingerprint(text: string): string {
-  return createHash("sha256").update(text).digest("hex").slice(0, 24);
-}
 function encodeRef(ref: EvidenceRef): string {
   return `${ref.kind}:v1:${Buffer.from(JSON.stringify(ref)).toString("base64url")}`;
 }

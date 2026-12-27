@@ -18,6 +18,21 @@ export interface DocumentSection {
   parent?: DocumentSection;
 }
 
+/** Feed successive lines from one document, including the fence delimiters. */
+export function fencedLines(): (line: string) => boolean {
+  let fence: string | undefined;
+  return (line: string): boolean => {
+    const marker = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)/.exec(line);
+    if (fence) {
+      if (marker?.[1].startsWith(fence) && !marker[2].trim()) fence = undefined;
+      return true;
+    }
+    if (!marker || (marker[1][0] === "`" && marker[2].includes("`"))) return false;
+    fence = marker[1];
+    return true;
+  };
+}
+
 /** A section's own text stops before its first child or next sibling. */
 function* parseSections(text: string): Generator<DocumentSection> {
   let current: DocumentSection = {
@@ -28,25 +43,12 @@ function* parseSections(text: string): Generator<DocumentSection> {
     line: 1,
   };
   yield current;
-  let fence: string | undefined;
+  const fenced = fencedLines();
   let line = 0;
   for (const match of text.matchAll(/[^\n]*\n|[^\n]+$/g)) {
     line += 1;
     const source = match[0];
-    const marker = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)/.exec(source);
-    if (fence) {
-      if (
-        marker?.[1].startsWith(fence[0]) &&
-        marker[1].length >= fence.length &&
-        !marker[2].trim()
-      )
-        fence = undefined;
-      continue;
-    }
-    if (marker && (marker[1][0] === "~" || !marker[2].includes("`"))) {
-      fence = marker[1];
-      continue;
-    }
+    if (fenced(source)) continue;
     const heading = /^ {0,3}(#{1,6})[ \t]+([^\r\n]+)/.exec(source);
     if (!heading) continue;
     const title = heading[2].replace(/[ \t]+#+[ \t]*$/, "").trim();
@@ -203,6 +205,10 @@ function rankedSections(
     );
 }
 
+export function headingId(title: string): string {
+  return title.toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, "").replace(/ /g, "-");
+}
+
 /** A heading link covers its entire subtree, even though excerpts score
  * each section's own text. Unknown or ambiguous fragments stay file-level. */
 export function matchingSections(text: string, terms: string[]): Map<string, boolean> {
@@ -218,7 +224,7 @@ export function matchingSections(text: string, terms: string[]): Map<string, boo
   const ambiguous = new Set<string>();
   for (const item of ranked) {
     if (!item.section.title) continue;
-    const key = item.section.title.toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, "").replace(/ /g, "-");
+    const key = headingId(item.section.title);
     if (matches.has(key)) ambiguous.add(key);
     matches.set(key, relevant.has(item.section));
   }

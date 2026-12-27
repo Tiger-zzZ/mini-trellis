@@ -24,6 +24,9 @@ export { discoverDocs, resolveProjectRoot } from "./docs.js";
 
 export { recallMem, readMemRefs } from "./recall.js";
 
+export { relatedDocuments, type RelatedOptions, type RelatedHit, type RelatedResult } from "./related.js";
+export { listJournal, type JournalOptions, type JournalEntry, type JournalResult } from "./journal.js";
+
 export { parseDocLineage, resolveSupersededBy } from "./lineage.js";
 
 export { listMemProjects } from "./projects.js";
