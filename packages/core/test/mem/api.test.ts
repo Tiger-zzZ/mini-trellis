@@ -417,6 +417,21 @@ db.close()
 });
 
 describe("listMemSessions", () => {
+  it("applies the display limit after collecting sessions for search and lookup", async () => {
+    const { listAll } = await import("../../src/mem/sessions.js");
+    writeJsonl(nodePath.join(projectDir, "older.jsonl"), [
+      claudeUser(projectCwd, "Review the memory profile"),
+    ]);
+    const filter = { platform: "claude", cwd: projectCwd, limit: 1 } as const;
+    const all = listAll(filter);
+    expect(all).toHaveLength(2);
+    expect(listMemSessions({ filter })).toEqual(all.slice(0, 1));
+    const result = searchMemSessions({ keyword: "memory", filter });
+    expect(result.totalMatches).toBe(2);
+    expect(result.matches).toHaveLength(1);
+    expect(extractMemDialogue({ sessionId: all[1].id, filter }).turns.length).toBeGreaterThan(0);
+  });
+
   it("lists Pi sessions through the public API", () => {
     const piId = "pi-list-session";
     seedPiSession(piId, projectCwd);

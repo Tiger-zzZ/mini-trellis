@@ -129,32 +129,21 @@ export function readJsonl<T>(
   }
 }
 
-/** Read just the first parseable JSONL object (stops after one line). */
+/** Read just the first parseable JSONL object. */
 export function readJsonlFirst<T>(file: string): T | undefined {
-  let result: T | undefined;
-  readJsonl<T>(file, (obj) => {
-    result = obj;
-    return "stop";
-  });
-  return result;
+  return findInJsonl<T>(file, () => true);
 }
 
-/** Find the first JSONL object satisfying `predicate`, scanning at most
- * `maxLines` lines. */
+/** Stop at the first matching record, even after a long session preamble. */
 export function findInJsonl<T>(
   file: string,
   predicate: (obj: T) => boolean,
-  maxLines = 200,
 ): T | undefined {
-  let count = 0;
   let hit: T | undefined;
   readJsonl<T>(file, (obj) => {
-    count++;
-    if (predicate(obj)) {
-      hit = obj;
-      return "stop";
-    }
-    if (count >= maxLines) return "stop";
+    if (!predicate(obj)) return;
+    hit = obj;
+    return "stop";
   });
   return hit;
 }

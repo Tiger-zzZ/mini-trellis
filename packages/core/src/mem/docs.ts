@@ -12,25 +12,19 @@
  * project uses the working directory plus a fixed set of excluded directories.
  * Running from a repository subdirectory resolves the same root.
  *
- * Every bound is a hard cap. Hitting one is reported as an incomplete search —
- * it is never silently presented as "no documents".
+ * Batch sizes control work per operation. A cancelled scan identifies where
+ * it stopped and never claims complete coverage.
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { StringDecoder } from "node:string_decoder";
 
-import type { MemWarning } from "./types.js";
+import type { DocumentScanOptions, MemWarning } from "./types.js";
 
-/** Internal caps. Large enough for the measured corpus; raised only with data. */
-const MAX_FILES = 1000;
-const MAX_LINK_EXPANSIONS = 200;
-export const MAX_FILE_BYTES = 1_000_000;
-const MAX_SCAN_DEPTH = 8;
 const ROOT_README = /^README.*\.md$/i;
 const KNOWLEDGE_PATH = /^\.trellis\/(spec|research|workspace)\//;
-const MAX_ENTRIES = 10_000;
-const MAX_SCAN_MS = 5000;
 
 const MARKDOWN_EXT = new Set([".md", ".mdx"]);
 
@@ -66,14 +60,14 @@ export interface DiscoveredDoc extends DocRoute {
   origin: "trellis" | "root" | "docs" | "link";
   /** True when the file lives under a `research/archive` directory. */
   archived: boolean;
-  /** Byte size, capped at what was actually read. */
+  /** Byte size at discovery. */
   bytes: number;
 }
 
 export interface DocSources {
   root: string;
   find(rel: string, route?: DocRoute): DiscoveredDoc | undefined;
-  /** Existing paths whose size or partial discovery prevented verification. */
+  /** Existing paths whose partial discovery prevented verification. */
   unverified?: ReadonlySet<string>;
 }
 
@@ -159,30 +153,54 @@ function gitIgnoreChecker(
   const prime = (rels: string[]): void => {
     if (!git) return;
     const pending = [...new Set(rels)].filter(rel => !cache.has(rel));
-    if (!pending.length) return;
+    // Bound each subprocess input, including the possible echoed path list.
+    let start = 0;
+    let bytes = 0;
+    for (let i = 0; i < pending.length; i++) {
+      bytes += Buffer.byteLength(pending[i]) + 1;
+      if (bytes >= 256 * 1024) {
+        check(pending.slice(start, i + 1));
+        start = i + 1;
+        bytes = 0;
+      }
+    }
+    if (start < pending.length) check(pending.slice(start));
+  };
+  function check(pending: string[]): void {
     try {
       const res = spawnSync("git", ["check-ignore", "--stdin", "-z"], {
         cwd: root,
-        input: pending.join("\0") + "\0",
+        input: pending.map(rel => rel.startsWith(":") ? "./" + rel : rel).join("\0") + "\0",
         encoding: "utf8",
         maxBuffer: 4 * 1024 * 1024,
         timeout: 2000,
       });
+      // Git rejects paths inside a submodule. Isolate a failing directory
+      // without discarding unrelated siblings or retrying a missing Git binary.
+      if (!res.error && res.status === 128 && pending.length > 1) {
+        const parent = path.posix.dirname(pending[0]);
+        if (pending.some(rel => path.posix.dirname(rel) !== parent)) {
+          const mid = Math.floor(pending.length / 2);
+          check(pending.slice(0, mid));
+          check(pending.slice(mid));
+          return;
+        }
+      }
       if (res.error || (res.status !== 0 && res.status !== 1)) {
         throw new Error("Git ignore check failed");
       }
-      const ignored = new Set(res.stdout.split("\0"));
+      const ignored = new Set(res.stdout.split("\0").map(rel => rel.replace(/^\.\//, "")));
       for (const rel of pending) cache.set(rel, ignored.has(rel));
     } catch {
       if (!warnings.some(w => w.code === "doc-ignore-unavailable")) {
         warnings.push({
           code: "doc-ignore-unavailable",
-          message: "Git ignore check failed; ordinary source skipped",
+          message: `Git ignore check failed at ${pending[0]}; check Git access and run mem recall again`,
         });
       }
       for (const rel of pending) cache.set(rel, true);
     }
-  };
+  }
   return Object.assign((rel: string): boolean => {
     prime([rel]);
     return cache.get(rel) ?? false;
@@ -228,68 +246,51 @@ export function allowedDocPath(root: string, abs: string): string | undefined {
   return real;
 }
 
-/** Bound the actual read as well as discovery's stat; fail visibly on races. */
+/** Read one regular file from the verified location. File size determines I/O
+ * batching, never whether an otherwise eligible source can be searched. */
 export function readDocText(
   root: string,
   file: string,
   warnings: MemWarning[],
 ): string | undefined {
   const real = allowedDocPath(root, file);
+  const rel = relPosix(root, file);
   if (!real || real !== file) {
     warnings.push({
       code: "doc-unreadable",
-      message: "document moved outside its allowed source; search again",
+      message: `${rel} moved outside its allowed source; check the path and recall again`,
     });
     return undefined;
   }
   let fd: number | undefined;
   try {
-    fd = fs.openSync(real, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    fd = fs.openSync(real, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
     const stat = fs.fstatSync(fd);
-    if (!stat.isFile() || stat.size > MAX_FILE_BYTES) {
-      warnings.push({
-        code: "doc-too-large",
-        message: `${relPosix(root, real)} is not a bounded regular document`,
-      });
-      return undefined;
-    }
-    const bytes = Buffer.alloc(MAX_FILE_BYTES + 1);
+    if (!stat.isFile()) throw new Error("not a regular file");
+    const buffer = Buffer.allocUnsafe(Math.min(stat.size + 1, 64 * 1024));
+    const decoder = new StringDecoder("utf8");
+    let text = "";
     let used = 0;
-    while (used < bytes.length) {
-      const n = fs.readSync(fd, bytes, used, bytes.length - used, null);
+    while (used <= stat.size) {
+      const n = fs.readSync(fd, buffer, 0, buffer.length, null);
       if (!n) break;
       used += n;
+      text += decoder.write(buffer.subarray(0, n));
     }
-    if (used > MAX_FILE_BYTES) {
-      warnings.push({
-        code: "doc-too-large",
-        message: `${relPosix(root, real)} grew beyond the document limit`,
-      });
+    if (used !== stat.size || fs.fstatSync(fd).ctimeMs !== stat.ctimeMs) {
+      warnings.push({ code: "doc-changed", message: `${rel} changed while reading; recall again` });
       return undefined;
     }
-    return bytes.subarray(0, used).toString("utf8");
+    return text + decoder.end();
   } catch {
     warnings.push({
       code: "doc-unreadable",
-      message: `${relPosix(root, real)} could not be read`,
+      message: `${rel} could not be read; check access and recall again`,
     });
     return undefined;
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
   }
-}
-
-interface ScanState {
-  root: string;
-  ignored: IgnoreChecker;
-  docs: DiscoveredDoc[];
-  seen: Set<string>;
-  warnings: MemWarning[];
-  truncated: boolean;
-  depthLimited: boolean;
-  entries: number;
-  deadline: number;
-  directories: Set<string>;
 }
 
 function inspectDoc(
@@ -298,28 +299,19 @@ function inspectDoc(
   origin: DiscoveredDoc["origin"],
   ignored: IgnoreChecker,
   warnings: MemWarning[],
-  unverified?: Set<string>,
 ): DiscoveredDoc | undefined {
   const real = allowedDocPath(root, abs);
   if (!real) return;
   const rel = relPosix(root, real);
   if (!KNOWLEDGE_PATH.test(rel) && ignored(rel)) return;
-  let bytes = 0;
+  let stat: fs.Stats;
   try {
-    const stat = fs.statSync(real);
-    if (!stat.isFile()) return;
-    bytes = stat.size;
+    stat = fs.statSync(real);
   } catch {
+    warnings.push({ code: "doc-unreadable", message: `${rel} could not be inspected; recall again` });
     return;
   }
-  if (bytes > MAX_FILE_BYTES) {
-    unverified?.add(relPosix(root, abs));
-    const message = `${rel} exceeds ${MAX_FILE_BYTES} bytes and was skipped`;
-    if (!unverified || !warnings.some(w => w.code === "doc-too-large" && w.message === message))
-      warnings.push({ code: "doc-too-large", message });
-    return;
-  }
-
+  if (!stat.isFile()) return;
   return {
     ...(abs !== real ? { alias: relPosix(root, abs) } : {}),
     filePath: real,
@@ -328,25 +320,8 @@ function inspectDoc(
     archived:
       rel.startsWith(".trellis/research/archive/") ||
       /^\.trellis\/research\/(?:[^/]+\/)+legacy\//.test(rel),
-    bytes,
+    bytes: stat.size,
   };
-}
-
-function consider(
-  state: ScanState,
-  abs: string,
-  origin: DiscoveredDoc["origin"],
-  linkedFrom?: string,
-): void {
-  if (Date.now() > state.deadline || state.docs.length >= MAX_FILES) {
-    state.truncated = true;
-    return;
-  }
-  const doc = inspectDoc(state.root, abs, origin, state.ignored, state.warnings);
-  if (!doc || state.seen.has(doc.filePath)) return;
-  if (linkedFrom) doc.linkedFrom = linkedFrom;
-  state.seen.add(doc.filePath);
-  state.docs.push(doc);
 }
 
 function isScanEntry(entry: fs.Dirent): boolean {
@@ -354,145 +329,63 @@ function isScanEntry(entry: fs.Dirent): boolean {
     (entry.isFile() && MARKDOWN_EXT.has(path.extname(entry.name).toLowerCase()));
 }
 
-function hasSkippedMarkdown(
-  state: ScanState,
+/** A wave batches Git checks across siblings, including sparse trees with
+ * one document per directory. Real directories are visited only once. */
+function* walk(
+  root: string,
   dir: string,
-  bypassIgnore: boolean,
-  probed = new Set<string>(),
-): boolean {
-  let entries: fs.Dirent[];
-  try {
-    const real = fs.realpathSync(dir);
-    const relative = relPosix(state.root, real);
-    if (
-      relative === ".." ||
-      relative.startsWith("../") ||
-      path.isAbsolute(relative)
-    )
-      return false;
-    if (state.directories.has(real) || probed.has(real)) return false;
-    // Probing a deep alias does not scan the documents at its shallow path.
-    probed.add(real);
-    entries = fs.readdirSync(dir, { withFileTypes: true }).filter(isScanEntry);
-  } catch {
-    return true;
-  }
-  for (const entry of entries) {
-    if (++state.entries > MAX_ENTRIES || Date.now() > state.deadline) {
-      state.truncated = true;
-      return true;
-    }
-    const abs = path.join(dir, entry.name);
-    if (entry.isSymbolicLink()) {
+  visited: Set<string>,
+  ignored: IgnoreChecker,
+  warnings: MemWarning[],
+  stop: (abs: string) => boolean,
+  knowledge: boolean,
+): Generator<string> {
+  let dirs = [dir];
+  while (dirs.length) {
+    const pending: { abs: string; gitPath: string; entry: fs.Dirent }[] = [];
+    for (const parent of dirs) {
+      if (stop(parent)) return;
       try {
-        const real = fs.realpathSync(abs);
-        const rel = path.relative(state.root, real);
-        if (rel.startsWith("..") || path.isAbsolute(rel)) continue;
+        const real = fs.realpathSync(parent);
+        const rel = relPosix(root, real);
+        if (rel === ".." || rel.startsWith("../") || path.isAbsolute(rel) || visited.has(real)) continue;
+        visited.add(real);
+        for (const entry of fs.readdirSync(parent, { withFileTypes: true })) {
+          // Git rejects paths below a symlink and would discard the entire batch.
+          // Check the link itself on entry and its children under the real parent.
+          if (isScanEntry(entry)) pending.push({
+            abs: path.join(parent, entry.name), gitPath: path.posix.join(rel, entry.name), entry,
+          });
+        }
       } catch {
-        continue;
+        warnings.push({
+          code: "doc-unreadable",
+          message: `${relPosix(root, parent)} could not be scanned; check access and recall again`,
+        });
       }
     }
-    if (entry.isDirectory() || entry.isSymbolicLink()) {
-      let stat: fs.Stats;
-      try {
-        stat = fs.statSync(abs);
-      } catch {
-        continue;
+    if (!knowledge) ignored.prime(pending.map(item => item.gitPath));
+    dirs = [];
+    for (const { abs, gitPath, entry } of pending) {
+      if (stop(abs)) return;
+      if (!knowledge && ignored(gitPath)) continue;
+      let directory = entry.isDirectory();
+      if (entry.isSymbolicLink()) {
+        try {
+          const rel = relPosix(root, fs.realpathSync(abs));
+          if (rel === ".." || rel.startsWith("../") || path.isAbsolute(rel)) continue;
+          directory = fs.statSync(abs).isDirectory();
+        } catch {
+          continue;
+        }
       }
-      if (stat.isDirectory()) {
-        if (EXCLUDED_DIRS.has(entry.name)) continue;
-        if (entry.name.startsWith(".") && entry.name !== ".trellis") continue;
-        const rel = relPosix(state.root, abs);
-        if (!bypassIgnore && state.ignored(rel)) continue;
-        if (hasSkippedMarkdown(state, abs, bypassIgnore, probed)) return true;
-        continue;
-      }
-    }
-    if (!entry.isFile() && !entry.isSymbolicLink()) continue;
-    if (!MARKDOWN_EXT.has(path.extname(entry.name).toLowerCase())) continue;
-    const rel = relPosix(state.root, abs);
-    if (!bypassIgnore && state.ignored(rel)) continue;
-    return true;
-  }
-  return false;
-}
-
-/** Walk a directory, honoring exclusions. `trellis` bypasses gitignore. */
-function walk(
-  state: ScanState,
-  dir: string,
-  origin: DiscoveredDoc["origin"],
-  depth: number,
-  bypassIgnore: boolean,
-): void {
-  if (state.truncated) return;
-  if (depth > MAX_SCAN_DEPTH) {
-    state.depthLimited ||= hasSkippedMarkdown(state, dir, bypassIgnore);
-    return;
-  }
-  let entries: fs.Dirent[];
-  try {
-    const real = fs.realpathSync(dir);
-    const relative = relPosix(state.root, real);
-    if (
-      relative === ".." ||
-      relative.startsWith("../") ||
-      path.isAbsolute(relative)
-    )
-      return;
-    if (state.directories.has(real)) return;
-    state.directories.add(real);
-    entries = fs.readdirSync(dir, { withFileTypes: true }).filter(isScanEntry);
-  } catch {
-    state.warnings.push({
-      code: "doc-unreadable",
-      message: `${relPosix(state.root, dir)} could not be scanned`,
-    });
-    return;
-  }
-  if (!bypassIgnore) {
-    state.ignored.prime(entries.slice(0, Math.max(0, MAX_ENTRIES - state.entries))
-      .map(entry => relPosix(state.root, path.join(dir, entry.name))));
-  }
-  for (const entry of entries) {
-    if (state.truncated) return;
-    if (++state.entries > MAX_ENTRIES || Date.now() > state.deadline) {
-      state.truncated = true;
-      return;
-    }
-    const abs = path.join(dir, entry.name);
-    if (entry.isSymbolicLink()) {
-      // Only follow a symlink when its target stays inside the project.
-      let real: string;
-      try {
-        real = fs.realpathSync(abs);
-      } catch {
-        continue;
-      }
-      const rel = path.relative(state.root, real);
-      if (rel.startsWith("..") || path.isAbsolute(rel)) continue;
-    }
-    if (entry.isDirectory() || entry.isSymbolicLink()) {
-      let stat: fs.Stats;
-      try {
-        stat = fs.statSync(abs);
-      } catch {
-        continue;
-      }
-      if (stat.isDirectory()) {
-        if (EXCLUDED_DIRS.has(entry.name)) continue;
-        if (entry.name.startsWith(".") && entry.name !== ".trellis") continue;
-        const rel = relPosix(state.root, abs);
-        if (!bypassIgnore && state.ignored(rel)) continue;
-        walk(state, abs, origin, depth + 1, bypassIgnore);
-        continue;
+      if (directory) {
+        if (EXCLUDED_DIRS.has(entry.name) || (entry.name.startsWith(".") && entry.name !== ".trellis")) continue;
+        dirs.push(abs);
+      } else if (MARKDOWN_EXT.has(path.extname(entry.name).toLowerCase())) {
+        yield abs;
       }
     }
-    if (!entry.isFile() && !entry.isSymbolicLink()) continue;
-    if (!MARKDOWN_EXT.has(path.extname(entry.name).toLowerCase())) continue;
-    const rel = relPosix(state.root, abs);
-    if (!bypassIgnore && state.ignored(rel)) continue;
-    consider(state, abs, origin);
   }
 }
 
@@ -504,11 +397,19 @@ export function indexProse(text: string): string {
   return text.replace(LINK_RE, " ");
 }
 
+export interface DocumentLink {
+  file: string;
+  fragment?: string;
+  start: number;
+  end: number;
+}
+
 /** Extract the same project-local Markdown edges for discovery and ref validation. */
-function* linkedPaths(root: string, file: string, text: string): Generator<string> {
+function* linkedPaths(root: string, file: string, text: string): Generator<DocumentLink> {
   for (const match of text.matchAll(LINK_RE)) {
     // Split before decoding so a literal %23 in a filename survives.
-    const raw = (match[1] ?? match[2]).split(/[?#]/, 1)[0];
+    const [targetPath, rawFragment] = (match[1] ?? match[2]).split("#", 2);
+    const raw = targetPath.split("?", 1)[0];
     if (!raw) continue;
     let target: string;
     try {
@@ -520,34 +421,14 @@ function* linkedPaths(root: string, file: string, text: string): Generator<strin
     if (!MARKDOWN_EXT.has(path.extname(target).toLowerCase())) continue;
     const resolved = path.resolve(path.dirname(file), target);
     const rel = path.relative(root, resolved);
-    if (!rel.startsWith("..") && !path.isAbsolute(rel)) yield resolved;
-  }
-}
-
-/** One bounded level of in-repo relative Markdown links. */
-function expandLinks(state: ScanState): void {
-  let expansions = 0;
-  const seeds = [...state.docs];
-  for (const doc of seeds) {
-    if (
-      expansions >= MAX_LINK_EXPANSIONS ||
-      Date.now() > state.deadline ||
-      state.truncated
-    ) {
-      state.truncated = true;
-      break;
-    }
-    const text = readDocText(state.root, doc.filePath, state.warnings);
-    if (text === undefined) continue;
-    for (const resolved of linkedPaths(state.root, doc.filePath, text)) {
-      if (expansions >= MAX_LINK_EXPANSIONS || Date.now() > state.deadline) {
-        state.truncated = true;
-        break;
+    if (!rel.startsWith("..") && !path.isAbsolute(rel)) {
+      let fragment: string | undefined;
+      try {
+        if (rawFragment) fragment = decodeURIComponent(rawFragment);
+      } catch {
+        // An invalid fragment doesn't invalidate the path itself.
       }
-      if (state.seen.has(resolved)) continue;
-      if (!fs.existsSync(resolved)) continue;
-      expansions += 1;
-      consider(state, resolved, "link", doc.alias ?? doc.relPath);
+      yield { file: resolved, fragment, start: match.index, end: match.index + match[0].length };
     }
   }
 }
@@ -564,30 +445,32 @@ function directSource(root: string, rel: string, ignored: IgnoreChecker): Discov
   const knowledge = KNOWLEDGE_PATH.test(rel);
   if (!knowledge && parts[0] !== "doc" && parts[0] !== "docs") return;
   const base = knowledge ? 2 : 1;
-  if (parts.length - base > MAX_SCAN_DEPTH) return;
 
   // walk checks each traversed directory, including the scan root's real path.
   // An alias must not leave the project and later re-enter through another link.
+  let realParent = "";
   for (let i = base; i < parts.length; i++) {
     const dir = parts.slice(0, i).join("/");
     const name = path.basename(dir);
     if (EXCLUDED_DIRS.has(name) || (name.startsWith(".") && name !== ".trellis")) return;
     try {
+      if (!knowledge && i > base && ignored(path.posix.join(realParent, name))) return;
       const relative = relPosix(root, fs.realpathSync(path.join(root, dir)));
       if (relative === ".." || relative.startsWith("../") || path.isAbsolute(relative)) return;
+      realParent = relative;
     } catch {
       return;
     }
-    if (!knowledge && i > base && ignored(dir)) return;
   }
-  if (!knowledge && ignored(rel)) return;
+  if (!knowledge && ignored(path.posix.join(realParent, path.basename(rel)))) return;
   return knowledge ? "trellis" : "docs";
 }
 
 /** Validate a recorded location against today's sources. Older indirect refs
- * without a usable route can use an existing scan or bounded discovery. */
+ * without a usable route can use an existing scan or fresh discovery. */
 export function locateDocRefs(
   root: string, git: boolean, warnings: MemWarning[], discovery?: DocDiscovery,
+  options: DocumentScanOptions = {},
 ): DocSources {
   const ignored = gitIgnoreChecker(root, git, warnings);
   const unverified = new Set<string>();
@@ -600,14 +483,14 @@ export function locateDocRefs(
     const text = readDocText(root, from.filePath, warnings);
     if (text === undefined) return false;
     for (const linked of linkedPaths(root, from.filePath, text)) {
-      if (linked === abs) return true;
+      if (linked.file === abs) return true;
     }
     return false;
   }
   function find(rel: string, route: DocRoute = {}): DiscoveredDoc | undefined {
     const target = path.resolve(root, rel);
     if (relPosix(root, target) !== rel || rel.startsWith("../") || path.isAbsolute(rel)) return;
-    const doc = inspectDoc(root, target, "link", ignored, warnings, unverified);
+    const doc = inspectDoc(root, target, "link", ignored, warnings);
     if (!doc) return;
     const direct = directSource(root, rel, ignored) ??
       (doc.alias ? directSource(root, doc.relPath, ignored) : undefined);
@@ -626,11 +509,11 @@ export function locateDocRefs(
     // A legacy ref has no recorded edge. A different current seed may also
     // admit the same document after its original edge moves.
     if (!legacy) {
-      legacy = discoverDocs(root);
+      legacy = discoverDocs(root, options);
       warnings.push(...legacy.warnings);
     }
     const found = legacy.docs.find(item => item.filePath === doc.filePath);
-    if (!found && legacy.warnings.some(w => w.code === "doc-search-incomplete")) {
+    if (!found && legacy.warnings.some(w => w.code === "doc-search-incomplete" || w.code === "doc-unreadable" || w.code === "doc-ignore-unavailable")) {
       unverified.add(rel);
     }
     return found;
@@ -638,55 +521,93 @@ export function locateDocRefs(
   return { root, find, unverified };
 }
 
-/** Discover the documents recall can search, starting from `start`. */
-export function discoverDocs(start: string): DocDiscovery {
+export function discoverDocs(
+  start: string,
+  options: DocumentScanOptions = {},
+): DocDiscovery {
+  return scanDocuments(start, options);
+}
+
+/** Process each document while collecting its outgoing links. Only direct
+ * sources can admit a new file into the result set. */
+export function scanDocuments(
+  start: string,
+  options: DocumentScanOptions,
+  visit?: (doc: DiscoveredDoc, text: string, links: readonly DocumentLink[]) => void,
+): DocDiscovery {
   const { root, git } = resolveProjectRoot(start);
   const warnings: MemWarning[] = [];
-  const state: ScanState = {
-    root,
-    ignored: gitIgnoreChecker(root, git, warnings),
-    docs: [],
-    seen: new Set(),
-    warnings,
-    truncated: false,
-    depthLimited: false,
-    entries: 0,
-    deadline: Date.now() + MAX_SCAN_MS,
-    directories: new Set(),
-  };
-
-  const trellis = path.join(root, ".trellis");
-  for (const sub of ["spec", "research", "workspace"]) {
-    const dir = path.join(trellis, sub);
-    if (fs.existsSync(dir)) walk(state, dir, "trellis", 1, true);
-  }
-
-  for (const name of fs.existsSync(root) ? fs.readdirSync(root) : []) {
-    if (!ROOT_README.test(name)) continue;
-    if (++state.entries > MAX_ENTRIES || Date.now() > state.deadline) {
-      state.truncated = true;
-      break;
-    }
-    consider(state, path.join(root, name), "root");
-  }
-  for (const name of ["AGENTS.md", "CLAUDE.md"]) {
-    const abs = path.join(root, name);
-    if (fs.existsSync(abs)) consider(state, abs, "root");
-  }
-
-  for (const sub of ["docs", "doc"]) {
-    const dir = path.join(root, sub);
-    if (fs.existsSync(dir)) walk(state, dir, "docs", 1, false);
-  }
-
-  expandLinks(state);
-
-  if (state.truncated || state.depthLimited) {
-    state.warnings.push({
+  const ignored = gitIgnoreChecker(root, git, warnings);
+  const docs: DiscoveredDoc[] = [];
+  const seen = new Set<string>();
+  const visited = new Set<string>();
+  const pending = new Map<string, string>();
+  let interrupted = false;
+  function stop(abs: string): boolean {
+    if (interrupted) return true;
+    if (!options.cancelled?.(relPosix(root, abs))) return false;
+    interrupted = true;
+    warnings.push({
       code: "doc-search-incomplete",
-      message: `document discovery reached a scan limit under ${root}; results are partial`,
+      message: `Document scan cancelled at ${relPosix(root, abs)}. Run mem recall again to search the full project.`,
     });
+    return true;
   }
-
-  return { root, git, docs: state.docs, warnings: state.warnings };
+  function consider(abs: string, origin: DiscoveredDoc["origin"], linkedFrom?: string): void {
+    if (seen.has(abs)) return;
+    const doc = inspectDoc(root, abs, origin, ignored, warnings);
+    if (!doc || seen.has(doc.filePath)) return;
+    if (linkedFrom) doc.linkedFrom = linkedFrom;
+    seen.add(doc.filePath);
+    docs.push(doc);
+    if (linkedFrom && !visit) return;
+    const text = readDocText(root, doc.filePath, warnings);
+    if (text === undefined) return;
+    const links = [...linkedPaths(root, doc.filePath, text)];
+    if (!linkedFrom) {
+      for (const link of links) {
+        if (!seen.has(link.file) && !pending.has(link.file)) {
+          pending.set(link.file, doc.alias ?? doc.relPath);
+        }
+      }
+    }
+    visit?.(doc, text, links);
+  }
+  function scan(dir: string, knowledge: boolean): void {
+    const abs = path.join(root, dir);
+    if (interrupted || !fs.existsSync(abs)) return;
+    for (const file of walk(root, abs, visited, ignored, warnings, stop, knowledge)) {
+      consider(file, knowledge ? "trellis" : "docs");
+    }
+  }
+  for (const sub of ["spec", "research", "workspace"]) scan(".trellis/" + sub, true);
+  if (!interrupted) {
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(root);
+    } catch {
+      warnings.push({ code: "doc-unreadable", message: "Project root could not be scanned; check access and recall again" });
+    }
+    const files = names.filter(name => ROOT_README.test(name) || name === "AGENTS.md" || name === "CLAUDE.md");
+    ignored.prime(files);
+    for (const name of files) {
+      const file = path.join(root, name);
+      if (stop(file)) break;
+      consider(file, "root");
+    }
+  }
+  for (const dir of ["docs", "doc"]) scan(dir, false);
+  if (!interrupted) {
+    const links = [...pending.keys()].filter(file => !seen.has(file) && fs.existsSync(file));
+    ignored.prime(links.flatMap(file => {
+      const real = allowedDocPath(root, file);
+      const rel = real && relPosix(root, real);
+      return rel && !KNOWLEDGE_PATH.test(rel) ? [rel] : [];
+    }));
+    for (const file of links) {
+      if (stop(file)) break;
+      consider(file, "link", pending.get(file));
+    }
+  }
+  return { root, git, docs, warnings };
 }

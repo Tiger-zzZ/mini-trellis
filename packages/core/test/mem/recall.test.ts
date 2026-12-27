@@ -106,8 +106,8 @@ describe("JSONL recall integrity", () => {
     expect(docs.hits.map(h => h.sourceKind)).toEqual(["doc"]);
     expect(list).not.toHaveBeenCalled();
 
-    write("docs/oversized.md", "x".repeat(1_000_001));
-    const history = recallMem({ cwd: root, query: "parcel totals", source: "history" });
+    const cancelled = (rel: string) => rel === "docs";
+    const history = recallMem({ cwd: root, query: "parcel totals", source: "history", cancelled });
     expect(history).toMatchObject({ incomplete: false, truncated: false });
     expect(history.warnings.map(w => [w.code, w.kind])).toEqual([
       ["codex-compaction-assistant-dropped", "history-gap"],
@@ -116,9 +116,10 @@ describe("JSONL recall integrity", () => {
     const read = readMemRefs({ cwd: root, refs: [history.hits[0].ref] });
     expect(read.reads[0]?.text).toContain("Parcel totals were confirmed.");
     expect(read.warnings).toEqual(history.warnings);
-    const all = recallMem({ cwd: root, query: "parcel totals", source: "all", limit: 1 });
+    write("docs/z.md", "Other");
+    const all = recallMem({ cwd: root, query: "parcel totals", source: "all", limit: 1, cancelled: rel => rel === "docs/z.md" });
     expect(all).toMatchObject({ incomplete: true, truncated: true, totalHits: 2 });
-    expect(all.warnings.map(w => w.code)).toContain("doc-too-large");
+    expect(all.warnings.map(w => w.code)).toContain("doc-search-incomplete");
     expect(all.warnings).toEqual(expect.arrayContaining(history.warnings));
   });
 
@@ -893,16 +894,16 @@ describe("recall relevance and safe dedupe", () => {
     }
   });
 
-  it("distinguishes a bounded successor from a missing file and keeps the supersession on read", () => {
+  it("locates large successors and keeps their full conditions reachable", () => {
     write("docs/old.md", "superseded_by: docs/live.md\nNEEDLE1");
-    write("docs/live.md", "字".repeat(333334));
+    write("docs/live.md", "字".repeat(333334) + " Approval required.");
     const result = recallMem({ cwd: root, query: "NEEDLE1" });
-    expect(result.incomplete).toBe(true);
-    expect(result.warnings.filter(w => w.code === "doc-too-large")).toHaveLength(1);
-    const bounded = { status: "superseded", lineageFault: "bounded" };
-    expect(result.hits[0]).toMatchObject(bounded);
+    expect(result.incomplete).toBe(false);
+    expect(result.hits[0]).toMatchObject({
+      status: "superseded", supersededBy: "docs/live.md", successorExcerptOmitted: true,
+    });
     const ref = result.hits[0].ref;
-    expect(readMemRefs({ cwd: root, refs: [ref] }).reads[0]).toMatchObject(bounded);
+    expect(readMemRefs({ cwd: root, refs: [ref] }).reads[0]?.supersededBy).toBe("docs/live.md");
     fs.unlinkSync(path.join(root, "docs/live.md"));
     expect(readMemRefs({ cwd: root, refs: [ref] }).reads[0].lineageFault).toBe("missing-target");
   });
@@ -1019,7 +1020,7 @@ describe("recall relevance and safe dedupe", () => {
 });
 
 describe("discoverDocs", () => {
-  it("keeps later notes discoverable after attachment-only directories, including beyond the depth cap", () => {
+  it("keeps later notes discoverable after attachment-only directories, including deep paths", () => {
     const attachments = path.join(root, ".trellis/research/attachments");
     fs.mkdirSync(attachments, { recursive: true });
     for (let i = 0; i <= 10000; i++) fs.writeFileSync(path.join(attachments, `${i}.json`), "");
@@ -1036,29 +1037,45 @@ describe("discoverDocs", () => {
     check();
   });
 
-  it("caps large knowledge collections and reports the scan as incomplete", () => {
-    for (let i = 0; i < 1001; i++) write(`.trellis/research/topic-${i}.md`, `# Topic ${i}\nneedle\n`);
-    const found = discoverDocs(root);
-    expect(found.docs).toHaveLength(1000);
-    expect(found.warnings.some(w => w.code === "doc-search-incomplete")).toBe(true);
-    const recalled = recallMem({ cwd: root, query: "needle" });
-    expect(recalled.incomplete).toBe(true);
-    expect(recalled.hits.length).toBeGreaterThan(0);
+  it("searches the whole project regardless of document count or depth", () => {
+    const deep = `.trellis/spec/${"nested/".repeat(12)}decision.md`;
+    write(deep, "# Kestrel507 front");
+    for (let i = 0; i < 1001; i++) write(`.trellis/research/topic-${i}.md`, "# Noise");
+    write(".trellis/research/zz-unlisted.md", "Kestrel507 unlisted");
+    write("docs/current.md", "Kestrel507 tail");
+    const result = recallMem({ cwd: root, query: "Kestrel507" });
+    expect(result).toMatchObject({ incomplete: false, warnings: [] });
+    expect(result.hits.map(h => h.path).sort()).toEqual([".trellis/research/zz-unlisted.md", deep, "docs/current.md"]);
+    expect(readMemRefs({ cwd: root, refs: result.hits.map(h => h.ref) }).reads).toHaveLength(3);
   });
 
-  it("reports skipped deep documents and keeps finding notes in other knowledge areas", () => {
-    write(`.trellis/spec/${"nested/".repeat(10)}decision.md`, "# Deep\nneedle\n");
-    write(".trellis/research/current.md", "# Research\nneedle\n");
-    write(".trellis/workspace/dev/journal-1.md", "# Journal\nneedle\n");
-    const found = recallMem({ cwd: root, query: "needle" });
-    expect(found.incomplete).toBe(true);
-    expect(found.warnings.map(w => w.code)).toContain("doc-search-incomplete");
-    expect(found.hits.map(hit => hit.path).sort()).toEqual([
-      ".trellis/research/current.md", ".trellis/workspace/dev/journal-1.md",
-    ]);
+  it("keeps a cancellation separate from a completed empty search", () => {
+    write(".trellis/spec/front.md", "Cedar front");
+    write("docs/tail.md", "Cedar tail");
+    const partial = recallMem({ cwd: root, query: "Cedar", cancelled: rel => rel === "docs" });
+    expect(partial.incomplete).toBe(true);
+    expect(partial.hits.map(h => h.path)).toEqual([".trellis/spec/front.md"]);
+    expect(partial.warnings).toEqual([{
+      code: "doc-search-incomplete", message: expect.stringMatching(/cancelled.*docs.*recall/),
+    }]);
+    const complete = recallMem({ cwd: root, query: "Cedar" });
+    expect(complete.incomplete).toBe(false);
+    expect(complete.hits.map(h => h.path)).toContain("docs/tail.md");
   });
 
-  it("does not mark scan incomplete when deep directories beyond depth cap contain only non-Markdown data files", () => {
+  it("reaches later one-hop sources without following a second hop", () => {
+    const links = Array.from({ length: 205 }, (_, i) => {
+      write(`guide/p-${i}.md`, i === 204 ? "Tail738\n[next](other.md)" : "unrelated");
+      return `[link](guide/p-${i}.md)`;
+    });
+    write("README.md", links.join("\n"));
+    write("guide/other.md", "Tail738");
+    const result = recallMem({ cwd: root, query: "Tail738" });
+    expect(result.incomplete).toBe(false);
+    expect(result.hits.map(h => h.path)).toEqual(["guide/p-204.md"]);
+  });
+
+  it("does not mark scan incomplete when deep directories contain only non-Markdown data files", () => {
     write(".trellis/research/topic.md", "# Topic\n\nneedle\n");
     write(
       `.trellis/research/${"nested/".repeat(10)}raw.json`,
@@ -1070,7 +1087,7 @@ describe("discoverDocs", () => {
     expect(found.hits[0]?.path).toBe(".trellis/research/topic.md");
   });
 
-  it("scans a shallow directory after probing a deep alias to it", () => {
+  it("admits a directory only once through a deep alias and its canonical path", () => {
     const note = ".trellis/research/decision.md";
     write(note, "# Decision\nneedle\n");
     const parent = path.join(root, ".trellis/spec", "nested/".repeat(7));
@@ -1151,6 +1168,38 @@ describe("discoverDocs", () => {
     // git reports the real path, which on macOS resolves /var to /private/var.
     expect(fs.realpathSync(fromSub.root)).toBe(fs.realpathSync(root));
     expect(fromSub.docs.map((d) => d.relPath)).toContain("docs/guide.md");
+  });
+
+  it("does not lose an entire Git ignore batch to a neighboring directory alias", () => {
+    write("docs/group/normal.md", "Lookup ordinary");
+    write("docs/group/ignored.md", "Lookup ignored");
+    write(".gitignore", "docs/group/ignored.md\nbook/private.md\n");
+    write("book/inside.md", "Lookup linked");
+    write("book/private.md", "Lookup private");
+    write("README.md", "[ref](docs/shelf/inside.md)");
+    fs.symlinkSync("../book", path.join(root, "docs/shelf"), "dir");
+    fs.symlinkSync("..", path.join(root, "docs/group/cycle"), "dir");
+    const result = recallMem({ cwd: root, query: "Lookup" });
+    expect(result.warnings).toEqual([]);
+    expect(result.hits.map(h => h.path).sort()).toEqual(["book/inside.md", "docs/group/normal.md"]);
+    const expanded = readMemRefs({ cwd: root, refs: result.hits.map(h => h.ref) });
+    expect(expanded.warnings).toEqual([]);
+    expect(expanded.reads.map(r => r.path).sort()).toEqual(["book/inside.md", "docs/group/normal.md"]);
+  });
+
+  it("isolates an unverifiable Git submodule from other directories in the same batch", () => {
+    write("docs/sub/guide.md", "Kestrel923 inner");
+    write("docs/team/policy.md", "Kestrel923 expected");
+    write("docs/team/ignored.md", "Kestrel923 ignored");
+    write(".gitignore", "docs/team/ignored.md\n");
+    execFileSync("git", ["update-index", "--add", "--cacheinfo",
+      `160000,${"1".repeat(40)},docs/sub`], { cwd: root });
+    const scan = recallMem({ cwd: root, query: "Kestrel923" });
+    expect(scan.incomplete).toBe(true);
+    expect(scan.hits.map(h => h.path)).toEqual(["docs/team/policy.md"]);
+    expect(scan.warnings).toContainEqual({
+      code: "doc-ignore-unavailable", message: expect.stringContaining("docs/sub"),
+    });
   });
 
   it("does not follow a symlink out of the project", () => {
@@ -1639,7 +1688,7 @@ describe("recallMem", () => {
     expect(JSON.stringify(hit)).not.toContain("NESTED_TARGET");
   });
 
-  it("stops a chain that exceeds the hop cap without naming an intermediate as current", () => {
+  it("follows long chains to the final rule without naming an intermediate as current", () => {
     let previous = ".trellis/research/end.md";
     write(previous, "# End\n\nFAR_RULE\n");
     for (let i = 8; i >= 0; i--) {
@@ -1652,10 +1701,9 @@ describe("recallMem", () => {
     }
     const hit = recallMem({ cwd: root, query: "HOP_0_BODY" }).hits[0];
     expect(hit?.status).toBe("superseded");
-    expect(hit?.supersededBy).toBeUndefined();
-    expect(hit?.successorExcerpt).toBeUndefined();
-    expect(hit?.lineageFault).toBe("bounded");
-    expect(JSON.stringify(hit)).not.toContain("FAR_RULE");
+    expect(hit?.supersededBy).toBe(".trellis/research/end.md");
+    expect(hit?.successorExcerpt).toContain("FAR_RULE");
+    expect(hit?.lineageFault).toBeUndefined();
   });
 
   it("does not stop on the intermediate note when that note points further", () => {
@@ -1815,15 +1863,14 @@ function docRef(rel: string): string {
 }
 
 describe("review regressions: source boundaries and evidence", () => {
-  it("locates a declared successor chain after discovery exhausts its file budget", () => {
+  it("locates a declared successor chain after explicit cancellation", () => {
     write(".trellis/spec/retention.md",
       "---\nstatus: superseded\nsuperseded_by: docs/retention-new.md\n---\n\n# Cedar retention\nThirty days.\n");
     write("docs/retention-new.md",
       "---\nstatus: superseded\nsuperseded_by: docs/retention-current.md\n---\n\n# Intermediate\nFourteen days.\n");
     write("docs/retention-current.md", "# Current\nSeven days.\n");
-    for (let i = 0; i < 1000; i++) write(`.trellis/research/experiments/snapshot-${i}.md`, "unrelated");
-
-    const result = recallMem({ cwd: root, query: "cedar retention" });
+    const cancelled = (rel: string) => rel === "docs";
+    const result = recallMem({ cwd: root, query: "cedar retention", cancelled });
     const hit = result.hits[0];
     expect(result.incomplete).toBe(true);
     expect(result.warnings.filter(w => w.code === "doc-search-incomplete")).toHaveLength(1);
@@ -1843,7 +1890,7 @@ describe("review regressions: source boundaries and evidence", () => {
     ["docs/ignored.md", "missing-target"],
     ["notes/unverified.md", "bounded"],
     ["docs/cycle.md", "cycle"],
-  ])("classifies successor %s after discovery is truncated", (target, fault) => {
+  ])("classifies successor %s after discovery is cancelled", (target, fault) => {
     write(".gitignore", ".trellis/\ndocs/ignored.md\n");
     write(".trellis/spec/retention.md",
       `---\nstatus: superseded\nsuperseded_by: ${target}\n---\n\n# Cedar retention\nThirty days.\n`);
@@ -1852,16 +1899,15 @@ describe("review regressions: source boundaries and evidence", () => {
     write("docs/index.md", "[rule](../notes/unverified.md)");
     write("docs/cycle.md",
       "---\nstatus: superseded\nsuperseded_by: .trellis/spec/retention.md\n---\n\n# Cycle\n");
-    for (let i = 0; i < 1000; i++) write(`.trellis/research/experiments/snapshot-${i}.md`, "unrelated");
-
-    const result = recallMem({ cwd: root, query: "cedar retention" });
+    const cancelled = (rel: string) => rel === "docs";
+    const result = recallMem({ cwd: root, query: "cedar retention", cancelled });
     const hit = result.hits[0];
     expect(result.incomplete).toBe(true);
     expect(result.warnings.filter(w => w.code === "doc-search-incomplete")).toHaveLength(1);
     expect(hit?.path).toBe(".trellis/spec/retention.md");
     expect(hit?.lineageFault).toBe(fault);
     expect(hit?.successorExcerpt).toBeUndefined();
-    const read = readMemRefs({ cwd: root, refs: [hit?.ref ?? ""] }).reads[0];
+    const read = readMemRefs({ cwd: root, cancelled, refs: [hit?.ref ?? ""] }).reads[0];
     expect(read?.lineageFault).toBe(fault);
     expect(read?.changed).toBe(false);
   });
@@ -1902,7 +1948,7 @@ describe("review regressions: source boundaries and evidence", () => {
       .toEqual(["README.md", "notes/real file.md"]);
   });
 
-  it("rechecks a known document and its one-hop link after unrelated files exhaust discovery", () => {
+  it("rechecks a known document and its one-hop link even when a legacy lookup is cancelled", () => {
     write("docs/release.md", "# ReleaseLocator\n[receipt](../notes/receipt.md)\n");
     write("notes/receipt.md", "# SignedReceipt\nThis decision was accepted.\n");
     const direct = recallMem({ cwd: root, query: "ReleaseLocator" }).hits[0]?.ref ?? "";
@@ -1917,7 +1963,7 @@ describe("review regressions: source boundaries and evidence", () => {
     const expanded = readMemRefs({ cwd: root, refs: [direct, linked] });
     expect(expanded.reads.map(r => r.path)).toEqual(["docs/release.md", "notes/receipt.md"]);
     expect(expanded.warnings).toEqual([]);
-    const partial = readMemRefs({ cwd: root, refs: [oldRef, docRef("docs/gone.md")] });
+    const partial = readMemRefs({ cwd: root, refs: [oldRef, docRef("docs/gone.md")], cancelled: rel => rel === "docs" });
     expect(partial.reads).toEqual([]);
     expect(partial.warnings.map(w => w.code)).toEqual([
       "doc-search-incomplete", "ref-scope-unverified", "ref-outside-project",
@@ -2165,13 +2211,15 @@ describe("review regressions: source boundaries and evidence", () => {
     }
   });
 
-  it("reports skipped large files as an incomplete scan, not an empty complete result", () => {
-    write("docs/large.md", "needle" + "x".repeat(1_000_001));
-    const result = recallMem({ cwd: root, query: "needle" });
-    expect(result.hits).toEqual([]);
-    expect(result.incomplete).toBe(true);
-    expect(result.truncated).toBe(false);
-    expect(result.warnings[0]?.code).toBe("doc-too-large");
+  it("matches past the old byte and query limits, preserving split UTF-8", () => {
+    const text = "a".repeat(16 * 65536 - 1) + "订单签名 Kestrel775";
+    write("docs/large.md", text);
+    const result = recallMem({ cwd: root, query: "unused ".repeat(330) + "Kestrel775" });
+    expect(result.incomplete).toBe(false);
+    expect(result.warnings).toEqual([]);
+    expect(result.hits[0]?.excerpt).toContain("订单签名 Kestrel775");
+    const read = readMemRefs({ cwd: root, refs: [result.hits[0].ref] });
+    expect(read.reads[0].text).toContain("订单签名 Kestrel775");
   });
 
   it("reports invalid refs rather than silently returning nothing", () => {
@@ -2264,5 +2312,378 @@ describe("review regressions: source boundaries and evidence", () => {
       });
       vi.resetModules();
     }
+  });
+});
+
+describe("progressive document recall", () => {
+  const journal = ".trellis/workspace/dev/journal-2.md";
+  const rule = "docs/policy.md";
+  const query = "Cedar checkout retention";
+  const current = "# Policy\n## Signed orders\nCedar checkout retention is 30 days.\n## Fees\nSeparate billing terms.";
+  const event = "更正。签名订单只保留 7 天，未签名订单不保留。";
+  const link = "[依据](../../../docs/policy.md#signed-orders)";
+
+  it.each(["Cedar ", ""])("pairs an incoming note (%s) before the first page without inferring supersession", prefix => {
+    write(rule, current);
+    write(journal, `# 核对结果\n${prefix}${event}${link}`);
+    const result = recallMem({ cwd: root, query });
+    expect(result.hits.map(h => h.path)).toEqual([rule, journal]);
+    expect(result.hits[0].excerpt).toContain("30 days");
+    expect(result.hits[1]).toMatchObject({ strength: "weak", relatedTo: rule });
+    expect(result.hits[1].excerpt).toContain(event);
+    expect(result.hits.every(h => !h.status && !h.supersededBy)).toBe(true);
+    write(journal, event);
+    expect(recallMem({ cwd: root, query }).hits.map(h => h.path)).toEqual([rule]);
+  });
+
+  it("keeps the related section ahead of links to other sections and repeated speculation", () => {
+    write(rule, current);
+    write(".trellis/workspace/dev/journal-1.md", "# Other\nCedar fees [prices](../../../docs/policy.md#fees)");
+    write(journal, "# Correction\n" + event + link);
+    for (let i = 0; i < 12; i++)
+      write(`.trellis/research/example-${i}.md`, `# Draft\n${query} was thirty days for sample ${i}. [fees](../../docs/policy.md#fees)`);
+    const result = recallMem({ cwd: root, query, limit: 2 });
+    expect(result.hits.map(h => h.path)).toEqual([rule, journal]);
+    expect(result.hits[1].relatedTo).toBe(rule);
+    expect(result.hits[1].excerpt).toContain(event);
+    expect(result.next).toBeTruthy();
+    expect(recallMem({ cwd: root, query: ".trellis/research/example-8.md" }).hits[0].path)
+      .toBe(".trellis/research/example-8.md");
+  });
+
+  it("keeps a parent link after nesting the rule without promoting sibling sections", () => {
+    write(rule, current.replace(query, "### Exceptions\nOther cases.\n### Scope\n#### Current rule\n" + query));
+    write(journal, event + link);
+    write(".trellis/research/prices.md", "税费另算。[依据](../../docs/policy.md#fees)");
+    write(".trellis/research/exceptions.md", "另有例外。[依据](../../docs/policy.md#exceptions)");
+    const found = recallMem({ cwd: root, query });
+    expect(found.totalHits).toBe(2);
+    expect(found.hits.map(h => h.path)).toEqual([rule, journal]);
+    expect(found.hits[1]).toMatchObject({ relatedTo: rule, strength: "weak" });
+    expect(found.hits[1].excerpt).toContain(event);
+    expect(found.hits.every(h => !h.status && !h.supersededBy)).toBe(true);
+  });
+
+  it("finds a guide's focused section among scattered mentions and partial draft titles", () => {
+    const topic = "station report timezone";
+    const guide = "docs/export.md";
+    write("docs/a.md", "# Station\nCheck status.\n## Report\nUse CSV.\n## Timezone\nLocal.");
+    for (let i = 0; i < 4; i++)
+      write(`.trellis/research/draft-${i}.md`, `# Station report\nTimezone undecided in draft ${i}.`);
+    write(guide, "# Export guide\n## Report settings\nEach station report uses the\nsite timezone.");
+    const first = recallMem({ cwd: root, query: topic, limit: 1 });
+    expect(first.hits[0]).toMatchObject({ path: guide, excerpt: expect.stringContaining("site timezone") });
+    expect(first.totalHits).toBe(6);
+    expect(recallMem({ cwd: root, query: ".trellis/research/draft-2.md" }).hits[0].path)
+      .toBe(".trellis/research/draft-2.md");
+  });
+
+  it("recognizes a complete subheading in an ordinary note, excluding examples in fences", () => {
+    write("docs/intro.md", "# Formatting\nExample for the catalogue.\n~~~md\n## 月报 导出 范围\n~~~\n");
+    write(".trellis/spec/other.md", "# 月报\n导出字段如下。\n## 其他\n范围未定。");
+    const note = ".trellis/research/field-notes.md";
+    write(note, "# 对账手册\n## 数据来源\n### 月报导出范围\n仅限已经确认的站点。");
+    const result = recallMem({ cwd: root, query: "月报 导出 范围" });
+    expect(result.hits[0]).toMatchObject({ path: note, excerpt: expect.stringContaining("仅限已经确认") });
+  });
+
+  it("keeps distinct accounts of the same section beside the source despite exact draft titles", () => {
+    const policy = ".trellis/research/pickup.md";
+    const topic = "Harbor parcel pickup";
+    write(policy, "# Operations\n## Signed consignments\n### Timetable\nHarbor parcel pickup runs on Tuesdays.");
+    const anchor = "[手册](../../research/pickup.md#signed-consignments)";
+    const invoices = ".trellis/workspace/dev/journal-1.md";
+    write(invoices, "发票按月核对。" + anchor);
+    write(".trellis/workspace/audit/journal-1.md", "发票按月核对。" + anchor);
+    write(journal, "已核实的包裹改为周四提取。" + anchor);
+    for (let i = 0; i < 4; i++) write(`docs/draft-${i}.md`, `# ${topic}\n${topic} draft ${i}.`);
+    const found = recallMem({ cwd: root, query: topic });
+    expect(found.hits[0].path).toBe(policy);
+    expect(found.hits.map(h => h.path)).toContain(journal);
+    expect(found.hits.filter(h => h.excerpt.includes("发票按月核对"))).toHaveLength(1);
+    expect(found.hits.slice(1).every(h => h.relatedTo === policy)).toBe(true);
+    expect(found.hits.every(h => !h.status && !h.supersededBy)).toBe(true);
+    expect(recallMem({ cwd: root, query: "docs/draft-2.md" }).hits[0].path).toBe("docs/draft-2.md");
+    expect(found.totalHits).toBe(8);
+    expect(recallMem({ cwd: root, query: topic, continuation: found.next }).hits[0].path)
+      .toMatch(/^docs\/draft-/);
+  });
+
+  it("keeps a cited topic ahead of a broad section link to a less specific document", () => {
+    write("docs/restore.md", "# Backup restore\nVerify the backup before a restore.");
+    write("docs/release.md", "# Release notes\n## New features\nAdded backup and restore.");
+    write("docs/see-also.md", "Check [manual](restore.md).");
+    write("docs/news.md", "See [announcement](release.md#new-features).");
+    const hits = recallMem({ cwd: root, query: "backup restore" }).hits;
+    expect(hits[0].path).toBe("docs/restore.md");
+    expect(hits[1].relatedTo).toBe("docs/restore.md");
+  });
+
+  it("does not let research cross-references replace a more direct topic", () => {
+    write("docs/restore.md", "# Backup restore\nVerify the backup before a restore.");
+    write(".trellis/research/trial.md", "# Trial\n## Lab\nBackup and restore were simulated.");
+    write(".trellis/research/steps.md", "Repeat the [test](trial.md#lab).");
+    const hits = recallMem({ cwd: root, query: "backup restore" }).hits;
+    expect(hits[0].path).toBe("docs/restore.md");
+    expect(hits.find(h => h.path === ".trellis/research/steps.md")?.relatedTo)
+      .toBe(".trellis/research/trial.md");
+  });
+
+  it("keeps a research correction when the topic is named only in the cited heading", () => {
+    write(rule, "# Cedar checkout retention\n30 days.");
+    write(".trellis/research/updates.md", event + "[依据](../../docs/policy.md)");
+    write(".trellis/research/index.md", "[More](../../docs/policy.md)");
+    const found = recallMem({ cwd: root, query });
+    expect(found.hits.map(h => h.path)).toEqual([rule, ".trellis/research/updates.md"]);
+    expect(found.hits[1].relatedTo).toBe(rule);
+    expect(found.hits[1].excerpt).toContain(event);
+  });
+
+  it("compares consecutive events citing one section without opening the excluded destination", () => {
+    write(".gitignore", "docs/internal/\n");
+    write("docs/internal/design.md", "KEY_EXCLUDED_99");
+    const same = "[Evidence](../../../docs/internal/design.md#provider)";
+    const path = ".trellis/workspace/dev/journal-1.md";
+    write(path, "# Project\n## Session 72: Integration\n### Main Changes\n" + same +
+      "\n### Testing\nCedar checkout retention was 30 days.\n" + "filler\n".repeat(150) +
+      "## Session 73: Follow-up\n### Summary\nUpdated to 7 days for signed orders.\n" +
+      "### Main Changes\n" + same + "\n");
+    const hit = recallMem({ cwd: root, query }).hits[0];
+    expect(hit.excerpt).toContain("30 days");
+    expect(hit.excerpt).toContain("Updated to 7 days");
+    expect(hit.status).toBeUndefined();
+    expect(hit.relatedTo).toBeUndefined();
+    expect(recallMem({ cwd: root, query: "KEY_EXCLUDED_99" }).hits).toEqual([]);
+  });
+
+  it("does not spend both excerpt windows on identical sections around a distinct middle rule", () => {
+    const previous = "## Retention\nCedar checkout retention is 30 days.\n";
+    write(rule, "# Policy\n" + previous.repeat(100) +
+      previous.replace("30 days", "7 days for signed orders") + previous.repeat(100));
+    const hit = recallMem({ cwd: root, query }).hits[0];
+    expect(hit.excerpt).toContain("30 days");
+    expect(hit.excerpt).toContain("7 days for signed orders");
+    expect(readMemRefs({ cwd: root, refs: [hit.ref] }).reads[0].next).toBeTruthy();
+  });
+
+  it.each(["one document", "many documents"])("keeps a different matching sentence among numbered copies and unrelated drafts in %s", mode => {
+    const sections = Array.from({ length: 25 }, (_, i) =>
+      `## Cedar checkout retention\nCedar checkout retention allows ${i === 12 ? 7 : 30} days. Source ${i}.\n`);
+    sections.splice(1, 0,
+      "## Cedar checkout retention\nSandbox trials only.\n",
+      "## Cedar checkout retention\nBilling and design proposals.\n");
+    if (mode === "one document") write(rule, sections.join("\n"));
+    else sections.forEach((text, i) => write(`docs/r-${String(i).padStart(2, "0")}.md`, text));
+    const page = recallMem({ cwd: root, query });
+    expect(page.hits.some(h => h.excerpt.includes("allows 30 days"))).toBe(true);
+    expect(page.hits.some(h => h.excerpt.includes("allows 7 days"))).toBe(true);
+    if (mode === "many documents") expect(page.totalHits).toBe(sections.length);
+  });
+
+  it("keeps the original and an independently matching event under pressure in either direction", () => {
+    const original = ".trellis/spec/retention.md";
+    write(original, "# Cedar retention\ncedar retention is thirty days.");
+    for (let i = 0; i < 2; i++)
+      write(`.trellis/spec/retention-${i}.md`, `# Cedar retention\nThe cedar retention reference uses thirty days for rollout ${i}.`);
+    write(journal, "# Session 8: retention correction\nCedar retention is now seven days.");
+    const hits = recallMem({ cwd: root, query: "cedar retention" }).hits;
+    expect(hits.map(h => h.path)).toEqual(expect.arrayContaining([original, journal]));
+    expect(hits.find(h => h.path === journal)?.excerpt).toContain("seven days");
+
+    const callback = ".trellis/spec/callbacks.md";
+    write(callback, "# ParcelBridge callbacks\nParcelBridge callback failures permit two attempts. Never retry permanent failures.");
+    for (let i = 1; i <= 4; i++)
+      write(`.trellis/workspace/lab/journal-${i}.md`, `# ParcelBridge callback retry budget\nParcelBridge callback retry budget was five attempts in meeting ${i}.`);
+    const mixed = recallMem({ cwd: root, query: "ParcelBridge callback retry budget" }).hits;
+    expect(mixed.find(h => h.path === callback)?.excerpt).toContain("Never retry permanent");
+    expect(mixed.some(h => h.excerpt.includes("five attempts"))).toBe(true);
+  });
+
+  it("visits deferred matches and identical copies once, rejecting drift between pages", () => {
+    for (let i = 0; i < 4; i++) write(`docs/rule-${i}.md`, current);
+    write("docs/other.md", "Cedar alone");
+    const options = { cwd: root, query, limit: 2 };
+    const first = recallMem(options);
+    expect(first.totalHits).toBe(5);
+    expect(first.next).toBeTruthy();
+    const second = recallMem({ ...options, continuation: first.next });
+    expect(recallMem({ ...options, continuation: first.next })).toEqual(second);
+    const last = recallMem({ ...options, continuation: second.next });
+    expect(last.next).toBeUndefined();
+    expect(last.hits.map(h => h.path)).toEqual(["docs/other.md"]);
+    const all = [...first.hits, ...second.hits, ...last.hits];
+    expect(new Set(all.map(h => h.path)).size).toBe(5);
+    expect(recallMem({ ...options, continuation: first.next, query: query.toUpperCase() }).hits).toEqual([]);
+    write("docs/rule-3.md", current.replace("30", "7"));
+    const stale = recallMem({ ...options, continuation: first.next });
+    expect(stale.hits).toEqual([]);
+    expect(stale.warnings[0]?.code).toBe("recall-page-invalid");
+  });
+
+  it("binds result pages to shared replacement content even when its preview is omitted", () => {
+    for (const name of ["a", "b"])
+      write(`docs/${name}.md`, `superseded_by: docs/next.md\n# Huron export\nRevision ${name}`);
+    write("docs/next.md", "superseded_by: docs/final.md\nIntermediate note");
+    const target = "docs/final.md";
+    const body = "# Applicable\n" + "details ".repeat(150);
+    write(target, body + "Last condition A");
+    const options = { cwd: root, query: "Huron export", limit: 1, maxChars: 800 };
+    const first = recallMem(options);
+    expect(first.hits[0].successorExcerptOmitted).toBe(true);
+    expect(first.next).toBeTruthy();
+    const more = { ...options, continuation: first.next };
+    const second = recallMem(more);
+    expect(second.hits[0].path).not.toBe(first.hits[0].path);
+    write("docs/unrelated.md", "Different subject");
+    expect(recallMem({ ...more, maxChars: 2000 }).warnings).toEqual([]);
+    expect(recallMem(more)).toEqual(second);
+    write(target, body + "Last condition B");
+    const stale = recallMem(more);
+    expect(stale.hits).toEqual([]);
+    expect(stale.warnings[0]?.code).toBe("recall-page-invalid");
+  });
+
+  it("keeps discovered pages usable when a scan is interrupted and restarts on a different result set", () => {
+    for (const file of ["a", "b", "c", "d"]) write(`docs/${file}.md`, `Kestrel ${file}`);
+    const options = { cwd: root, query: "Kestrel", limit: 1, cancelled: (p: string) => p === "docs/c.md" };
+    const first = recallMem(options);
+    expect(first.incomplete).toBe(true);
+    expect(first.warnings[0]?.message).toContain("docs/c.md");
+    expect(first.warnings[0]?.message).toContain("mem recall");
+    expect(first.next).toBeDefined();
+    const second = recallMem({ ...options, continuation: first.next });
+    expect(second.hits[0]?.path).not.toBe(first.hits[0]?.path);
+    expect(second.incomplete).toBe(true);
+    expect(recallMem({ ...options, cancelled: undefined, continuation: first.next }).warnings[0].code)
+      .toBe("recall-page-invalid");
+    const fresh = recallMem({ ...options, limit: 4, cancelled: undefined });
+    expect(fresh.incomplete).toBe(false);
+    expect(fresh.hits).toHaveLength(4);
+  });
+
+  it("keeps citations available when escaped text or matched terms alone exceed the page", () => {
+    const token = "x".repeat(3000);
+    write(rule, token + " tail");
+    const result = recallMem({ cwd: root, query: token, maxChars: 800, includeStatus: true });
+    expect(result.hits[0]).toMatchObject({ path: rule, omittedTerms: 1 });
+    expect(JSON.stringify(result).length).toBeLessThanOrEqual(800);
+    expect(readMemRefs({ cwd: root, refs: [result.hits[0].ref] }).reads[0]?.text).toContain("tail");
+    write(rule, "TAIL945 " + "\"\n".repeat(500));
+    const escaped = recallMem({ cwd: root, query: "TAIL945", maxChars: 660, includeStatus: true });
+    expect(JSON.stringify(escaped).length).toBeLessThanOrEqual(660);
+    expect(escaped.hits[0].excerpt).toContain("TAIL945");
+  });
+
+  it("charges separators only for the records actually shown on a small page", () => {
+    for (let i = 0; i < 710; i++) write(`docs/item-${i}.md`, `Cedar record ${i}`);
+    const options = { cwd: root, query: "Cedar", maxChars: 700, limit: 710, includeStatus: true };
+    const first = recallMem(options);
+    expect(first.hits.length).toBeGreaterThan(0);
+    expect(first.next).toBeTruthy();
+    expect(JSON.stringify(first).length).toBeLessThanOrEqual(options.maxChars);
+    expect(recallMem({ ...options, continuation: first.next }).hits[0].path).not.toBe(first.hits[0].path);
+  });
+
+  it("reconstructs long lines across grapheme boundaries without a mutable reader", () => {
+    const text = "Cedar " + "e\u0301👩🏽‍💻".repeat(160);
+    write(rule, text);
+    const ref = recallMem({ cwd: root, query: "Cedar" }).hits[0].ref;
+    const options = { cwd: root, refs: [ref], maxChars: 520, includeStatus: true };
+    let part = readMemRefs(options).reads[0];
+    let recovered = part.text.replace(/…$/, "");
+    while (part.next) {
+      part = readMemRefs({ ...options, continuation: part.next }).reads[0];
+      expect(part.offset).toBe(recovered.length);
+      expect(part.text).toMatch(/^(?:e\u0301|👩🏽‍💻)+$/u);
+      recovered += part.text;
+    }
+    expect(recovered).toBe(text);
+  });
+
+  it("continues through omitted ranges of two anchored sections and invalidates the old version", () => {
+    const text = "# History\n## Old\nLedgerProof deployment verified in staging.\n" +
+      "Layout note 💫 and \"quotes\".\n".repeat(45) +
+      "SQLite 3.42 only, one worker. PostgreSQL concurrency unverified.\n" +
+      "背景\n".repeat(420) + "## Later\nLedgerProof deployment verified by reviewers.";
+    write(rule, text);
+    const hit = recallMem({ cwd: root, query: "LedgerProof deployment verified" }).hits[0];
+    expect(hit.excerptTruncated).toBe(true);
+    const options = { cwd: root, refs: [hit.ref], maxChars: 700 };
+    const first = readMemRefs(options).reads[0];
+    expect(first.next).toBeTruthy();
+    expect(first.text).not.toContain("SQLite");
+    expect(readMemRefs(options).reads[0]).toEqual(first);
+    const tokens = new Set<string>();
+    let part = first;
+    let omitted = "";
+    while (part.next) {
+      const continuation = part.next;
+      expect(tokens.has(continuation)).toBe(false);
+      tokens.add(continuation);
+      part = readMemRefs({ ...options, continuation }).reads[0];
+      expect(JSON.stringify(part).length).toBeLessThanOrEqual(options.maxChars);
+      expect(part.text.length).toBeGreaterThan(0);
+      expect(part.text).not.toMatch(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/);
+      const offset = part.offset ?? -1;
+      expect(text.slice(offset, offset + part.text.length)).toBe(part.text);
+      omitted += part.text;
+    }
+    expect(part.truncated).toBe(false);
+    expect(omitted).toContain("SQLite 3.42 only, one worker. PostgreSQL concurrency unverified.");
+    expect(readMemRefs({ ...options, continuation: first.next + "x" }).warnings[0]?.code)
+      .toBe("ref-page-invalid");
+    write(rule, text.replace("3.42", "3.43"));
+    expect(readMemRefs({ ...options, continuation: first.next }).reads[0])
+      .toMatchObject({ changed: true, text: "" });
+  });
+
+  it("retains each direct edge when several candidates share a cyclic chain", () => {
+    const edges = { a: "c", b: "c", c: "d", d: "c" };
+    for (const [from, to] of Object.entries(edges))
+      write(`docs/${from}.md`, `superseded_by: docs/${to}.md\n# History\nCyclicParcel`);
+    const { hits } = recallMem({ cwd: root, query: "CyclicParcel", limit: 4 });
+    expect(hits).toHaveLength(4);
+    for (const [from, to] of Object.entries(edges)) {
+      expect(hits.find(h => h.path === `docs/${from}.md`)).toMatchObject({
+        supersededBy: `docs/${to}.md`, lineageFault: "cycle",
+      });
+    }
+  });
+
+  it("returns a fresh ref for the verified end of a long chain and refuses a cycle or lost access", () => {
+    for (let i = 0; i < 10; i++)
+      write(`docs/r${i}.md`, `superseded_by: docs/r${i + 1}.md\n# History\n${i ? "entry" : "AmberParcel"}`);
+    const last = "docs/r10.md";
+    write(last, "# Current\n" + "details ".repeat(160) + "Permanent failures allow one attempt.");
+    const old = recallMem({ cwd: root, query: "AmberParcel", maxChars: 740 }).hits[0];
+    expect(old.successorExcerptOmitted).toBe(true);
+    expect(old.successorExcerpt).toBeUndefined();
+    const options = { cwd: root, refs: [old.ref], successor: true, maxChars: 740 };
+    const replacement = readMemRefs(options).reads[0];
+    expect(replacement.path).toBe(last);
+    expect(replacement.ref).not.toBe(old.ref);
+    expect(replacement.next).toBeTruthy();
+    expect(readMemRefs({ cwd: root, refs: [replacement.ref], continuation: replacement.next }).reads[0].text)
+      .toContain("Permanent failures allow one attempt.");
+    write(last, "superseded_by: docs/r0.md\n# End");
+    const cycle = readMemRefs(options);
+    expect(cycle.reads).toEqual([]);
+    expect(cycle.warnings[0]?.message).toContain("cycle");
+    write(".gitignore", last + "\n");
+    expect(readMemRefs(options).reads).toEqual([]);
+    expect(readMemRefs({ cwd: root, refs: [replacement.ref], continuation: replacement.next }).reads).toEqual([]);
+  });
+
+  it("keeps every requested ref reachable, even across a batch too large for its budget", () => {
+    for (let i = 0; i < 34; i++) write(`docs/n${i}.md`, `Cedar record ${i}`);
+    const refs = recallMem({ cwd: root, query: "Cedar record", limit: 34, maxChars: 30000 }).hits.map(h => h.ref);
+    expect(refs.length).toBe(34);
+    const all = readMemRefs({ cwd: root, refs, maxChars: 30000 });
+    expect(all.reads.map(r => r.ref)).toEqual(refs);
+    const first = readMemRefs({ cwd: root, refs, maxChars: 1200 });
+    expect(first.unreadFrom).toBeGreaterThan(0);
+    expect(first.unreadFrom).toBe(first.reads.length);
+    const rest = readMemRefs({ cwd: root, refs: refs.slice(first.unreadFrom), maxChars: 30000 });
+    expect(first.reads.concat(rest.reads)).toEqual(all.reads);
   });
 });

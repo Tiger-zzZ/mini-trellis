@@ -4,7 +4,7 @@
  */
 
 import { sessionWorkspaces } from "./filter.js";
-import { listAll, resolveFilter, WIDE_LIMIT } from "./sessions.js";
+import { listAll, resolveFilter } from "./sessions.js";
 import {
   MEM_SOURCE_KINDS,
   type ListMemProjectsOptions,
@@ -31,7 +31,7 @@ export function listMemProjects(
 ): MemProjectSummary[] {
   const f = resolveFilter(options?.filter);
   const warnings: MemWarning[] = [];
-  const all = listAll({ ...f, cwd: undefined, limit: WIDE_LIMIT }, warnings);
+  const all = listAll({ ...f, cwd: undefined }, warnings);
   for (const warning of warnings) options?.onWarning?.(warning);
 
   const byCwd = new Map<string, MemProjectSummary>();
