@@ -66,11 +66,13 @@ Write a short journal only on explicit request or when a milestone or handoff is
 
 `add_session.py --topic` accepts a readable, nonempty `.md` file in `.trellis/spec/` or `.trellis/research/`, a root `README*.md`, or a `.md` or `.mdx` file in project-root `docs/` or `doc/`. A package README and a task plan are outside this set. When a text reference suffices, put the actual path in `--summary` and omit the unsupported argument. If a structured link is required, report that gap. Correct invalid input before retrying.
 
+Journal entries retain the full subject for each commit, including subjects supplied with `--commit-subject`. If a retry finds an older entry with a shortened subject, check the original commit for the complete wording.
+
 Test bullets retain the supplied outcome, including failures or tests not run. No commit evidence means only that there are no associated commits. A successful recorder exit verifies the journal and index, not the topic's meaning or the completion of development.
 
 Recording uses a bounded process lock within one checkout. A partial index failure keeps the journal and reports a checkpoint; repair the named structure and retry the same command. New topic-linked records include the topic's content version in their retry identity, so a correction can create a new entry even with the same title and summary. Legacy records without that version retain their old retry identity and report the limitation.
 
-Separate worktrees can still choose the same uncommitted session number. After merging, inspect complete entries and both history rows; choosing one index side or using Git union is insufficient. A detected duplicate number stops new recording until repaired. Direct edits to the same topic also need normal conflict review.
+The recorder checks distinct commits at the tips of local and remote-tracking branches in batches when choosing a session number. Separate worktrees can still choose the same uncommitted session number. After merging, inspect complete entries and both history rows; choosing one index side or using Git union is insufficient. A detected duplicate number stops new recording until repaired. Direct edits to the same topic also need normal conflict review.
 
 <a id="changed-decisions"></a>
 ## When a decision changes
