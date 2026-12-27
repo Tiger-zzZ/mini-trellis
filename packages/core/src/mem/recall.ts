@@ -32,7 +32,6 @@ import {
   prepareSqliteStores,
   resolveFilter,
   sessionFileUnreadable,
-  WIDE_LIMIT,
 } from "./sessions.js";
 import { MEM_SOURCE_KINDS } from "./types.js";
 import type {
@@ -425,7 +424,6 @@ export function recallMem(options: RecallMemOptions): RecallResult {
   const filter = resolveFilter({
     cwd: discovery.root,
     platform: options.platform,
-    limit: WIDE_LIMIT,
   });
   const sessions = source === "docs" ? [] : listAll(filter, warnings);
   // OpenCode sessions share one database; prepare it once per recall, as search does.
@@ -642,10 +640,7 @@ function prepareSession(
   let listing = listings.get(platform);
   if (!listing) {
     const diagnostics: MemWarning[] = [];
-    const sessions = listAll(
-      resolveFilter({ cwd: root, platform, limit: WIDE_LIMIT }),
-      diagnostics,
-    );
+    const sessions = listAll(resolveFilter({ cwd: root, platform }), diagnostics);
     listing = { sessions, warnings: diagnostics };
     listings.set(platform, listing);
     for (const warning of diagnostics) warnings.push(warning);
