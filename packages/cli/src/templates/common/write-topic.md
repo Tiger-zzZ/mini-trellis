@@ -6,6 +6,8 @@ A constant, option or configuration shows what is declared. Trace the active cal
 
 Use the business name and exact identifiers a future task will use to find this rule. Keep a concrete example or test beside a contract when it clarifies a boundary. Point readers from the module index to the rule without duplicating the current value.
 
+When a correction affects other material, reuse the review or run `mini-trellis mem related <project-path>` with optional `--query "project terms"`. Check cited conditions before editing. Update affected descriptions within scope and keep earlier reasons, proposals and dated evidence traceable.
+
 If implementation changes a documented capability, update its affected description and status in the same development turn. Add or update a `- repo/relative/path.md — when to read it` entry in `.trellis/index.md` when adding, moving or repurposing a topic. Create the catalog if absent when saving a topic. Existing entries need no change for content-only edits.
 
 Compare the saved section with the evidence using the editor's returned text or one targeted read. Reuse that result while the file is unchanged. If only an index entry is missing, repair and check just that entry. Finish the authorized update in this turn. For a memory-only request, reply with one short sentence linking the actual files updated. For a development task, include the links with its result. Report partial writes accurately and recover only the missing step.

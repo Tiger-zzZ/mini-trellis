@@ -26,6 +26,8 @@ init 的 `-y` 接受默认选项，`-s` 跳过已有文件，`-f` 覆盖已有�
 | --- | --- | --- |
 | `mem recall "查询"` | 默认查项目文档 | 查找决定或规则 |
 | `mem read "ref" ["ref" ...]` | recall 引用指向的来源 | 展开一条或多条摘录 |
+| `mem related [路径]` | 文档、知识目录和原计划 | [查引用和相关段落](recall_CN.md#maintenance) |
+| `mem journal` | 一位开发者的日志原卷 | [翻阅记录并定位原文行](recall_CN.md#maintenance) |
 | `mem list` | 本地会话信息 | 选择会话 |
 | `mem search "关键词"` | 本地对话正文 | 查找讨论 |
 | `mem context <会话-id>` | 选定会话的轮次 | 阅读有限长度摘录 |
@@ -37,17 +39,20 @@ init 的 `-y` 接受默认选项，`-s` 跳过已有文件，`-f` 覆盖已有�
 
 | 参数 | 适用命令 | 含义与默认值 |
 | --- | --- | --- |
-| `--cwd <path>` | recall、read、list、search、context、extract | 选择项目，默认当前工作目录 |
+| `--cwd <path>` | recall、read、related、journal、list、search、context、extract | 选择项目，默认当前工作目录 |
+| `--query "词项"` | related | 查同段内包含全部词项的材料。项目相对路径和查询词至少给一项，可同时用 |
+| `--developer <name>` | journal | 有多个开发者目录时指定其中一个 |
+| `--volume N`、`--session N` | journal | 选卷、选记录编号或同时指定 |
 | `--source docs\|history\|all` | recall | 项目文档（默认）、已支持的本地对话、两者同查 |
 | `--platform <name>` | recall、会话命令 | `claude`、`codex`、`opencode`、`pi`、`droid`、`antigravity` 或 `all`，默认 all |
 | `--global` | list、search、context、extract | 包含所有项目；recall 不接受该参数 |
 | `--since`、`--until` | 会话筛选 | 包含边界的日期范围，格式 `YYYY-MM-DD` |
-| `--limit N` | recall、list、search、projects | 默认分别为 3、50、50、30 |
+| `--limit N` | recall、related、journal、list、search、projects | 默认 recall 3，related 和 journal 10，list 和 search 50，projects 30 |
 | `--grep "词项"` | context、extract | 按词项筛选轮次，多个词使用 AND |
 | `--turns N` | context | 返回的命中轮次，默认 3 |
 | `--around N` | context | 每条命中的相邻轮次，默认 1 |
-| `--max-chars N` | recall、read、context | 输出预算，默认 3000 / 4000 / 6000 |
-| `--continue <next>` | recall、read | 原查询翻页，或续读单个文档引用中未展示的原文 |
+| `--max-chars N` | recall、related、journal、read、context | 输出预算，默认 recall、related 和 journal 3000，read 4000，context 6000 |
+| `--continue <next>` | recall、related、journal、read | 按原范围翻页，或续读单个文档引用中未展示的原文 |
 | `--successor` | read | 打开单个文档已核实的后继并返回新引用 |
 | `--include-children` | search、context | 将 OpenCode V1、Droid 或 Antigravity 子会话合入父会话 |
 | `--phase <name>` | extract | `brainstorm`、`implement` 或 `all`，默认 all |

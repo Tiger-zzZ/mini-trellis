@@ -88,6 +88,8 @@ def init_developer(name: str, repo_root: Path | None = None) -> bool:
 
 > Journal tracking for AI development sessions.
 
+Browse recent events with `mini-trellis mem journal --developer <name>`. Add `--continue "<next>"` for earlier entries.
+
 ---
 
 ## Current Status

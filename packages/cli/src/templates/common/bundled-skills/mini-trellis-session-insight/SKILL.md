@@ -42,9 +42,11 @@ Match the business object, version and conditions. Follow a module index to the 
 
 ## Check existing knowledge on request
 
-A request to check is read-only. Within the requested scope, follow the catalog or recall hits to the source files. Compare apparently duplicate rules by subject, version and conditions. Check the cited paths and identify decisions or corrections that survive only in a journal. Report the affected paths, what the evidence establishes, any conflict and the part of the requested scope you could not check. Age alone cannot settle a conflict.
+A request to check is read-only. Start with the named source, catalog or recall hit. Use `mini-trellis mem related <project-path>` to follow references in both directions, including the catalog and original plans. For unlinked material add `--query "project terms"`, or start with the query alone and check the relevant paths. Follow `--continue "<next>"` as needed.
 
-When the user requests cleanup, update the owning topic only where the evidence resolves the issue. Preserve unique evidence and historical links before changing what is visible. Use remember for ordinary findings or update-spec for a durable contract, reusing the evidence already read. A check or cleanup that finds no new knowledge needs no extra note or journal.
+Open the cited lines. Compare subject, version, conditions and decision status. Check for corrections that survive only in a journal. To browse original events use `mini-trellis mem journal` (select `--developer <name>` for multiple workspaces). Report the affected paths, conflicts, evidence and gaps in coverage. Age and matching text alone cannot settle a conflict.
+
+When the user requests cleanup, update the owning topic only where the evidence resolves the issue. Preserve unique evidence and historical links before changing what is visible. Use remember for ordinary findings or update-spec for a durable contract, reusing the evidence already read. After an interruption check the owner, affected references and navigation separately and finish only missing changes. A check or cleanup that finds no new knowledge needs no extra note or journal.
 
 ## Organize selected history (only on request)
 

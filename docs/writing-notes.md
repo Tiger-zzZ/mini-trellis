@@ -77,6 +77,10 @@ The recorder checks distinct commits at the tips of local and remote-tracking br
 <a id="changed-decisions"></a>
 ## When a decision changes
 
+Run [`mem related`](recall.md#maintenance) on the owning path. Compare what the cited documents and plans say under the same conditions. Keep the current value in one place and link to it. Preserve dated observations, reasons for the old rule and unresolved alternatives. If the update stopped partway through, verify the owner, references and catalog separately. Complete just the missing edits.
+
+For research, reuse a topic when the next reader has the same question. Split a long section where the questions diverge. Retiring an entry from the catalog leaves its original path searchable. Before moving material, trace incoming links, preserve a route from the old location and verify that the historical evidence is still reachable. A move alone does not change which decision applies.
+
 Edit the affected section in place. If an entire note is replaced, retain the old note with top-level metadata:
 
 ```markdown

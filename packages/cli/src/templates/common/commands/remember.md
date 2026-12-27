@@ -10,9 +10,13 @@ For ordinary work status, update the existing plan or report and finish. For a j
 
 Start a research topic only when you can name the reader's future decision, cite the evidence and find no existing home. The first useful finding can qualify. Compare the subject and conditions with nearby topics. Put current conclusions first, then reasons, source links and open questions. Keep one-off runs in the task materials. Keep the rationale here when a rule moves into spec.
 
+When asked to tidy research, compare repeated passages with the owner and split a long section by the questions readers ask. Link the current rule and keep its historical rationale. Prefer retiring a catalog entry in place. Before a move, check references and keep old paths usable. A move alone does not supersede a decision.
+
 For a request to update the project description, cover the project's purpose, implemented capabilities, main modules and constraints in the existing description. If a requested check finds nothing new, leave the topic and journal as they are.
 
 ## Dated entries
+
+To find an earlier event use `mini-trellis mem journal` with `--developer <name>` when needed. Follow `--continue "<next>"` or select `--session N`. Check the source lines before reusing an entry.
 
 A verified topic completes a normal remember request, including on installations whose older stock guide required a journal. Record a journal only on explicit request or for an event or handoff worth finding by date. For the same occurrence and outcome, link to the original entry as written. Record a distinct occurrence, a changed outcome worth dating or an explicitly requested separate entry, even under the same title. Edit an old entry only when asked to correct it.
 

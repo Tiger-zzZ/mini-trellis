@@ -39,6 +39,8 @@ mini-trellis mem read "<ref-from-recall>"
 
 可按业务编号查找，例如 `P0-3`。支持全角写法与常见句尾标点，只有 `P0-30` 时不会当成 `P0-3` 的精确命中。有区分作用的单字和数字可以保留在查询中。覆盖相同查询词时，检索会看是否有小节标题完整匹配、项目指南或规范是否有正文依据，以及关键词是否集中在同一节。要查某份历史材料，直接使用其路径。采用规则前核对来源和适用版本。
 
+例如，“合作方回执”下有一节叫“自动投递”。召回可以把上级标题和当前小节放在一起匹配，同级小节各自判断。Markdown 链接在这项比较中只计入可见文字。
+
 用词不同的记录也可能因链接原文而出现。`relatedTo` 给出它引用的文档。指向父标题的链接也包含该标题下的子节。同一节的多条引用可能并列显示。相邻两次会话引用同一章节时，第二段摘录可能显示后一条记录。采用更正前需核对双方的对象和条件，单凭链接不能认定替代关系。
 
 `excerptTruncated` 表示摘录只展示了部分原文，缺条件时展开该引用。`successorExcerptOmitted` 表示后继正文无法完整放下，可用 `--successor` 或直接打开 `supersededBy`。为保留引用和依据，标题和匹配词列表可能先省略。`omittedTerms` 是省略的匹配词数。
@@ -62,6 +64,34 @@ mini-trellis mem read "<ref-from-recall>"
 Codex 历史可直接读取 `~/.codex/sessions/` 和 `~/.codex/archived_sessions/` 中的 `.jsonl` 和 Zstandard 压缩的 `.jsonl.zst`。先按项目筛选，再为同一会话选择副本。活动目录优先于归档目录，同名文件优先读可用的明文。只要引用对应的对话没有变化，压缩或归档后仍可展开原引用。
 
 整份文件不可读时，`recall` 标记 `incomplete` 并保留其他命中。读到部分记录后解码失败时，保留已读记录并提示 `history-gap`。如果 JSON 输出超出字符预算，`recall` 和 `read` 会先按原因汇总同类告警，再按需缩短本页。标准错误输出保留完整明细。
+
+<a id="maintenance"></a>
+## 检查变更影响和历史依据
+
+```bash
+mini-trellis mem related docs/payments.md
+mini-trellis mem related docs/payments.md --query "签名 订单" --json
+mini-trellis mem related --query "签名 订单"
+mini-trellis mem journal --developer alex
+mini-trellis mem journal --developer alex --volume 2 --session 47
+```
+
+从项目相对路径开始，文件已移走也能查谁还在引用旧路径。`related` 检查双向 Markdown 行内链接、目录条目、反引号里的准确路径和显式替代关系。也可以传入代码文件路径，找出引用它的文档。
+
+检查范围包括以上文档来源、`.trellis/index.md`、`.trellis/work/*.md` 和 `.trellis/work/*/task_plan.md`。点名 `packages/sdk/README.md` 等项目内 Markdown 文件时，本次检查也会纳入该文件。普通文档的排除规则仍然有效，当前任务和普通召回范围保持不变。
+
+用 `--query` 补查同段内包含全部词项的材料，每份文件最多补一段。只给查询词可以找起点，选定路径再看引用。检查 research 时还会标出最大的章节和每份匹配文件中最长的相同段落（`same-passage`）。按行号对照两边的原文，核对版本、范围和确认状态。
+
+| 结果 | 建议核对 |
+| --- | --- |
+| `missing` | 找不到本地路径，检查文件是否移动 |
+| `unchecked` | 目标超出检查范围或无法核实 |
+| `check-heading` | 对照原始标题及渲染器核实锚点 |
+| `cycle` | 顺着替代声明检查循环 |
+
+`journal` 从最近的日志原卷开始读。只有一个开发者目录时可省略 `--developer`。按路径和行号回到完整记录。命令读到足够展示本页并确定下一条的位置就停止。浏览可直接从原卷重建，记录和故障恢复仍需保留完整历史表。
+
+两个命令只读。保持查询范围，用 `--continue "<next>"` 翻到更早的记录或更多引用。追加日志后，仍从第一条未读记录接续。若该位置或检查结果发生变化，去掉续页参数重查。出现 `incomplete` 时核对告警。单条放不下时提高 `--max-chars`，重试同一页。
 
 ## 选择有效查询词
 

@@ -26,6 +26,8 @@ For init, `-y` accepts defaults, `-s` skips existing files, and `-f` overwrites 
 | --- | --- | --- |
 | `mem recall "query"` | Project documents by default | Find a decision or rule |
 | `mem read "ref" ["ref" ...]` | Sources referenced by recall | Expand one or more excerpts |
+| `mem related [path]` | Documents, knowledge catalog and original plans | [Trace references and find related passages](recall.md#maintenance) |
+| `mem journal` | Journal volumes for one developer | [Browse events and open the original lines](recall.md#maintenance) |
 | `mem list` | Local session metadata | Select a session |
 | `mem search "keyword"` | Local conversation text | Find the discussion |
 | `mem context <session-id>` | Selected conversation turns | Read a bounded excerpt |
@@ -37,17 +39,20 @@ For init, `-y` accepts defaults, `-s` skips existing files, and `-f` overwrites 
 
 | Option | Applies to | Meaning / default |
 | --- | --- | --- |
-| `--cwd <path>` | recall, read, list, search, context, extract | Choose the project; defaults to the working directory |
+| `--cwd <path>` | recall, read, related, journal, list, search, context, extract | Choose the project directory |
+| `--query "terms"` | related | Find paragraphs containing all terms. Supply a project-relative path, a query or both |
+| `--developer <name>` | journal | Select a workspace when several exist |
+| `--volume N`, `--session N` | journal | Find a volume, a numbered entry or both |
 | `--source docs\|history\|all` | recall | Project documents (default), supported conversations, or both |
 | `--platform <name>` | recall and session commands | `claude`, `codex`, `opencode`, `pi`, `droid`, `antigravity`, or `all`; defaults to all |
 | `--global` | list, search, context, extract | Include all projects; recall rejects this option |
 | `--since`, `--until` | Session selection | Inclusive date bounds (`YYYY-MM-DD`) |
-| `--limit N` | recall, list, search, projects | Defaults: recall 3, list/search 50, projects 30 |
+| `--limit N` | recall, related, journal, list, search, projects | Defaults to 3 for recall, 10 for related/journal, 50 for list/search and 30 for projects |
 | `--grep "words"` | context, extract | Match turns; multiple words use AND |
 | `--turns N` | context | Matching turns to return; default 3 |
 | `--around N` | context | Neighboring turns per match; default 1 |
-| `--max-chars N` | recall, read, context | Output budget; defaults 3000 / 4000 / 6000 |
-| `--continue <next>` | recall, read | Next page of the same query or unread text for one document ref |
+| `--max-chars N` | recall, related, journal, read, context | Output budget. Defaults to 3000 for recall/related/journal, 4000 for read and 6000 for context |
+| `--continue <next>` | recall, related, journal, read | Next page with the same scope or unread text for one document ref |
 | `--successor` | read | Open the verified replacement of one document and return its ref |
 | `--include-children` | search, context | Merge OpenCode V1, Droid, or Antigravity child sessions into parents |
 | `--phase <name>` | extract | `brainstorm`, `implement`, or `all`; defaults to all |
