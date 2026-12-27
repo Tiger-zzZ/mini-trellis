@@ -229,7 +229,7 @@ function connect(candidates: Candidate[], load: LoadSource): void {
   const sections = new Map<Candidate, Map<string, boolean>>();
   for (const c of candidates) {
     if (c.source.kind === "doc" && c.hit.strength === "strong" && !isReference(c) &&
-        !c.hit.status && (c.bodyEvidence || c.titleCoverage === 1)) {
+        !c.hit.status && (c.bodyEvidence || c.sameSection)) {
       topics.set(c.source.doc.filePath, c);
     }
   }

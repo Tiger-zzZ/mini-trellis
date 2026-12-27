@@ -1,5 +1,5 @@
 import { excerptAround, matchTerms, textBoundary, windowAt } from "./lexical.js";
-import type { DocumentLink } from "./docs.js";
+import { visibleProse, type DocumentLink } from "./docs.js";
 
 export interface TextAnchor {
   start: number;
@@ -75,6 +75,19 @@ export function documentSections(text: string): DocumentSection[] {
   return [...parseSections(text)];
 }
 
+/** Keep the active heading path only. A parent supplies context for its
+ * descendants, while a direct heading match retains its own specificity. */
+function headingPath(
+  section: DocumentSection, terms: readonly string[], levels: Set<string>[],
+): { own: string[]; parent?: Set<string>; path: Set<string> } {
+  const parent = section.parent && levels[section.parent.level];
+  const own = matchTerms(visibleProse(section.title ?? ""), terms).map(h => h.term);
+  const path = new Set(parent);
+  for (const term of own) path.add(term);
+  levels[section.level] = path;
+  return { own, parent, path };
+}
+
 /** Only a full text match needs a section comparison. Reuse the Markdown
  * boundaries for excerpts, including fenced examples and wrapped paragraphs. */
 export function documentTopic(text: string, completeTerms?: readonly string[]): {
@@ -85,22 +98,27 @@ export function documentTopic(text: string, completeTerms?: readonly string[]): 
   let first: DocumentSection | undefined;
   let headingCoverage = 0;
   let sameSection = false;
+  const levels: Set<string>[] = [];
   let start = 0;
+  let missing = completeTerms ?? [];
+  function complete(end: number): boolean {
+    return !missing.length || matchTerms(visibleProse(text.slice(start, end)), missing).length === missing.length;
+  }
   for (const section of parseSections(text)) {
     if (!section.title) continue;
     first ??= section;
     if (!completeTerms) break;
-    const covered = matchTerms(section.title, completeTerms).length / completeTerms.length;
+    const { own, path } = headingPath(section, completeTerms, levels);
+    const covered = own.length / completeTerms.length;
     headingCoverage = Math.max(headingCoverage, covered);
     if (covered === 1) return { first, headingCoverage, sameSection: true };
-    if (!sameSection && section.start > start) {
-      sameSection = matchTerms(text.slice(start, section.start), completeTerms).length === completeTerms.length;
+    if (!sameSection) {
+      sameSection = complete(section.start);
+      missing = completeTerms.filter(term => !path.has(term));
     }
-    start = section.start;
+    start = section.bodyStart;
   }
-  if (completeTerms && !sameSection) {
-    sameSection = !start || matchTerms(text.slice(start), completeTerms).length === completeTerms.length;
-  }
+  if (completeTerms && !sameSection) sameSection = complete(text.length);
   return { first, headingCoverage, sameSection };
 }
 
@@ -181,15 +199,20 @@ interface SectionMatch {
 function rankedSections(
   text: string, sections: readonly DocumentSection[], terms: readonly string[],
 ): SectionMatch[] {
+  const levels: Set<string>[] = [];
   return sections
     .map((section) => {
       const body = text.slice(section.bodyStart, section.end);
       const bodyTerms = matchTerms(body, terms).map(({ term }) => term);
-      const headingTerms = matchTerms(
-        text.slice(section.start, section.bodyStart),
-        terms,
-      ).map(({ term }) => term);
-      const matches = [...new Set([...bodyTerms, ...headingTerms])];
+      const { own, parent } = headingPath(section, terms, levels);
+      const local = new Set([...bodyTerms, ...own]);
+      // Only promote a section that completes the query. A full title in
+      // the parent does not make all its children relevant.
+      if (parent?.size && parent.size < terms.length &&
+          terms.every(t => parent.has(t) || local.has(t))) {
+        for (const t of parent) local.add(t);
+      }
+      const matches = [...local];
       return {
         section,
         idCount: matches.filter(t => /\d/.test(t)).length,

@@ -406,6 +406,13 @@ export function indexProse(text: string): string {
   return text.replace(LINK_RE, " ");
 }
 
+/** A link label is readable evidence. Its destination can name a different
+ * topic, so keep that path searchable without crediting it to the section. */
+export function visibleProse(text: string): string {
+  if (!text.includes("](")) return text;
+  return text.replace(LINK_RE, link => link.slice(1, link.indexOf("](")));
+}
+
 export interface DocumentLink {
   file: string;
   fragment?: string;

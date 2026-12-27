@@ -2378,6 +2378,37 @@ describe("progressive document recall", () => {
       .toBe(".trellis/research/draft-2.md");
   });
 
+  it("keeps a rule and its original research reachable after replacing copied text with a link", () => {
+    const owner = ".trellis/spec/partner/receipt.md";
+    const topic = ".trellis/research/window.md";
+    write(owner, [
+      "# Cedar 合作方回执", "## 自动投递", "适用于 Cedar v1、v2。",
+      "签名有效且幂等的 v2 blue 总共 4 次。参见[更正](../../workspace/dev/journal-2.md#session-2-窗口复核)。",
+      "## 人工重发", "自动投递不影响人工审批。",
+    ].join("\n"));
+    write(".trellis/spec/partner/index.md", "# Partners\n- [Cedar 回执](receipt.md) 约定自动投递和人工边界。");
+    write("docs/setup.md", "# 接入\nCedar 回执见[自动投递规则](../" + owner + "#自动投递)。");
+    write(topic, "# Cedar 回执的自动投递窗口\n## 试点\n曾放宽至七次。现行规则见[约定](../spec/partner/receipt.md#自动投递)。");
+    write(journal, "## Session 2: 窗口复核\n更正[自动投递](../../spec/partner/receipt.md#自动投递)。\n## Session 3: 排版\nCedar 回执自动投递。");
+    const current = recallMem({ cwd: root, query: "Cedar 回执 自动投递" }).hits;
+    expect(current[0]).toMatchObject({ path: owner, excerpt: expect.stringContaining("4 次") });
+    expect(current[1]).toMatchObject({ path: journal, relatedTo: owner });
+    const research = recallMem({ cwd: root, query: "Cedar 自动投递窗口" }).hits;
+    expect(research.map(hit => hit.path)).toContain(topic);
+  });
+
+  it.each(["# Cedar\n## Invoice", "# Cedar invoice"])("keeps the citation specific to a child of %s", heading => {
+    write("docs/other.md", "# Cedar\n## Invoice\nCheck totals.\n## Dispatch\nCedar shipment history.");
+    write(".trellis/research/draft.md", "# Cedar invoice dispatch\nDraft for discussion.");
+    write(journal, "Updated exception. [See rule](../../../docs/policy.md#dispatch)");
+    write(".trellis/research/prices.md", "Other details. [Unrelated](../../docs/policy.md#prices)");
+    write(rule, heading + "\n#### Dispatch\nUse the signed service.\n#### Prices\nTax included.");
+    const result = recallMem({ cwd: root, query: "Cedar invoice dispatch" });
+    expect(result.hits[0].path).toBe(rule);
+    expect(result.hits[1]).toMatchObject({ path: journal, relatedTo: rule });
+    expect(result.totalHits).toBe(4);
+  });
+
   it("recognizes a complete subheading in an ordinary note, excluding examples in fences", () => {
     write("docs/intro.md", "# Formatting\nExample for the catalogue.\n~~~md\n## 月报 导出 范围\n~~~\n");
     write(".trellis/spec/other.md", "# 月报\n导出字段如下。\n## 其他\n范围未定。");
