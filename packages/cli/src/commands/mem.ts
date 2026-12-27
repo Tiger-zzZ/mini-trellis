@@ -38,6 +38,8 @@ import type {
   MemSourceFilter,
   MemSourceKind,
   MemWarning,
+  RecallReadResult,
+  RecallResult,
 } from "mini-trellis-core/mem";
 
 // ---------- argv ----------
@@ -58,7 +60,7 @@ export function parseArgv(argv: readonly string[]): Argv {
     if (a.startsWith("--")) {
       const key = a.slice(2);
       const next = argv[i + 1];
-      if (next !== undefined && !next.startsWith("--")) {
+      if (key !== "successor" && next !== undefined && !next.startsWith("--")) {
         flags[key] = next;
         i++;
       } else {
@@ -286,19 +288,12 @@ function cmdProjects(argv: Argv): void {
   );
 }
 
-/** Keep full file diagnostics on stderr. Under JSON budget pressure, preserve
- * the distinction between unreadable stores and gaps in readable history. */
-function summarizeHistoryWarnings(warnings: MemWarning[]): MemWarning[] {
+/** Keep full diagnostics on stderr. Preserve each distinct cause in JSON
+ * when many failures would otherwise displace all usable evidence. */
+function summarizeWarnings(warnings: MemWarning[]): MemWarning[] {
   const result: MemWarning[] = [];
   const groups = new Map<string, { warning: MemWarning; count: number }>();
   for (const warning of warnings) {
-    if (
-      warning.code !== "session-history-unreadable" &&
-      warning.code !== "session-history-incomplete"
-    ) {
-      result.push(warning);
-      continue;
-    }
     const key = `${warning.code}:${warning.kind ?? ""}`;
     const group = groups.get(key);
     if (group) group.count++;
@@ -310,7 +305,9 @@ function summarizeHistoryWarnings(warnings: MemWarning[]): MemWarning[] {
       const reason =
         warning.kind === "history-gap"
           ? "gaps in session history"
-          : "unreadable session history files";
+          : warning.code === "session-history-unreadable"
+            ? "unreadable session history files"
+            : `${warning.code} warnings`;
       result.push({
         ...warning,
         message: `${count} ${reason}. See stderr for details.`,
@@ -320,30 +317,43 @@ function summarizeHistoryWarnings(warnings: MemWarning[]): MemWarning[] {
   return result;
 }
 
-/** Bound rendered stdout too; tiny budgets fail explicitly instead of hiding status. */
-function printMemoryResult<
-  T extends { truncated: boolean; warnings: MemWarning[] },
->(
-  result: T,
-  records: unknown[],
+/** A shorter page must have a cursor for the last *delivered* record.
+ * If status or diagnostics overflow the envelope, ask core to lay out a
+ * smaller page instead of removing already-counted hits. */
+function printMemoryResult<T extends RecallResult | RecallReadResult>(
   maxChars: number,
+  load: (budget: number) => T,
   render: (value: T) => string,
 ): void {
-  const warnings = result.warnings;
-  let output = render(result);
-  if (output.length + 1 > maxChars && warnings.length > 1) {
-    result.warnings = summarizeHistoryWarnings(warnings);
-    output = render(result);
+  let budget = Math.max(0, maxChars - 1);
+  for (;;) {
+    const result = load(budget);
+    const warnings = result.warnings;
+    let output = render(result);
+    if (output.length + 1 > maxChars && warnings.length > 1) {
+      output = render({ ...result, warnings: summarizeWarnings(warnings) });
+    }
+    const excess = output.length + 1 - maxChars;
+    if (excess <= 0) {
+      printWarnings(warnings);
+      console.log(output);
+      return;
+    }
+    const records = "hits" in result ? result.hits : result.reads;
+    if (!budget || !records.length) {
+      printWarnings(warnings);
+      die("output budget cannot fit status; increase --max-chars");
+    }
+    budget = Math.max(0, budget - excess);
   }
-  while (output.length + 1 > maxChars && records.length) {
-    records.pop();
-    result.truncated = true;
-    output = render(result);
-  }
-  printWarnings(warnings);
-  if (output.length + 1 > maxChars)
-    die("output budget cannot fit status; increase --max-chars");
-  console.log(output);
+}
+
+function continuationFlag(argv: Argv): string | undefined {
+  const token = argv.flags.continue;
+  if (token === undefined) return;
+  if (typeof token !== "string" || !token)
+    die("--continue expects the next token");
+  return token;
 }
 
 function cmdRecall(argv: Argv): void {
@@ -363,63 +373,83 @@ function cmdRecall(argv: Argv): void {
     die("--source expects docs, history, or all");
   if (argv.flags.global)
     die("recall is project-scoped; use --cwd to select a project");
-  const result = recallMem({
-    query,
-    source,
-    cwd,
-    limit,
-    maxChars: Math.max(0, maxChars - 128),
-    platform,
-  });
-  printMemoryResult(result, result.hits, maxChars, (value) => {
-    if (argv.flags.json) return JSON.stringify(value);
-    const lines: string[] = [];
-    if (value.incomplete)
-      lines.push(`(${value.source} scan incomplete — see warnings)`);
-    if (value.warnings.some((w) => w.kind === "history-gap"))
-      lines.push("(history has missing content — see warnings)");
-    if (value.truncated)
-      lines.push("(results or excerpts limited by count or output budget)");
-    if (!value.hits.length)
-      lines.push(
-        value.totalHits
-          ? "(matches exist but do not fit the output budget)"
-          : "(no matches)",
-      );
-    for (const hit of value.hits) {
-      const where = hit.path
-        ? `${hit.path}${hit.line ? `:${hit.line}` : ""}`
-        : `${hit.sourceKind}:${hit.sessionId}`;
-      const lineage =
-        hit.status === "superseded"
-          ? hit.supersededBy
-            ? `  superseded → ${hit.supersededBy}`
-            : "  superseded"
-          : hit.status
-            ? `  ${hit.status}`
-            : "";
-      const fault = hit.lineageFault ? `  lineage ${hit.lineageFault}` : "";
-      lines.push(
-        `\n[${hit.sourceKind}] ${where}${hit.section ? `  § ${hit.section}` : ""}  ${hit.strength}${lineage}${fault}`,
-      );
-      if (hit.successorExcerpt)
-        lines.push(`  successor: ${hit.successorExcerpt}`);
-      if (hit.successorExcerptOmitted)
+  if (argv.flags.successor)
+    die("--successor is for read with one document ref");
+  const continuation = continuationFlag(argv);
+  printMemoryResult(
+    maxChars,
+    (budget) =>
+      recallMem({
+        query,
+        source,
+        cwd,
+        limit,
+        maxChars: budget,
+        includeStatus: true,
+        platform,
+        continuation,
+      }),
+    (value) => {
+      if (argv.flags.json) return JSON.stringify(value);
+      const lines: string[] = [];
+      if (value.incomplete)
+        lines.push(`(${value.source} scan incomplete — see warnings)`);
+      if (value.warnings.some((w) => w.kind === "history-gap"))
+        lines.push("(history has missing content — see warnings)");
+      if (value.next)
+        lines.push(`Continue this query with --continue ${value.next}`);
+      if (value.warnings.some((w) => w.code === "recall-page-invalid"))
         lines.push(
-          "  Open the replacement file above for its complete rule and conditions.",
+          "(search changed or token invalid. Recall again without --continue)",
         );
-      lines.push(`  ref: ${hit.ref}`, `  ${hit.excerpt}`);
-    }
-    lines.push(
-      `\n${value.hits.length} hit(s)${value.totalHits > value.hits.length ? ` of ${value.totalHits}` : ""}`,
-    );
-    const output = lines.join("\n");
-    const hint =
-      "\nTry a project term, identifier, or wording used in the source.";
-    return !value.totalHits && output.length + hint.length + 1 <= maxChars
-      ? output + hint
-      : output;
-  });
+      else if (!value.hits.length)
+        lines.push(
+          value.totalHits
+            ? "(increase --limit or --max-chars to fit a citation)"
+            : value.incomplete
+              ? "(no matches in the scanned sources)"
+              : "(no matches)",
+        );
+      for (const hit of value.hits) {
+        const where = hit.path
+          ? `${hit.path}${hit.line ? `:${hit.line}` : ""}`
+          : `${hit.sourceKind}:${hit.sessionId}`;
+        const lineage =
+          hit.status === "superseded"
+            ? hit.supersededBy
+              ? `  superseded → ${hit.supersededBy}`
+              : "  superseded"
+            : hit.status
+              ? `  ${hit.status}`
+              : "";
+        const fault = hit.lineageFault ? `  lineage ${hit.lineageFault}` : "";
+        lines.push(
+          `\n[${hit.sourceKind}] ${where}${hit.section ? `  § ${hit.section}` : ""}  ${hit.strength}${lineage}${fault}`,
+        );
+        if (hit.relatedTo) lines.push(`  links to ${hit.relatedTo}`);
+        if (hit.omittedTerms)
+          lines.push(`  ${hit.omittedTerms} matched term(s) omitted.`);
+        if (hit.excerptTruncated)
+          lines.push("  Partial excerpt. Use mem read with this ref.");
+        if (hit.successorExcerpt)
+          lines.push(`  successor: ${hit.successorExcerpt}`);
+        if (hit.successorExcerptOmitted)
+          lines.push(
+            "  Open the replacement file with mem read <ref> --successor.",
+          );
+        lines.push(`  ref: ${hit.ref}`, `  ${hit.excerpt}`);
+      }
+      lines.push(
+        `\n${value.hits.length} hit(s)${value.totalHits > value.hits.length ? ` of ${value.totalHits}` : ""}`,
+      );
+      const output = lines.join("\n");
+      const hint =
+        "\nTry a project term, identifier, or wording used in the source.";
+      return !value.totalHits && output.length + hint.length + 1 <= maxChars
+        ? output + hint
+        : output;
+    },
+  );
 }
 
 function cmdRead(argv: Argv): void {
@@ -432,36 +462,68 @@ function cmdRead(argv: Argv): void {
     "--max-chars",
     4000,
   );
-  const result = readMemRefs({
-    refs,
-    cwd,
-    maxChars: Math.max(0, maxChars - 128),
-  });
-  printMemoryResult(result, result.reads, maxChars, (value) => {
-    if (argv.flags.json) return JSON.stringify(value);
-    const lines = value.truncated ? ["(read output truncated by budget)"] : [];
-    for (const read of value.reads) {
-      const hint =
-        read.status === "superseded"
-          ? read.supersededBy
-            ? `superseded by: ${read.supersededBy}`
-            : "superseded"
-          : read.status;
-      const fault = read.lineageFault
-        ? `lineage ${read.lineageFault}`
-        : undefined;
-      lines.push(
-        `\n--- ${read.ref}${read.changed ? " (changed)" : ""}`,
-        ...(hint ? [hint] : []),
-        ...(fault ? [fault] : []),
-        ...(read.line
-          ? [`Partial source. Continue at ${read.path}:${read.line}`]
-          : []),
-        read.text,
-      );
-    }
-    return lines.join("\n");
-  });
+  const continuation = continuationFlag(argv);
+  const successor = argv.flags.successor === true;
+  if (
+    (successor && continuation) ||
+    ((successor || continuation) && refs.length !== 1)
+  )
+    die("use --continue or --successor with one document ref");
+  printMemoryResult(
+    maxChars,
+    (budget) =>
+      readMemRefs({
+        refs,
+        cwd,
+        maxChars: budget,
+        includeStatus: true,
+        continuation,
+        successor,
+      }),
+    (value) => {
+      if (argv.flags.json) return JSON.stringify(value);
+      const lines = value.truncated
+        ? ["(read output truncated by budget)"]
+        : [];
+      if (value.unreadFrom !== undefined) {
+        lines.push(
+          value.unreadFrom === 0
+            ? "Increase --max-chars to fit the first unread ref."
+            : `Read the remaining refs starting at argument ${value.unreadFrom + 1}.`,
+        );
+      }
+      for (const read of value.reads) {
+        const hint =
+          read.status === "superseded"
+            ? read.supersededBy
+              ? `superseded by: ${read.supersededBy}`
+              : "superseded"
+            : read.status;
+        const fault = read.lineageFault
+          ? `lineage ${read.lineageFault}`
+          : undefined;
+        lines.push(
+          `\n--- ${read.ref}${read.changed ? " (changed)" : ""}`,
+          ...(hint ? [hint] : []),
+          ...(fault ? [fault] : []),
+          ...(read.line
+            ? [
+                read.offset === undefined
+                  ? `Partial source. Continue at ${read.path}:${read.line}`
+                  : `${read.path}:${read.line} (offset ${read.offset})`,
+              ]
+            : read.path
+              ? [read.path]
+              : []),
+          ...(read.next
+            ? [`Read this ref again with --continue ${read.next}`]
+            : []),
+          read.text,
+        );
+      }
+      return lines.join("\n");
+    },
+  );
 }
 
 function cmdContext(argv: Argv): void {
@@ -651,6 +713,8 @@ commands:
 
 flags:
   --source docs|history|all              recall: documents (default), dialogue, or both
+  --continue <next>                     recall: same query, next results / read: same doc ref, unread text
+  --successor                           read: open the verified replacement of one document
   --platform ${PLATFORM_HELP}   default all
   --since YYYY-MM-DD                     inclusive lower bound
   --until YYYY-MM-DD                     inclusive upper bound
@@ -673,7 +737,10 @@ examples:
   mini-trellis mem extract 5842592d --grep memory
   mini-trellis mem recall "release cadence"
   mini-trellis mem recall "release cadence" --source history --platform claude
+  mini-trellis mem recall "release cadence" --continue "<next>"
   mini-trellis mem read "<ref copied from recall>"
+  mini-trellis mem read "<document ref>" --continue "<next>"
+  mini-trellis mem read "<old document ref>" --successor
 
 organize selected history:
   Ask the mini-trellis-session-insight skill to organize selected sessions or

@@ -47,6 +47,8 @@ For init, `-y` accepts defaults, `-s` skips existing files, and `-f` overwrites 
 | `--turns N` | context | Matching turns to return; default 3 |
 | `--around N` | context | Neighboring turns per match; default 1 |
 | `--max-chars N` | recall, read, context | Output budget; defaults 3000 / 4000 / 6000 |
+| `--continue <next>` | recall, read | Next page of the same query or unread text for one document ref |
+| `--successor` | read | Open the verified replacement of one document and return its ref |
 | `--include-children` | search, context | Merge OpenCode V1, Droid, or Antigravity child sessions into parents |
 | `--phase <name>` | extract | `brainstorm`, `implement`, or `all`; defaults to all |
 | `--json` | All memory commands except help | Machine-readable output |

@@ -13,7 +13,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { allowedDocPath, MAX_FILE_BYTES } from "./docs.js";
+import { allowedDocPath } from "./docs.js";
 import type { LineageFault } from "./types.js";
 
 export interface DocLineage {
@@ -90,7 +90,7 @@ export function frontMatterEnd(text: string): number {
   return close.test(text) ? close.lastIndex : 0;
 }
 
-/** Scan complete lines within the already bounded document. Stop at the
+/** Scan complete lines in the preamble. Stop at the
  * first ordinary body line, including after a front-matter block. */
 export function parseLineageMarks(text: string): RawMark {
   const mark: RawMark = { statusSuperseded: false };
@@ -132,7 +132,7 @@ export function resolveSupersededBy(
   root: string,
   raw: string,
 ): string | undefined {
-  if (!raw || raw.length > MAX_FILE_BYTES || escapesProject(raw))
+  if (!raw || escapesProject(raw))
     return undefined;
   const normalized = raw.split(/[/\\]/).join("/");
   if (!normalized || normalized === ".") return undefined;
@@ -153,7 +153,6 @@ export function parseDocLineage(
   root: string,
   sourceRel?: string,
 ): DocLineage {
-  if (text.length > MAX_FILE_BYTES) return { superseded: false, fault: "bounded" };
   const mark = parseLineageMarks(text);
   if (!mark.supersededByRaw) {
     return mark.statusSuperseded

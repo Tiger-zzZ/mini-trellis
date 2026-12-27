@@ -47,6 +47,8 @@ init 的 `-y` 接受默认选项，`-s` 跳过已有文件，`-f` 覆盖已有�
 | `--turns N` | context | 返回的命中轮次，默认 3 |
 | `--around N` | context | 每条命中的相邻轮次，默认 1 |
 | `--max-chars N` | recall、read、context | 输出预算，默认 3000 / 4000 / 6000 |
+| `--continue <next>` | recall、read | 原查询翻页，或续读单个文档引用中未展示的原文 |
+| `--successor` | read | 打开单个文档已核实的后继并返回新引用 |
 | `--include-children` | search、context | 将 OpenCode V1、Droid 或 Antigravity 子会话合入父会话 |
 | `--phase <name>` | extract | `brainstorm`、`implement` 或 `all`，默认 all |
 | `--json` | 除 help 外的全部记忆命令 | 输出机器可读 JSON |
