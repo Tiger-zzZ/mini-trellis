@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import argparse
-import codecs
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -13,7 +15,7 @@ import re
 import stat
 import sys
 import tempfile
-from typing import Any
+from typing import Any, BinaryIO, TextIO
 
 # A read from a freshly installed checkout must not create __pycache__.
 sys.dont_write_bytecode = True
@@ -34,11 +36,10 @@ else:
             re.fullmatch(r"(?:COM|LPT)[1-9¹²³]", stem) is not None
         )
 
-MAX_BYTES = 1_000_000  # Per-read budget for bindings and optional plan previews.
+MAX_BINDING_BYTES = 1_000_000  # Local session metadata only.
 DISCOVERY_TITLE_CHARS = 320
 SELECTED_TEXT_CHARS = 4_000  # The standalone command. Hooks fit the whole plan into remaining space.
 DISCOVERY_ENTRIES = 100
-DISCOVERY_PREFIX_BYTES = 4_096
 DISCOVERY_PAGE_BYTES = 16 * 1024  # Soft budget for serialized candidates and issues.
 WORK = Path(".trellis/work")
 MATERIALS = ("task_plan.md", "findings.md", "progress.md")
@@ -80,8 +81,9 @@ def checked_location(root: Path, target: Path, *, directory: bool = False) -> Pa
     return path
 
 
-def read_bytes(path: Path, *, prefix_bytes: int | None = None) -> tuple[bytes, bool]:
-    """Bound the read on the same regular file descriptor that was checked."""
+@contextmanager
+def open_regular(path: Path) -> Iterator[BinaryIO]:
+    """Read from the same regular file descriptor that was checked."""
     if not stat.S_ISREG(path.lstat().st_mode):
         raise RecordError("invalid_source", "Source must be a regular file.")
     flags = (
@@ -94,16 +96,14 @@ def read_bytes(path: Path, *, prefix_bytes: int | None = None) -> tuple[bytes, b
         info = os.fstat(handle.fileno())
         if not stat.S_ISREG(info.st_mode):
             raise RecordError("invalid_source", "Source must be a regular file.")
-        if prefix_bytes is None and info.st_size > MAX_BYTES:
-            return b"", True
-        limit = MAX_BYTES if prefix_bytes is None else prefix_bytes
-        data = handle.read(limit + 1)
-    return data[:limit], len(data) > limit
+        yield handle
 
 
-def decode(data: bytes, *, complete: bool = True) -> str:
+@contextmanager
+def open_plan(path: Path) -> Iterator[TextIO]:
     try:
-        return codecs.getincrementaldecoder("utf-8")().decode(data, final=complete)
+        with open_regular(path) as raw, io.TextIOWrapper(raw, encoding="utf-8", newline="") as text:
+            yield text
     except UnicodeDecodeError as exc:
         raise RecordError("invalid_source", "Source must be UTF-8.") from exc
 
@@ -137,12 +137,10 @@ def list_plans(root: Path, offset: int = 0, limit: int = DISCOVERY_ENTRIES) -> d
                     path /= MATERIALS[0]
                 elif path.suffix.lower() != ".md":
                     continue
-                data, partial = read_bytes(checked_path(root, path.as_posix()), prefix_bytes=DISCOVERY_PREFIX_BYTES)
-                prefix = decode(data, complete=not partial)
-                raw = next((line for line in prefix.splitlines(keepends=True) if line.strip()), "")
-                first_line = raw.strip()
+                with open_plan(checked_path(root, path.as_posix())) as text:
+                    first_line = next((line.strip() for line in text if line.strip()), "")
                 row: dict[str, Any] = {"source": path.as_posix(), "first_line": first_line[:DISCOVERY_TITLE_CHARS]}
-                if len(first_line) > DISCOVERY_TITLE_CHARS or (partial and not raw.endswith(("\r", "\n"))):
+                if len(first_line) > DISCOVERY_TITLE_CHARS:
                     row["first_line_truncated"] = True
             except FileNotFoundError:
                 row = {"source": path.as_posix(), "status": "missing"}
@@ -179,13 +177,14 @@ def selection_path(root: Path, host: str, session_id: str | None) -> Path:
 
 def selected_source(binding: Path) -> str | None:
     try:
-        data, oversized = read_bytes(binding)
+        with open_regular(binding) as handle:
+            data = handle.read(MAX_BINDING_BYTES + 1)
     except FileNotFoundError:
         return None
-    if oversized:
+    if len(data) > MAX_BINDING_BYTES:
         raise RecordError("invalid_source", "Session selection exceeds its read budget.")
     try:
-        value = json.loads(decode(data))
+        value = json.loads(data.decode("utf-8"))
     except ValueError as exc:
         raise RecordError("invalid_source", "Unreadable session selection.") from exc
     if not isinstance(value, dict) or not isinstance(value.get("source"), str):
@@ -203,13 +202,18 @@ def plan_excerpt(text: str) -> tuple[str, bool]:
     return text, False
 
 
-def _plan_locations(text: str) -> dict[str, list[int]]:
+def _plan_locations(lines: Iterable[str]) -> dict[str, list[int]]:
     """Optional line hints, never an inference about scope or permission."""
-    lines = re.split(r"\r\n?|\n", text)
-    headings: list[tuple[int, int, str]] = []
+    # Store the last nonblank line before each heading so even a late
+    # section can be located without retaining the intervening body.
+    headings: list[tuple[int, int, str, int]] = []
     fence = ""
-    visible_end = len(lines)
+    last = 0
+    hidden = False
     for number, line in enumerate(lines, 1):
+        if hidden:
+            continue  # Finish decoding the original even after the last safe hint.
+        line = line.rstrip("\r\n")
         marker = re.match(r"^ *(`{3,}|~{3,})(.*)", line)
         if marker:
             token, rest = marker.groups()
@@ -221,18 +225,21 @@ def _plan_locations(text: str) -> dict[str, list[int]]:
             # Do not interpret hidden headings. Already delimited sections
             # before a folded history or comment remain useful locations.
             if re.search(r"<!--|</?details\b", line, re.I):
-                visible_end = number - 1
-                break
+                hidden = True
+                continue
             heading = re.match(r"^ {0,3}(#{1,2})[ \t]+(.+)", line)
             if heading:
-                headings.append((number, len(heading[1]), heading[2].strip()))
+                headings.append((number, len(heading[1]), heading[2].strip(), last))
+        if line.strip():
+            last = number
     if not headings or fence:
         return {}
 
-    def span(start: int, end: int) -> list[int]:
-        while end > start and not lines[end - 1].strip():
-            end -= 1
-        return [start, end]
+    def span(key: str, start: int, after: int, level: int) -> dict[str, list[int]]:
+        for _, depth, _, previous in headings[after:]:
+            if depth <= level:
+                return {key: [start, previous]}
+        return {} if hidden else {key: [start, last]}
 
     # Keep the existing current_lines hint for conventional plans. For every
     # other heading style give the opening range without calling it current.
@@ -241,20 +248,16 @@ def _plan_locations(text: str) -> dict[str, list[int]]:
         r"当前(?:状态|进度|工作|结论)(?:[与和及、]下一步)?|现状", re.I,
     )
     next_step = re.compile(r"next (?:action|step)s?|下一步(?:行动|动作)?", re.I)
-    matches = [i for i, (_, _, label) in enumerate(headings) if current.fullmatch(label)]
+    matches = [i for i, (_, _, label, _) in enumerate(headings) if current.fullmatch(label)]
     if len(matches) == 1:
         i = matches[0]
-        start, level, _ = headings[i]
+        start, level, _, _ = headings[i]
         after = i + 1
         if after < len(headings) and next_step.fullmatch(headings[after][2]):
             after += 1
-        end = next((n - 1 for n, depth, _ in headings[after:] if depth <= level), len(lines))
-        if end <= visible_end:
-            return {"current_lines": span(start, end)}
-        return {}
+        return span("current_lines", start, after, level)
     first = 1 if headings[0][1] == 1 and len(headings) > 1 else 0
-    end = headings[first + 1][0] - 1 if first + 1 < len(headings) else len(lines)
-    return {"opening_lines": span(1, end)} if end <= visible_end else {}
+    return span("opening_lines", 1, first + 1, 2)
 
 
 def restore_plan(root: Path, host: str, session_id: str | None) -> dict[str, Any]:
@@ -263,17 +266,22 @@ def restore_plan(root: Path, host: str, session_id: str | None) -> dict[str, Any
     if source is None:
         return {"status": "unbound"}
     try:
-        data, oversized = read_bytes(checked_path(root, source))
-        text = "" if oversized else decode(data)
+        with open_plan(checked_path(root, source)) as text:
+            preview = text.read(SELECTED_TEXT_CHARS + 1)
+            if len(preview) <= SELECTED_TEXT_CHARS:
+                locations = _plan_locations(io.StringIO(preview, newline=""))
+            else:
+                text.seek(0)
+                locations = _plan_locations(text)
     except FileNotFoundError:
         return {"status": "missing", "source": source}
     except RecordError as exc:
         raise RecordError(exc.status, str(exc), source) from exc
     except OSError as exc:
         raise RecordError("read_failed", str(exc), source) from exc
-    excerpt, omitted = plan_excerpt(text)
+    excerpt, omitted = plan_excerpt(preview)
     return {"status": "selected", "source": source, "excerpt_omitted": omitted,
-            "excerpt": excerpt, "whole_plan": not omitted, **_plan_locations(text)}
+            "excerpt": excerpt, "whole_plan": not omitted, **locations}
 
 
 def change_selection(root: Path, host: str, source: str, operation: str, receipt: dict[str, Any]) -> None:
@@ -290,10 +298,9 @@ def change_selection(root: Path, host: str, source: str, operation: str, receipt
         path = checked_path(root, source)
         if path.parent.parent == root / WORK and path.name in MATERIALS[1:] and (path.parent / MATERIALS[0]).is_file():
             raise RecordError("invalid_source", "Select this task's task_plan.md.")
-        # Check the source using the same descriptor. A large plan still has a valid location.
-        data, oversized = read_bytes(path)
-        if not oversized:
-            decode(data)
+        with open_plan(path) as text:
+            while text.read(io.DEFAULT_BUFFER_SIZE):
+                pass  # Validate UTF-8 before changing the binding.
         if current == source:
             receipt.update(status="selected", publication="not_committed")
             return
