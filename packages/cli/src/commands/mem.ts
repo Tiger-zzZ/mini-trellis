@@ -385,14 +385,25 @@ function reviewText(result: RelatedResult): string[] {
       );
   }
   for (const hit of result.hits) {
-    const reason = [hit.kind, hit.issue].filter(Boolean).join(", ");
+    const reason = [
+      hit.kind,
+      hit.issue,
+      hit.lineageFault !== hit.issue && hit.lineageFault,
+    ]
+      .filter(Boolean)
+      .join(", ");
     const target = hit.target
       ? " → " +
         hit.target +
         (hit.fragment ? "#" + hit.fragment : "") +
         (hit.targetLine ? ":" + hit.targetLine : "")
       : "";
-    lines.push(`[${reason}] ${hit.path}:${hit.line}${target}`);
+    const end =
+      hit.supersededBy && hit.supersededBy !== hit.target
+        ? " → " + hit.supersededBy
+        : "";
+    const more = hit.detailsOmitted ? " (open this line for details)" : "";
+    lines.push(`[${reason}] ${hit.path}:${hit.line}${target}${end}${more}`);
     if (hit.excerpt) lines.push("  " + hit.excerpt);
   }
   return lines;

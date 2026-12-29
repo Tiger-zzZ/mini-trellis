@@ -23,6 +23,79 @@ const note = ".trellis/research/retry.md";
 const catalog = ".trellis/index.md";
 
 describe("related project sources", () => {
+  it("keeps documentation about build outputs discoverable without admitting generated trees", () => {
+    put(".gitignore", ".trellis/\ndocs/build/local.md\n");
+    const files = [".trellis/spec/build/release.md", "docs/build/publish.mdx", "doc/coverage/report.md"];
+    const excluded = ["docs/build/local.md", "dist/report.md", "docs/node_modules/p/README.md"];
+    for (const file of files.concat(excluded)) put(file, "JuniperExport");
+    put("README.md", "[Generated](dist/report.md)");
+    const hits = recallMem({ cwd, query: "JuniperExport" }).hits;
+    expect(hits.map(h => h.path).sort()).toEqual(files.sort());
+    for (const file of files) expect(relatedDocuments({ cwd, path: file }).focus?.status).toBe("checked");
+    for (const file of excluded) expect(relatedDocuments({ cwd, path: file }).focus?.status).toBe("unchecked");
+  });
+
+  it("keeps separate passages under their own headings and pages through later corrections", () => {
+    const file = ".trellis/workspace/lee/journal-1.md";
+    put(file, "## Session 1: Cedar\n\nBlue was 8.\n\n## Session 2: Cedar\n\nBlue is 4.\n");
+    put(rule, "## Cedar\n\n### Published\n\n- Blue is 4\n- Red is 2\n");
+    put(note, [
+      "## Other", "", "- Cedar red", "- Amber blue", "",
+      "| Cedar | red |", "| Amber | blue |", "",
+      "Name | Color", "--- | ---", "Cedar | red", "Amber | blue", "",
+      "[X](https://example.org/cedar/blue)",
+    ].join("\n"));
+    const query = { cwd, query: "Cedar blue", limit: 2 };
+    const first = relatedDocuments(query);
+    expect(first.hits.map(h => h.path).sort()).toEqual([file, rule].sort());
+    expect(first.hits.find(h => h.path === file)?.line).toBe(7);
+    expect(first.next).toBeTruthy();
+    expect(relatedDocuments({ ...query, continuation: first.next }).hits).toEqual([
+      expect.objectContaining({ path: file, line: 3 }),
+    ]);
+  });
+
+  it("checks the final successor separately from a direct reference, even across ownership boundaries", () => {
+    const middle = "docs/interim.md";
+    put(rule, "superseded_by: " + middle + "\n[rollout](../work/rollout/task_plan.md)");
+    put(middle, "superseded_by: " + note);
+    put(plan, "Rollout");
+    const opts = { cwd, path: rule, limit: 1 };
+    expect(relatedDocuments(opts).hits[0]).toMatchObject({ target: middle, lineageFault: "missing-target" });
+    put(note, "Last confirmed rule.");
+    const first = relatedDocuments(opts);
+    expect(first.hits[0]).toMatchObject({ target: middle, supersededBy: note });
+    expect(first.next).toBeTruthy();
+    put(note, "Corrected rule.");
+    expect(relatedDocuments({ ...opts, continuation: first.next }).warnings[0]?.code).toBe("related-page-invalid");
+    put(note, "status: superseded");
+    expect(relatedDocuments(opts).hits[0].lineageFault).toBe("missing-target");
+    put(note, "superseded_by: docs/private.md");
+    put("docs/private.md", "Private handbook");
+    put(".gitignore", "docs/private.md\n");
+    expect(relatedDocuments(opts).hits[0]).toMatchObject({ issue: "unchecked", target: middle });
+    expect(relatedDocuments(opts).hits[0].supersededBy).toBeUndefined();
+  });
+
+  it("keeps a source location and the following rows when a fragment outgrows the page", () => {
+    put(rule, "[long](../research/retry.md#" + "x".repeat(3200) + ")\n[short](../research/retry.md)");
+    put(note, "# Policy");
+    const opts = { cwd, path: rule, limit: 1, includeStatus: true };
+    const page = relatedDocuments(opts);
+    expect(page.hits[0]).toMatchObject({ path: rule, line: 1, detailsOmitted: true });
+    expect(page.next).toBeTruthy();
+    expect(relatedDocuments({ ...opts, continuation: page.next }).hits[0].line).toBe(2);
+  });
+
+  it("compares a named original plan with research even though ordinary recall excludes plans", () => {
+    const text = "Retain the last signed copy during the approval window.";
+    put(note, text);
+    put(plan, "# Delivery\n\n" + text);
+    expect(relatedDocuments({ cwd, path: plan }).hits).toEqual([
+      expect.objectContaining({ path: note, kind: "same-passage", targetLine: 3 }),
+    ]);
+  });
+
   it("locates both ends of a disputed rule and the original plan without indexing tasks for recall", () => {
     put(".gitignore", ".trellis/\ndocs/local.md\n");
     put(rule, "# Payment\n## Signed orders\n4 attempts.\n[Plan](../work/rollout/task_plan.md)");

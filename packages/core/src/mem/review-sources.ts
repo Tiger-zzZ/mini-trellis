@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { linkedPaths, readRegularFile } from "./docs.js";
-import { fencedLines } from "./document-evidence.js";
+import { markdownProse } from "./markdown.js";
 import { frontMatterEnd } from "./lineage.js";
 import { projectEntry } from "./navigation.js";
 import type { MemWarning } from "./types.js";
@@ -65,14 +65,10 @@ export interface Citation {
 
 /** Fenced examples can show either a fictitious link or a complete old rule.
  * Preserve newlines so the evidence always points into the original. */
-export function reviewText(text: string): string {
+export function reviewText(text: string, uncertain?: (line: number) => void): string {
   const end = frontMatterEnd(text);
   if (end) text = text.slice(0, end).replace(/[^\n]/g, "") + text.slice(end);
-  if (!text.includes("```") && !text.includes("~~~") && !text.includes("<!--")) return text;
-  const fenced = fencedLines();
-  return text
-    .replace(/[^\r\n]+/g, (line) => (fenced(line) ? "" : line))
-    .replace(/<!--[\s\S]*?-->/g, (block) => block.replace(/[^\n]/g, " "));
+  return markdownProse(text, uncertain);
 }
 
 export function* citations(root: string, file: string, body: string, focus: string): Generator<Citation> {
@@ -92,11 +88,9 @@ export function* citations(root: string, file: string, body: string, focus: stri
       }
     }
     if (text.includes("](")) {
-      const prose = text.replace(/(`+)[^`\n]*?\1/g, " ");
-      for (const link of linkedPaths(root, base, prose, "review")) {
+      for (const link of linkedPaths(root, base, text, "review")) {
         const target = path.relative(root, link.file).split(path.sep).join("/");
         if (target !== focus && (file !== focus || !/\.mdx?$/i.test(target))) continue;
-        if (link.start > 0 && prose[link.start - 1] === "!") continue;
         yield { kind: catalog ? "catalog" : "link", path: file, line, target, fragment: link.fragment };
       }
     }

@@ -14,6 +14,7 @@ import hashlib
 import os
 import re
 import shlex
+import stat
 import subprocess
 import sys
 
@@ -652,13 +653,26 @@ def _build_compact_current_state(
     return "\n".join(lines)
 
 
+def _runtime_file(path: Path) -> bool:
+    """Runtime paths start at the resolved project root. Never follow aliases to project content."""
+    try:
+        if path.parent.resolve() != path.parent:
+            return False
+        info = path.lstat()
+        return stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+    except FileNotFoundError:
+        return True
+    except (OSError, RuntimeError):
+        return False
+
+
 def _write_runtime_status(trellis_dir: Path, platform: str | None, status: str, output_chars: int = 0, error_category: str | None = None, context_key: str | None = None, content_hash: str | None = None, source: str | None = None) -> None:
     """Write bounded diagnostic metadata; injected text is never persisted."""
     try:
         host = {"claude": "claude-code"}.get(platform or "", platform or "unknown")
         target = trellis_dir / ".runtime" / "hooks" / f"{host}.json"
-        if not target.resolve().is_relative_to(trellis_dir.parent.resolve()):
-            raise OSError("hook diagnostics escape the project")
+        if not trellis_dir.is_dir() or not _runtime_file(target):
+            raise OSError("unsafe hook diagnostic path")
         target.parent.mkdir(parents=True, exist_ok=True)
         payload = {"schema": 1, "platform": host, "last_hook_at": datetime.now(timezone.utc).isoformat(), "last_status": status, "last_output_chars": max(0, int(output_chars))}
         if error_category: payload["last_error_category"] = error_category
@@ -743,7 +757,7 @@ def _main_impl():
     if context_key:
         context_hash = hashlib.sha256(context_key.encode("utf-8")).hexdigest()[:24]
         status_path = context_dir / f"{context_hash}.json"
-    if status_path and not status_path.resolve().is_relative_to(trellis_dir):
+    if status_path and not _runtime_file(status_path):
         status_path = None
     if platform in {"antigravity", "minimax", "trae"}:
         if platform == "antigravity" and hook_input.get("hookEventName") == "PreInvocation":
@@ -756,7 +770,11 @@ def _main_impl():
         from common.recording_lock import recording_lock  # type: ignore[import-not-found]
         # Re-read state under a hook-scoped lock so overlapping invocations
         # deliver once without blocking on journal recording.
-        with recording_lock(project_dir, timeout=5.0, lock_name=f"{platform}-hook.lock"):
+        lock_name = f"{platform}-hook.lock"
+        if not _runtime_file(trellis_dir / ".runtime" / lock_name):
+            _deliver_context(trellis_dir, hook_input, platform, context_key, None)
+            return
+        with recording_lock(project_dir, timeout=5.0, lock_name=lock_name):
             if platform == "trae":
                 _persist_context_key_for_bash(context_key, "TRAE_ENV_FILE")
             _deliver_context(trellis_dir, hook_input, platform, context_key, status_path)
@@ -772,7 +790,7 @@ def _read_context_state(status_path: Path | None) -> dict:
 
 
 def _save_context_state(path: Path | None, state: dict) -> None:
-    if path is None:
+    if path is None or not _runtime_file(path):
         return
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -887,11 +905,11 @@ def _deliver_context(trellis_dir: Path, hook_input: dict, platform: str | None, 
     session_lookup = ""
     output.write("<guidelines>\n")
     output.write(
-        "Before a design, behavior change or project-specific answer, use the relevant entry above "
-        "if you need project knowledge. For remaining gaps use `mini-trellis mem recall <query>`; "
-        "expand missing context with `mini-trellis mem read <ref>`. If still insufficient, try one rewrite "
+        "Use relevant entries for project decisions. Check corrections to docs with "
+        "`mini-trellis mem related <path>` or existing evidence. For gaps use `mini-trellis mem recall <query>` and "
+        "`mini-trellis mem read <ref>`. If needed, try one rewrite "
         "using a term from the project. Stop when the evidence suffices.\n"
-        f"For confirmed project knowledge, use `{remember_command}` or update-spec for a contract, unless asked not to save.\n"
+        f"Use `{remember_command}` or update-spec for confirmed internal knowledge. Edit project docs only for requested or project-authorized changes.\n"
     )
 
     if source == "compact" and platform in {"cursor", "codebuddy", "zcode", "kiro", "minimax", "trae"}:
@@ -899,7 +917,7 @@ def _deliver_context(trellis_dir: Path, hook_input: dict, platform: str | None, 
         output.write(
             f"This SessionStart follows compact. {host} conversation history is not read. "
             "Use `mini-trellis mem recall <query>` then `mini-trellis mem read <ref>` for project notes. "
-            f"Record durable decisions that were not saved yet with `{remember_command}`.\n"
+            "Recheck current scope and finish only missing authorized work.\n"
         )
     elif source == "compact":
         hook_label = (
@@ -921,12 +939,12 @@ def _deliver_context(trellis_dir: Path, hook_input: dict, platform: str | None, 
         output.write(
             f"{session_lookup or generic_lookup}"
             "`mini-trellis mem recall <query> --source history` then `mini-trellis mem read <ref>` for the original turns. "
-            f"Record durable decisions that were not saved yet with `{remember_command}`.\n"
+            "Recheck current scope and finish only missing authorized work.\n"
         )
     output.write("</guidelines>\n\n")
 
     output.write("""<ready>
-Context loaded. Use the project knowledge entries above when relevant. Save confirmed reusable knowledge in its topic. Journal entries are optional.
+Context loaded. Checks are read-only. Journal entries are optional.
 </ready>""")
 
     # Reserve recovery instructions first. Reduce optional sections as units,

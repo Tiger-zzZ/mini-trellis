@@ -87,22 +87,36 @@ export function assertSafeManagedPath(
     ) {
       const realParent = fs.realpathSync(current);
       assertWithinProject(root, realParent);
-      if (options.protectedRoots) {
-        const target = path.relative(root, realParent).split(path.sep)[0];
-        if (!target || options.protectedRoots.has(target.toLowerCase()))
-          throw new Error(
-            `Managed link points into a protected project directory: ${target || "."}`,
-          );
+      // Hosts can share local skill directories. A link must not redirect
+      // installation into project documents or another .trellis role.
+      const target = path.relative(root, realParent);
+      const parts = target.toLowerCase().split(path.sep);
+      if (
+        (options.followLeaf &&
+          (segments[0] === ".trellis" ||
+            !target ||
+            parts.some((part) =>
+              /^(?:docs?|\.trellis|readme.*\.mdx?|agents\.md|claude\.md)$/.test(
+                part,
+              ),
+            ))) ||
+        options.protectedRoots?.has(parts[0])
+      ) {
+        throw new Error(
+          `Managed link points into a protected project directory: ${target || "."}`,
+        );
       }
     }
     if (index === segments.length - 1) {
-      if (
-        options.followLeaf &&
-        !(stat.isSymbolicLink() ? fs.statSync(current) : stat).isFile()
-      ) {
+      if (!options.followLeaf) continue;
+      const destination = stat.isSymbolicLink() ? fs.statSync(current) : stat;
+      if (!destination.isFile()) {
         throw new Error(
           `Managed file destination is not a regular file: ${posixPath}`,
         );
+      }
+      if (destination.nlink > 1) {
+        throw new Error(`Managed file has multiple hard links: ${posixPath}`);
       }
       continue;
     }

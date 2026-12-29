@@ -4,10 +4,31 @@ from __future__ import annotations
 
 import errno
 import os
+import stat
 import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
+
+
+def recording_file(root: Path, path: Path) -> os.stat_result | None:
+    """Inspect an owned state file, including its route through the project."""
+    relative = path.relative_to(root / ".trellis")
+    if ".." in relative.parts:
+        raise OSError("recording path escapes the project workspace")
+    try:
+        parent = path.parent.resolve()
+    except RuntimeError as exc:
+        raise OSError("recording directory has a link cycle") from exc
+    if parent != root.resolve() / ".trellis" / relative.parent:
+        raise OSError("recording directory escapes the project workspace through a link")
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise OSError(f"{path.name} must be a regular file, not a symlink or shared file")
+    return info
 
 
 @contextmanager
@@ -28,8 +49,7 @@ def recording_lock(
         raise OSError("project is not initialized; no recording files were created")
     directory = trellis / ".runtime"
     lock_path = directory / lock_name
-    if not lock_path.resolve().is_relative_to(repo_root.resolve()):
-        raise OSError("recording lock escapes the project")
+    recording_file(repo_root, lock_path)
     directory.mkdir(parents=True, exist_ok=True)
     with lock_path.open("a+b") as handle:
         if os.name == "nt":

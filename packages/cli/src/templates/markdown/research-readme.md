@@ -4,8 +4,8 @@ Start a topic when you can name the future decision it informs, cite evidence an
 
 - Use `.trellis/research/<topic>.md` or a `<topic>/` directory for notes with supporting files. Date individual experiment batches when helpful. Trellis migration can place former task material here.
 - Keep work status, test runs and next steps in the original plan or report. Link to them when they support a reusable conclusion.
-- When a rule becomes a contract, update the owning spec or docs. Keep the research rationale and link to that rule.
+- Link a confirmed contract and keep its rationale here. If project docs own it, edit them only for requested documentation work or project-authorized sync. Keep outstanding differences with a relative Markdown link to the source.
 - Reuse the existing question. To review repeated passages, section sizes and references, run `mini-trellis mem related <project-path>`. Check the evidence and conditions before consolidating.
-- When research finishes, remove its active catalog entry if appropriate. Before moving material to `archive/`, check incoming links and retain the evidence path or repair references. Archived research remains searchable.
+- When research finishes, remove its active catalog entry if appropriate. Prefer retiring in place. Before moving to `archive/`, verify old paths, incoming links and any pending journal retries. Archived research remains searchable.
 
 `README.md` is not a topic.

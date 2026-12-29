@@ -113,23 +113,27 @@ export function listJournal(options: JournalOptions = {}): JournalResult {
       scope.volumesRead++;
       const text = readDocText(root, path.join(root, file), warnings);
       if (text === undefined) continue;
-      const headings = documentSections(text).filter(
-        (s) => s.level === 2 && /^Session\b/.test(s.title ?? ""),
-      );
-      const lines = text.split("\n").length - Number(text.endsWith("\n"));
-      for (let i = headings.length - 1; i >= 0; i--) {
-        const section = headings[i];
+      function uncertain(line: number): void {
+        warnings.push({
+          code: "journal-invalid-session",
+          message: "Check the session boundary at " + file + ":" + line,
+        });
+      }
+      const headings = documentSections(text, uncertain).flatMap(section => {
+        if (section.level !== 2 || !/^Session\b.*:/.test(section.title ?? "")) return [];
         const match = /^Session (\d+):\s*(.*)$/.exec(section.title ?? "");
         if (!match || !Number.isSafeInteger(Number(match[1])) || !Number(match[1])) {
-          warnings.push({
-            code: "journal-invalid-session",
-            message: "Check the session heading at " + file + ":" + section.line,
-          });
-          continue;
+          uncertain(section.line);
+          return [];
         }
-        if (options.session !== undefined && options.session !== Number(match[1])) continue;
+        return [{ section, session: Number(match[1]), name: match[2] }];
+      });
+      const lines = text.split("\n").length - Number(text.endsWith("\n"));
+      for (let i = headings.length - 1; i >= 0; i--) {
+        const { section, session, name } = headings[i];
+        if (options.session !== undefined && options.session !== session) continue;
         if (resume && section.line !== Number(anchor?.[1])) continue;
-        const end = headings[i + 1];
+        const end = headings[i + 1]?.section;
         const position = (): string =>
           volume +
           "." +
@@ -149,10 +153,10 @@ export function listJournal(options: JournalOptions = {}): JournalResult {
         resume = false;
         const header = text.slice(section.bodyStart, section.end);
         const date = /^\*\*Date\*\*:[ \t]*(\d{4}-\d\d-\d\d)[ \t]*\r?$/m.exec(header)?.[1];
-        const title = windowAt(match[2], 0, 0, 180);
+        const title = windowAt(name, 0, 0, 180);
         const hit: JournalEntry = {
           path: file,
-          session: Number(match[1]),
+          session,
           line: section.line,
           endLine: end ? end.line - 1 : lines,
           ...(date ? { date } : {}),

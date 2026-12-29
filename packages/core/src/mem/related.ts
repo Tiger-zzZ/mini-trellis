@@ -1,8 +1,9 @@
 import * as path from "node:path";
 import { anchorLine, documentSections, headingId } from "./document-evidence.js";
-import { indexProse, readRegularFile, resolveProjectRoot, scanDocuments } from "./docs.js";
+import { JOURNAL, indexProse, readRegularFile, resolveProjectRoot, scanDocuments } from "./docs.js";
+import { linkText } from "./markdown.js";
 import { analyzeQuery, excerptAround, normalize, termIndexOf, windowAt } from "./lexical.js";
-import { escapesProject, parseLineageMarks } from "./lineage.js";
+import { escapesProject, followLineage, parseLineageMarks, type ChainEnd } from "./lineage.js";
 import {
   evidencePage,
   fingerprint,
@@ -12,7 +13,7 @@ import {
   type PageOptions,
 } from "./navigation.js";
 import { CATALOG, citations, reviewSources, reviewText, type Citation } from "./review-sources.js";
-import type { DocumentScanOptions, MemWarning } from "./types.js";
+import type { DocumentScanOptions, LineageFault, MemWarning } from "./types.js";
 
 export interface RelatedOptions extends PageOptions, DocumentScanOptions {
   /** Project-relative path. A removed file can still have incoming references. */
@@ -28,6 +29,11 @@ export interface RelatedHit {
   target?: string;
   fragment?: string;
   targetLine?: number;
+  /** The direct citation remains in target, even if a later hop fails. */
+  supersededBy?: string;
+  lineageFault?: LineageFault;
+  /** Inspect the original at path:line for fields that could not fit. */
+  detailsOmitted?: boolean;
   /** Review an unresolved heading manually. It may use a custom renderer. */
   issue?: "missing" | "unchecked" | "check-heading" | "cycle";
   excerpt?: string;
@@ -136,51 +142,73 @@ function reviewTermIndex(text: string, term: string, from = 0): number {
   return -1;
 }
 
-function termMatch(
+// A paragraph may wrap across lines. A new list item or table row starts
+// independent evidence, even when the author omitted blank lines.
+function* blocks(text: string, first: number): Generator<[string, number]> {
+  const lines = text.split("\n");
+  let start = 0;
+  for (let i = 0; i <= lines.length; i++) {
+    const blank = !lines[i]?.trim();
+    const row = lines[i]?.includes("|") && (lines[i - 1]?.includes("|") || lines[i + 1]?.includes("|"));
+    if (!blank && !row && !/^\s*(?:\||(?:[-*+]|\d+[.)])\s)/.test(lines[i])) continue;
+    if (i > start) yield [lines.slice(start, i).join("\n"), first + start];
+    start = blank ? i + 1 : i;
+  }
+}
+
+function* termMatches(
   file: string,
   body: string,
   terms: string[],
   cited: Set<number>,
-): RelatedHit | undefined {
-  const normalized = normalize(body);
+): Generator<RelatedHit> {
+  const prose = linkText(body, "label");
+  const normalized = normalize(prose);
   if (!terms.every((term) => reviewTermIndex(normalized, term) >= 0)) return;
-  for (const match of body.matchAll(/[^\n]+(?:\n(?![ \t]*\r?\n)[^\n]+)*/g)) {
-    const text = normalize(match[0]);
-    if (!terms.every((term) => reviewTermIndex(text, term) >= 0)) continue;
-    const preview = excerptAround(match[0], terms, PREVIEW, reviewTermIndex);
-    const at = match.index + preview.anchorStart;
-    const line = anchorLine(body, { start: 0, line: 1 }, { start: at, end: at });
-    if (cited.has(line)) continue;
-    return {
-      kind: "terms",
-      path: file,
-      line,
-      excerpt: preview.excerpt,
-      excerptTruncated: preview.truncated,
-    };
+  for (const section of documentSections(prose)) {
+    const titles: string[] = [];
+    for (let parent = section.parent; parent; parent = parent.parent) {
+      if (parent.title) titles.push(parent.title);
+    }
+    const context = normalize([section.title, ...titles].join(" "));
+    const needed = terms.filter(term => reviewTermIndex(context, term) < 0);
+    if (section.title && !needed.length && !cited.has(section.line) &&
+        terms.some(term => reviewTermIndex(normalize(section.title ?? ""), term) >= 0)) {
+      const preview = excerptAround(section.title, terms, PREVIEW, reviewTermIndex);
+      yield { kind: "terms", path: file, line: section.line, excerpt: preview.excerpt,
+        excerptTruncated: preview.truncated };
+    }
+    const text = prose.slice(section.bodyStart, section.end);
+    for (const [block, first] of blocks(text, section.line + Number(!!section.title))) {
+      const query = needed.length ? needed : terms;
+      const hay = normalize(block);
+      if (!query.every(term => reviewTermIndex(hay, term) >= 0)) continue;
+      const preview = excerptAround(block, query, PREVIEW, reviewTermIndex);
+      const line = first + block.slice(0, preview.anchorStart).split("\n").length - 1;
+      if (cited.has(line)) continue;
+      yield { kind: "terms", path: file, line, excerpt: preview.excerpt, excerptTruncated: preview.truncated };
+    }
   }
-}
-
-function checkCycle(from: string, successors: Map<string, string>): boolean {
-  const visited = new Set<string>();
-  for (let file: string | undefined = from; file; file = successors.get(file)) {
-    if (visited.has(file)) return true;
-    visited.add(file);
-  }
-  return false;
 }
 
 /** Give each source a place before repeating the same document's evidence.
  * An additional reference still has its own line on a subsequent page. */
 function orderEvidence(rows: RelatedHit[], focus?: string): RelatedHit[] {
   function priority(row: RelatedHit): number {
-    if (row.issue && row.issue !== "unchecked") return 0;
+    if (row.lineageFault || (row.issue && row.issue !== "unchecked")) return 0;
     if (row.kind === "terms") return 5;
     if (row.kind === "same-passage") return 3;
     if (row.path.startsWith(".trellis/workspace/")) return 4;
     return row.path === focus ? 2 : 1;
   }
-  rows.sort((a, b) => priority(a) - priority(b) || a.path.localeCompare(b.path) || a.line - b.line);
+  const volumes = new Intl.Collator("en", { numeric: true });
+  rows.sort((a, b) => {
+    const score = priority(a) - priority(b);
+    if (score) return score;
+    if (JOURNAL.test(a.path) && JOURNAL.test(b.path))
+      return volumes.compare(b.path, a.path) || b.line - a.line;
+    return a.path.localeCompare(b.path) || a.line - b.line;
+  });
   const seen = new Set<string>();
   const first: RelatedHit[] = [];
   const rest: RelatedHit[] = [];
@@ -225,13 +253,15 @@ export function relatedDocuments(options: RelatedOptions): RelatedResult {
   const checked = new Map<string, "document" | "navigation">();
   const links: Citation[] = [];
   const matches: RelatedHit[] = [];
-  const successors = new Map<string, string>();
+  const declarations = new Map<string, ReturnType<typeof parseLineageMarks>>();
   const paragraphs = new Map<string, number>();
   const versions = new Map<string, string>();
 
   function visit(file: string, text: string, kind: "document" | "navigation"): void {
     checked.set(file, kind);
-    const body = reviewText(text);
+    const body = reviewText(text, JOURNAL.test(file) ? line => {
+      warnings.push({ code: "journal-invalid-session", message: "Check the session boundary at " + file + ":" + line });
+    } : undefined);
     const start = links.length;
     if (file === focus) {
       info = describeFocus(file, text);
@@ -243,14 +273,15 @@ export function relatedDocuments(options: RelatedOptions): RelatedResult {
       const mark = kind === "document" && parseLineageMarks(text);
       if (mark && mark.supersededByRaw && mark.supersededByLine) {
         const target = projectPath(mark.supersededByRaw);
-        if (target) successors.set(file, target);
-        if (file === focus || focus === target)
+        if (file === focus || focus === target) {
+          if (target) declarations.set(file, mark);
           links.push({
             kind: "superseded_by",
             path: file,
             line: mark.supersededByLine,
             target: target ?? mark.supersededByRaw,
           });
+        }
       }
       if (file === focus || file === CATALOG || body.includes("](") || body.includes(focus)) {
         for (const link of citations(root, file, body, focus)) {
@@ -267,24 +298,13 @@ export function relatedDocuments(options: RelatedOptions): RelatedResult {
     if (file !== focus && terms.length) {
       const cited = new Set(links.slice(start).map((link) => link.line));
       if (shared) cited.add(shared.line);
-      const match = termMatch(file, body, terms, cited);
-      if (match) matches.push(match);
+      for (const match of termMatches(file, body, terms, cited)) matches.push(match);
     }
     if (file === focus || links.length !== start || matches.length !== before)
       versions.set(file, fingerprint(text));
   }
 
-  const scan = scanDocuments(
-    cwd,
-    options,
-    (doc, text) => {
-      scope.documents++;
-      visit(doc.relPath, text, "document");
-    },
-    focus,
-  );
-  for (const warning of scan.warnings) warnings.push(warning);
-  if (!warnings.some((w) => w.code === "doc-search-incomplete")) {
+  function navigation(): void {
     reviewSources(
       root,
       warnings,
@@ -303,20 +323,54 @@ export function relatedDocuments(options: RelatedOptions): RelatedResult {
       },
     );
   }
+  // Shared prose is compared against the focus as each source arrives.
+  const planFirst = focus?.startsWith(".trellis/work/");
+  if (planFirst) navigation();
+  const scan = scanDocuments(
+    cwd,
+    options,
+    (doc, text) => {
+      scope.documents++;
+      visit(doc.relPath, text, "document");
+    },
+    focus,
+  );
+  for (const warning of scan.warnings) warnings.push(warning);
+  if (!planFirst && !warnings.some(w => w.code === "doc-search-incomplete")) navigation();
 
+  const documents = new Map(scan.docs.map(doc => [doc.relPath, doc]));
+  const endings = new Map<string, ChainEnd>();
   const unavailable = (target: string): "missing" | "unchecked" =>
     projectEntry(root, target) === "missing" ? "missing" : "unchecked";
   if (focus && !info) info = { path: focus, status: unavailable(focus) };
+  // A resolved file outside the scan (for example an ignored second hop)
+  // is unverified. Its absence from this review does not prove it is gone.
+  const unverified = new Set<string>();
+  const sources = {
+    root, unverified,
+    find(file: string) {
+      const doc = documents.get(file);
+      if (!doc) unverified.add(file);
+      return doc;
+    },
+  };
   const headings = new Map<string, ReturnType<typeof anchors>>();
   function verify(link: Citation): RelatedHit {
-    if (
-      link.kind === "superseded_by" &&
-      (!successors.has(link.path) || checked.get(link.target) === "navigation")
-    )
-      return { ...link, issue: "unchecked" };
+    if (link.kind === "superseded_by") {
+      const declaration = declarations.get(link.path);
+      if (!declaration || checked.get(link.target) === "navigation") return { ...link, issue: "unchecked" };
+      if (!checked.has(link.target)) return { ...link, issue: unavailable(link.target) };
+      const lineage = followLineage(
+        declaration, link.path, sources, warnings,
+        (file, body) => versions.set(file, fingerprint(body)), endings,
+      );
+      if (lineage.fault) {
+        const issue = lineage.fault === "cycle" ? "cycle" : lineage.fault === "bounded" ? "unchecked" : undefined;
+        return { ...link, issue, lineageFault: lineage.fault };
+      }
+      return { ...link, supersededBy: lineage.supersededBy };
+    }
     if (!checked.has(link.target)) return { ...link, issue: unavailable(link.target) };
-    if (link.kind === "superseded_by" && checkCycle(link.path, successors))
-      return { ...link, issue: "cycle" };
     if (!link.fragment) return link;
     if (!headings.has(link.target)) {
       const target = link.target;
@@ -350,8 +404,16 @@ export function relatedDocuments(options: RelatedOptions): RelatedResult {
         "Review changed or continuation is invalid. Repeat without --continue.",
       );
   }
-  function* remaining(): Generator<PageItem<RelatedHit>> {
-    for (let i = start; i < rows.length; i++) yield { hit: rows[i], position: () => token(i) };
+  function* remaining(first = rows[start]): Generator<PageItem<RelatedHit>> {
+    for (let i = start; i < rows.length; i++)
+      yield { hit: i === start ? first : rows[i], position: () => token(i) };
   }
-  return evidencePage(remaining(), options, { focus: info, scope, totalHits: rows.length }, warnings);
+  const header = { focus: info, scope, totalHits: rows.length };
+  const page = evidencePage(remaining(), options, header, warnings);
+  if (!page.truncated || page.hits.length) return page;
+  // A long fragment or preview should not hide later citations. Keep an
+  // exact source location and bind the cursor to the full, unabridged row.
+  const { path: file, line, kind, issue, lineageFault } = rows[start];
+  return evidencePage(remaining({ path: file, line, kind, issue, lineageFault, detailsOmitted: true }),
+    options, header, warnings);
 }

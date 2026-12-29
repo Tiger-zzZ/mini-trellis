@@ -20,10 +20,12 @@ import { execFileSync, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
+import { inlineLinks, linkText } from "./markdown.js";
 import { projectEntry } from "./navigation.js";
 import type { DocumentScanOptions, MemWarning } from "./types.js";
 
 const ROOT_README = /^README.*\.md$/i;
+export const JOURNAL = /^\.trellis\/workspace\/[^/]+\/journal-\d+\.md$/i;
 const KNOWLEDGE_PATH = /^\.trellis\/(spec|research|workspace)\//;
 
 const MARKDOWN_EXT = new Set([".md", ".mdx"]);
@@ -31,16 +33,17 @@ const MARKDOWN_EXT = new Set([".md", ".mdx"]);
 /** Directories never descended into, git or not. */
 const EXCLUDED_DIRS = new Set([
   "node_modules",
-  "dist",
-  "build",
-  "coverage",
-  "out",
   ".git",
   ".runtime",
   "__pycache__",
   ".venv",
   "venv",
 ]);
+
+// In an explicit documentation tree these names are also common subjects.
+// Ignore rules still apply to ordinary docs. Keep excluding generated trees
+// reached through a link elsewhere in a project.
+const OUTPUT_DIRS = new Set(["dist", "build", "coverage", "out"]);
 
 /** File names that look like secrets. Never read, even inside `.trellis`. */
 const SECRET_NAMES = /(?:^|.*\.)(?:env|pem|key|crt|p12|pfx|keystore)$/i;
@@ -230,10 +233,12 @@ export function allowedDocPath(root: string, abs: string): string | undefined {
   const knowledge =
     parts[0] === ".trellis" &&
     ["spec", "research", "workspace"].includes(parts[1] ?? "");
+  const documentation = knowledge || parts[0] === "docs" || parts[0] === "doc";
   if (
     parts.some(
       (part, i) =>
         EXCLUDED_DIRS.has(part) ||
+        (!documentation && OUTPUT_DIRS.has(part)) ||
         (part.startsWith(".") && !(knowledge && i === 0)),
     )
   )
@@ -398,19 +403,16 @@ function* walk(
   }
 }
 
-const LINK_RE = /\[[^\]\n]*\]\([ \t]*(?:<([^<>\r\n]+)>|([^<>\s)]+))(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?[ \t]*\)/g;
-
 /** A linked label in a directory is useful for discovery, but is not itself
  * evidence that the directory contains the rule. */
 export function indexProse(text: string): string {
-  return text.replace(LINK_RE, " ");
+  return linkText(text, "index");
 }
 
 /** A link label is readable evidence. Its destination can name a different
  * topic, so keep that path searchable without crediting it to the section. */
 export function visibleProse(text: string): string {
-  if (!text.includes("](")) return text;
-  return text.replace(LINK_RE, link => link.slice(1, link.indexOf("](")));
+  return linkText(text, "offsets");
 }
 
 export interface DocumentLink {
@@ -424,9 +426,10 @@ export interface DocumentLink {
 export function* linkedPaths(
   root: string, file: string, text: string, mode: "discovery" | "review" = "discovery",
 ): Generator<DocumentLink> {
-  for (const match of text.matchAll(LINK_RE)) {
+  for (const { start, end, target: destination } of inlineLinks(text)) {
+    if (text[start - 1] === "!") continue;
     // Split before decoding so a literal %23 in a filename survives.
-    const [targetPath, rawFragment] = (match[1] ?? match[2]).split("#", 2);
+    const [targetPath, rawFragment] = destination.split("#", 2);
     const raw = targetPath.split("?", 1)[0];
     if (!raw && !(mode === "review" && rawFragment)) continue;
     let target: string;
@@ -446,7 +449,7 @@ export function* linkedPaths(
       } catch {
         // An invalid fragment doesn't invalidate the path itself.
       }
-      yield { file: resolved, fragment, start: match.index, end: match.index + match[0].length };
+      yield { file: resolved, fragment, start, end };
     }
   }
 }

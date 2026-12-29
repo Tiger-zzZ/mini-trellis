@@ -5,13 +5,13 @@ description: Create a task with mini (使用 mini 创建任务、建任务), or 
 
 ## Creating or redesigning a plan
 
-Revise a specific plan at its original path, including a plan under `docs/`. For a new mini task, check for an existing plan first. Use mini-trellis-task to track or execute a selected plan. Keep advice-only requests in the conversation.
+Revise an authorized plan at its original path, including a plan under `docs/`. Its references do not grant permission to edit other documents. For a new mini task, check for an existing plan first. Use mini-trellis-task to track or execute a selected plan. Keep advice-only requests in the conversation.
 
 {{FIND_PLANS}}
 
 For a new goal, create `.trellis/work/<MM-DD-goal-slug>/task_plan.md` using the user's local creation date. Link the sources that informed it.
 
-Ground the plan in the affected business operation and module before choosing a route. Reuse evidence already in context. For a gap, follow the relevant `.trellis/index.md` or module spec index to the actual rule, example or decision. Check its version, exceptions and implementation against the task. If needed, use `mini-trellis mem recall "<topic or identifier>"` and expand a relevant ref with `mini-trellis mem read "<ref>"`. Open the cited original when the passage is partial or superseded. Use `--source history` for missing rationale or original wording. Stop once the question is settled.
+Ground the plan in the affected business operation and module before choosing a route. Reuse evidence already in context. For a gap, follow the relevant `.trellis/index.md` or module spec index to the actual rule, example or decision. For a rule in project docs, check linked corrections with `mini-trellis mem related <project-path>` or existing evidence. Check its version, exceptions and implementation against the task. If needed, use `mini-trellis mem recall "<topic or identifier>"` and expand a relevant ref with `mini-trellis mem read "<ref>"`. Open the cited original when the passage is partial or superseded. Use `--source history` for missing rationale or original wording. Stop once the question is settled.
 
 Link the governing passage where it changes the scope, work or acceptance check. If a project rule and current behavior disagree, record the gap to verify. Keep user decisions distinct from discovered facts and proposed changes.
 

@@ -1,4 +1,5 @@
 import { excerptAround, matchTerms, textBoundary, windowAt } from "./lexical.js";
+import { linkText, markdownProse } from "./markdown.js";
 import { visibleProse, type DocumentLink } from "./docs.js";
 
 export interface TextAnchor {
@@ -18,23 +19,14 @@ export interface DocumentSection {
   parent?: DocumentSection;
 }
 
-/** Feed successive lines from one document, including the fence delimiters. */
-export function fencedLines(): (line: string) => boolean {
-  let fence: string | undefined;
-  return (line: string): boolean => {
-    const marker = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)/.exec(line);
-    if (fence) {
-      if (marker?.[1].startsWith(fence) && !marker[2].trim()) fence = undefined;
-      return true;
-    }
-    if (!marker || (marker[1][0] === "`" && marker[2].includes("`"))) return false;
-    fence = marker[1];
-    return true;
-  };
+/** Only direct path or URL queries search hidden link destinations. Keep the
+ * matching representation aligned with original offsets for reference reads. */
+export function searchText(text: string, terms: readonly string[]): string {
+  return terms.every(t => t.includes("/") || /\.mdx?(?:#|$)/.test(t)) ? text : visibleProse(text);
 }
 
 /** A section's own text stops before its first child or next sibling. */
-function* parseSections(text: string): Generator<DocumentSection> {
+function* parseSections(text: string, uncertain?: (line: number) => void): Generator<DocumentSection> {
   let current: DocumentSection = {
     start: 0,
     bodyStart: 0,
@@ -43,12 +35,11 @@ function* parseSections(text: string): Generator<DocumentSection> {
     line: 1,
   };
   yield current;
-  const fenced = fencedLines();
+  const prose = markdownProse(text, uncertain);
   let line = 0;
-  for (const match of text.matchAll(/[^\n]*\n|[^\n]+$/g)) {
+  for (const match of prose.matchAll(/[^\n]*\n|[^\n]+$/g)) {
     line += 1;
     const source = match[0];
-    if (fenced(source)) continue;
     const heading = /^ {0,3}(#{1,6})[ \t]+([^\r\n]+)/.exec(source);
     if (!heading) continue;
     const title = heading[2].replace(/[ \t]+#+[ \t]*$/, "").trim();
@@ -67,12 +58,12 @@ function* parseSections(text: string): Generator<DocumentSection> {
       parent,
     };
     yield current;
-    if (!text.includes("#", current.bodyStart)) return;
+    if (!prose.includes("#", current.bodyStart)) return;
   }
 }
 
-export function documentSections(text: string): DocumentSection[] {
-  return [...parseSections(text)];
+export function documentSections(text: string, uncertain?: (line: number) => void): DocumentSection[] {
+  return [...parseSections(text, uncertain)];
 }
 
 /** Keep the active heading path only. A parent supplies context for its
@@ -130,12 +121,12 @@ export function openingEvidence(
 ): string | undefined {
   if (!section.title || !terms.length) return;
   const preview = text.slice(section.bodyStart, Math.min(section.end, section.bodyStart + EXCERPT_CHARS));
-  const line = preview.trimStart();
+  const line = linkText(preview, "label").trimStart();
   const stop = /[。！？\n]|[.!?](?=\s|$)/u.exec(line);
   if (!stop) return;
   const sentence = line.slice(0, stop.index + 1);
   if (matchTerms(sentence, terms).length !== terms.length) return;
-  return JSON.stringify([section.title, sentence]);
+  return JSON.stringify([linkText(section.title, "label"), sentence]);
 }
 
 export function sectionAt(
@@ -167,7 +158,7 @@ export function anchorLine(
 export function nextJournalSummary(
   sections: readonly DocumentSection[], links: readonly DocumentLink[], primary: TextAnchor,
 ): TextAnchor | undefined {
-  const events = sections.filter(s => s.level === 2 && /^Session \d+\b/.test(s.title ?? ""));
+  const events = sections.filter(s => s.level === 2 && /^Session \d+:/.test(s.title ?? ""));
   const i = events.findIndex(s => s.start > primary.start);
   if (i <= 0) return;
   const next = events[i];
@@ -203,7 +194,7 @@ function rankedSections(
   return sections
     .map((section) => {
       const body = text.slice(section.bodyStart, section.end);
-      const bodyTerms = matchTerms(body, terms).map(({ term }) => term);
+      const bodyTerms = matchTerms(searchText(body, terms), terms).map(({ term }) => term);
       const { own, parent } = headingPath(section, terms, levels);
       const local = new Set([...bodyTerms, ...own]);
       // Only promote a section that completes the query. A full title in
@@ -229,7 +220,7 @@ function rankedSections(
 }
 
 export function headingId(title: string): string {
-  return title.toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, "").replace(/ /g, "-");
+  return linkText(title, "label").toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, "").replace(/ /g, "-");
 }
 
 /** A heading link covers its entire subtree, even though excerpts score
@@ -265,7 +256,7 @@ export function documentAnchors(
 ): [TextAnchor, TextAnchor?] {
   if (!terms.length) return [{ start: 0, end: 0 }];
   if (text.length <= budget || sections.length === 1) {
-    const window = excerptAround(text, terms, budget);
+    const window = excerptAround(searchText(text, terms), terms, budget);
     return [{ start: window.anchorStart, end: window.anchorEnd }];
   }
   const ranked = rankedSections(text, sections, terms);
@@ -303,7 +294,7 @@ export function documentAnchors(
     )[0];
   const anchor = ({ section, terms }: typeof first): TextAnchor => {
     const w = excerptAround(
-      text.slice(section.start, section.end),
+      searchText(text.slice(section.start, section.end), terms),
       terms,
       budget,
     );

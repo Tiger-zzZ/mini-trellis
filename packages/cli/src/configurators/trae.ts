@@ -13,7 +13,7 @@ const TRAE_SKILL_NOTE = `
 
 ## Trae
 
-SessionStart supplies a short project knowledge entry on new sessions. Follow the project instructions and open the relevant catalog entry. Fill gaps with \`mini-trellis mem recall\`, then \`mini-trellis mem read\`. Trae conversation history and compression boundaries are not parsed. After a confirmed decision, use \`/mini-trellis-remember\`.
+SessionStart supplies a short project knowledge entry on new sessions. Follow the project instructions and open the relevant catalog entry. Fill gaps with \`mini-trellis mem recall\`, then \`mini-trellis mem read\`. Trae conversation history and compression boundaries are not parsed. For authorized knowledge updates, use \`/mini-trellis-remember\`.
 `;
 
 /** Trae desktop skills and its startup-only SessionStart contract. */

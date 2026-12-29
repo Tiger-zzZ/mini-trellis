@@ -1,6 +1,6 @@
 /** Order lightweight evidence before generating any document excerpts. */
-import { indexProse, type DiscoveredDoc, type DocumentLink } from "./docs.js";
-import { documentTopic, matchingSections, openingEvidence, type TextAnchor } from "./document-evidence.js";
+import { JOURNAL, indexProse, visibleProse, type DiscoveredDoc, type DocumentLink } from "./docs.js";
+import { documentTopic, matchingSections, openingEvidence, searchText, type TextAnchor } from "./document-evidence.js";
 import { analyzeQuery, hasCjkBigramCoverage, matchTerms } from "./lexical.js";
 import { parseLineageMarks } from "./lineage.js";
 import type { MemSourceKind, RecallHit } from "./types.js";
@@ -42,8 +42,6 @@ export interface Candidate {
   pathCoverage: number;
   explicitPathMatch: boolean;
 }
-
-export const JOURNAL = /^\.trellis\/workspace\/[^/]+\/journal-\d+\.md$/i;
 
 /** Effective notes outrank archived / superseded ones at equal coverage. */
 function inactiveRank(hit: Pick<RecallHit, "status">): number {
@@ -96,7 +94,11 @@ function orderDocBodies(docs: Candidate[]): Candidate[] {
     }
     if (!current) inactive = Math.min(inactive, index);
     if (current && !doc.bodyEvidence) label = Math.min(label, index);
-    if (!doc.bodyEvidence && doc.titleCoverage) title = Math.min(title, index);
+    // An exact topic title with sources can lead to the current rule even
+    // after copied rules have been removed from the body.
+    const citedTopic = doc.titleCoverage === 1 && !ref &&
+      doc.source.kind === "doc" && doc.source.links.length > 0;
+    if (!doc.bodyEvidence && doc.titleCoverage && !citedTopic) title = Math.min(title, index);
     if (ref && !reference.has(doc.coverage)) reference.set(doc.coverage, index);
   });
   if (!moved.size) return docs;
@@ -176,7 +178,8 @@ export function score(
   version: () => string,
 ): Candidate | undefined {
   const { terms, required, tokens } = query;
-  const textTerms = matchTerms(text, terms).map(h => h.term);
+  const search = source.kind === "doc" ? searchText(text, terms) : text;
+  const textTerms = matchTerms(search, terms).map(h => h.term);
   const pathTerms = hit.path ? matchTerms(hit.path, terms).map(h => h.term) : [];
   // A citation can be the only shared vocabulary between two documents.
   // Pure navigation entries are not independent evidence.
@@ -191,15 +194,17 @@ export function score(
     : undefined;
   const heading = topic?.first;
   const title = source.kind === "doc" ? heading?.title ?? hit.title ?? "" : "";
-  const body = heading ? text.slice(0, heading.start) + text.slice(heading.bodyStart) : text;
-  const prose = hit.path && /\/index\.mdx?$/i.test(hit.path) ? indexProse(body) : body;
+  const directory = hit.path && /\/index\.mdx?$/i.test(hit.path);
+  const full = directory ? text : search;
+  const body = heading ? full.slice(0, heading.start) + full.slice(heading.bodyStart) : full;
+  const prose = directory ? indexProse(body) : body;
   const bodyTerms = new Set(source.kind === "doc" && textTerms.length
-    ? (prose === text ? textTerms : matchTerms(prose, terms).map(h => h.term)) : []);
+    ? (prose === search ? textTerms : matchTerms(prose, terms).map(h => h.term)) : []);
   const bodyCoverage = required.filter(term => bodyTerms.has(term)).length;
   const cjkBodyEvidence = bodyTerms.size > 0 && hasCjkBigramCoverage(tokens, bodyTerms);
   const echo = source.kind === "session" && hit.section === "user" && isQueryEcho(text, tokens);
   const mark = source.kind === "doc" ? parseLineageMarks(text) : undefined;
-  const titleCoverage = matchTerms(title, terms).length / terms.length;
+  const titleCoverage = matchTerms(visibleProse(title), terms).length / terms.length;
   return {
     hit: { ...hit, matchedTerms, strength: !echo && coverage === required.length ? "strong" : "weak" },
     source, version: version(), textTerms,

@@ -74,11 +74,13 @@ These are instructions used inside the coding agent, rather than additional `min
 
 | Skill | Use it for |
 | --- | --- |
-| `mini-trellis-remember` | Save a confirmed correction, research finding or project description in its owning document. Add a dated journal only when useful or requested. |
+| `mini-trellis-remember` | Save confirmed corrections and research findings or update a requested project description. Add a dated journal only when useful or requested. |
 | `mini-trellis-plan` | Ground a plan in the project, clarify decisions and define acceptance. |
 | `mini-trellis-task` | Report progress, execute, verify or hand off the original plan. Find plans by goal and review open work without making changes. [Example](using.md#follow-a-plan) |
-| `mini-trellis-update-spec` | Maintain a durable contract and its index. Keep an existing docs contract in place. |
+| `mini-trellis-update-spec` | Maintain a durable contract and its internal navigation. |
 | `mini-trellis-session-insight` | Find project evidence or local history. Organize selected records on request. Check for conflicts, duplicates and broken links without editing. |
+
+Checks are read-only. Remembering or organizing knowledge leaves project docs intact. Edit them for requested documentation work or project-authorized sync. See [working with project documents](writing-notes.md#working-with-project-documents).
 
 ### Finding plans with the installed helper
 

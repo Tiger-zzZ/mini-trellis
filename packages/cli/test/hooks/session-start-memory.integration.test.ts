@@ -11,6 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { ModuleKind, transpileModule } from "typescript";
 
 import { buildSessionContext } from "../../src/templates/opencode/lib/session-utils.js";
+import { writeRuntimeStatus } from "../../src/templates/opencode/lib/runtime-status.js";
 import { buildDoctorReport } from "../../src/commands/doctor.js";
 
 const CLI_ROOT = path.resolve(
@@ -71,6 +72,9 @@ function stampMemorySkeleton(tmp: string): void {
 const CONVERGED_TOPIC = "09-11-pipeline-outage-meter-flow-impact";
 
 function assertMemoryPayload(text: string): void {
+  expect(text).toContain("mini-trellis mem related <path>");
+  expect(text).toContain("Checks are read-only");
+  expect(text).toContain("Edit project docs only for");
   expect(text).toContain("mini-trellis mem recall");
   expect(text).toContain("mini-trellis mem read");
   expect(text).toContain("mini-trellis mem recall <query>");
@@ -213,6 +217,7 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
       const text = hook(host, sessionId, "compact").text;
       assertMemoryPayload(text);
       expect(text).toContain("follows compact");
+      expect(text).toContain("finish only missing authorized work");
       expect(text).toContain(`local session ${sessionId}`);
       expect(text).toContain(
         `mini-trellis mem context ${sessionId} --platform ${host}`,
@@ -300,6 +305,37 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
       buildDoctorReport(tmpDir).checks.find((c) => c.name === "codex-runtime")
         ?.level,
     ).toBe("unknown");
+  });
+
+  it.each([
+    ["hooks", "docs", "codex"],
+    ["context", ".trellis/research", "codex"],
+    ["", "docs", "trae"],
+  ])("keeps startup and compact state out of a linked runtime/%s directory", (leaf, destination, host) => {
+    const source = path.join(tmpDir, ".trellis/.runtime", leaf);
+    const target = path.join(tmpDir, destination);
+    fs.mkdirSync(path.dirname(source), { recursive: true });
+    fs.mkdirSync(target, { recursive: true });
+    fs.symlinkSync(target, source, "junction");
+    const before = fs.readdirSync(target);
+    for (const event of ["startup", "compact"]) {
+      assertMemoryPayload(hook(host, "same", event).text);
+    }
+    writeRuntimeStatus(tmpDir, "ok", 18);
+    expect(fs.readdirSync(target)).toEqual(before);
+  });
+
+  it("leaves shared project files alone when a diagnostic name is already taken", () => {
+    const folder = path.join(tmpDir, ".trellis/.runtime/hooks");
+    fs.mkdirSync(folder, { recursive: true });
+    const original = path.join(tmpDir, "project.json");
+    fs.writeFileSync(original, "{}");
+    for (const name of ["codex", "opencode"]) {
+      fs.linkSync(original, path.join(folder, name + ".json"));
+    }
+    assertMemoryPayload(hook("codex", "initial").text);
+    writeRuntimeStatus(tmpDir, "ok", 18);
+    expect(fs.statSync(original).nlink).toBe(3);
   });
 
   it("keeps startup output constant for 0, 100 and 1000 research topics", () => {

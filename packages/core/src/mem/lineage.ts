@@ -13,8 +13,8 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { allowedDocPath } from "./docs.js";
-import type { LineageFault } from "./types.js";
+import { allowedDocPath, readDocText, type DocSources } from "./docs.js";
+import type { LineageFault, MemWarning } from "./types.js";
 
 export interface DocLineage {
   /** True when the note is marked superseded by a recognized convention. */
@@ -159,7 +159,10 @@ export function parseDocLineage(
   root: string,
   sourceRel?: string,
 ): DocLineage {
-  const mark = parseLineageMarks(text);
+  return resolveMark(parseLineageMarks(text), root, sourceRel);
+}
+
+function resolveMark(mark: RawMark, root: string, sourceRel?: string): DocLineage {
   if (!mark.supersededByRaw) {
     return mark.statusSuperseded
       ? { superseded: true }
@@ -185,4 +188,69 @@ export function parseDocLineage(
     };
   }
   return { superseded: true, supersededBy: successor };
+}
+
+export type ChainEnd = { current: string } | { fault: LineageFault };
+
+/** Cache the end of a verified chain for this query only. For a cycle each
+ * starting note still reports its own direct edge, never a current rule. */
+export function followLineage(
+  declaration: RawMark,
+  rel: string,
+  discovery: DocSources,
+  warnings: MemWarning[],
+  onCurrent: (path: string, body: string) => void,
+  endings?: Map<string, ChainEnd>,
+): DocLineage {
+  const start = resolveMark(declaration, discovery.root, rel);
+  if (start.fault || !start.supersededBy) return start;
+
+  const direct = start.supersededBy;
+  const seen = new Set<string>([rel]);
+  let next = direct;
+  let end: ChainEnd;
+  for (;;) {
+    if (seen.has(next)) {
+      end = { fault: "cycle" };
+      break;
+    }
+    const cached = endings?.get(next);
+    if (cached) {
+      end = cached;
+      break;
+    }
+    const doc = discovery.find(next);
+    if (!doc) {
+      const bounded = discovery.unverified?.has(next) === true;
+      const fault = bounded ? "bounded" : "missing-target";
+      if (next === direct) {
+        return { superseded: bounded || declaration.statusSuperseded, fault };
+      }
+      end = { fault };
+      break;
+    }
+    seen.add(next);
+    const body = readDocText(discovery.root, doc.filePath, warnings);
+    if (body === undefined) {
+      end = { fault: "bounded" };
+      break;
+    }
+    const mark = parseDocLineage(body, discovery.root, next);
+    if (mark.fault || (mark.superseded && !mark.supersededBy)) {
+      end = { fault: mark.fault ?? "missing-target" };
+      break;
+    }
+    if (!mark.supersededBy) {
+      onCurrent(next, body);
+      end = { current: next };
+      break;
+    }
+    next = mark.supersededBy;
+  }
+  if (endings) for (const path of seen) endings.set(path, end);
+  if ("current" in end) return { superseded: true, supersededBy: end.current };
+  return {
+    superseded: true, fault: end.fault,
+    ...(end.fault === "cycle" ? { supersededBy: direct } : {}),
+  };
 }
