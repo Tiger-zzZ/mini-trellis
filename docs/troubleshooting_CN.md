@@ -13,6 +13,7 @@ mini-trellis platforms --json
 | 检查结果 | 下一步 |
 | --- | --- |
 | `legacy-trellis` | 检查 `mini-trellis migrate --dry-run`，按[迁移指南](migration_CN.md)处理。 |
+| `legacy-task-links` | 已归档的任务仍有链接指向旧位置。用 `mini-trellis migrate --dry-run` 预览，再按[已迁项目检查](migration_CN.md#repair)修复。 |
 | `memory-layer` | 检查 `.trellis/` 及其中脚本，在目标项目执行初始化。 |
 | `instructions` | 若 `AGENTS.md` 没有管理块，用 `init` 添加。若标记缺失、重复或顺序错误，先备份文件，再按[升级指南](upgrade_CN.md)手动修复边界。 |
 | 未配置平台 | 用实际使用的 Agent 参数运行 init。 |

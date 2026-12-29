@@ -12,7 +12,7 @@ on:
       - '**/*.py'
       - '.github/workflows/ci.yml'
   pull_request:
-    branches: [main, mini-trellis]
+    branches: [main, mini-trellis, release/0.5.x]
     paths:
       - 'packages/cli/**'
       - 'packages/core/**'

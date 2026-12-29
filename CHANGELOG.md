@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.5.1 — 2026-12-29
+
+- Retire recognized Trellis starter instructions and leftover host entries during migration. Preview and save local edits before replacing files, including custom skills in mixed installations.
+- Keep project knowledge and repair unambiguous references to archived task files. Run `mini-trellis doctor` to find old instructions or broken task links after a previous migration.
+
+[Migration and recovery steps](docs/releases/v0.5.1.md).
+
 ## v0.5.0 — 2026-12-25
 
 - Plan brings the project’s existing decisions into the acceptance criteria. Task finds work by goal, reports progress without changing the selection, and carries scope changes and results back to the original Markdown plan.

@@ -13,8 +13,8 @@
  * layer — see migrate-tasks.ts — because with `task.py` gone nothing reads
  * that tree any more.
  *
- * Memory data is never touched: `.trellis/spec/`, `research/`, and
- * `workspace/` survive as-is. `.trellis/scripts/` IS overwritten, because the
+ * Preserve project knowledge. Retire verified starter templates and repair
+ * references to the task materials we move. `.trellis/scripts/` IS overwritten, because the
  * SessionStart hook and `add_session.py` are read from there.
  */
 
@@ -24,6 +24,7 @@ import chalk from "chalk";
 import inquirer from "inquirer";
 
 import { DIR_NAMES, FILE_NAMES, PATHS } from "../constants/paths.js";
+import { trellisDefaults } from "../constants/trellis-originals.js";
 import { copyTrellisDir } from "../templates/extract.js";
 import { ensureTrellisGitignore } from "../configurators/workflow.js";
 import { configYamlTemplate } from "../templates/trellis/index.js";
@@ -64,6 +65,7 @@ import { AI_TOOLS, type AITool } from "../types/ai-tools.js";
 import {
   hashContent,
   MANIFEST_PATH,
+  readManifest,
   updateManifestForTemplates,
 } from "../utils/managed-manifest.js";
 import { collectTrellisScriptTemplates } from "../templates/extract.js";
@@ -89,10 +91,12 @@ import {
   scrubZCodeConfig,
   zcodeHookReferencesPaths,
 } from "../utils/zcode-config.js";
+import { templateRepairs, applyTemplateRepairs } from "./migrate-templates.js";
 import {
   RESEARCH_REL,
   buildTasksConvergePlan,
   convergeTasks,
+  repairArchivedLinks,
   renderTasksConvergePlan,
   type TasksConvergePlan,
   type TasksDisposition,
@@ -273,15 +277,30 @@ const PRESERVED = [`${PATHS.SPEC}/`, `${RESEARCH_REL}/`, `${PATHS.WORKSPACE}/`];
 
 const LEGACY_ASSET_PATHS = {
   antigravity:
-    /^\.agent\/(?:workflows\/(?:start|finish-work)\.md|skills\/trellis-[a-z0-9-]+\/SKILL\.md)$/,
+    /^\.agent\/(?:workflows\/(?:start|finish-work)\.md|skills\/trellis-[a-z0-9-]+\/(?:SKILL\.md|references\/.+))$/,
   trae: /^\.trae\/(?:commands\/trellis-[a-z0-9-]+\.md|skills\/trellis-[a-z0-9-]+\/.+|agents\/trellis-(?:implement|check|research)\.md|hooks\/inject-(?:workflow-state|shell-session-context)\.py)$/,
 };
 
-/** Names alone do not establish ownership. Remove only unchanged, recorded files. */
-function legacyTrellisAssets(
-  cwd: string,
-  platform: keyof typeof LEGACY_ASSET_PATHS,
-): { path: string; matches: boolean }[] {
+function retainedTraeEntries(root: string, deletions: string[]): boolean {
+  if (!lstatIfPresent(path.join(root, ".trae"))?.isDirectory()) return false;
+  for (const dir of ["commands", "skills", "agents", "hooks"]) {
+    const folder = path.join(root, ".trae", dir);
+    if (!lstatIfPresent(folder)?.isDirectory()) continue;
+    for (const name of fs.readdirSync(folder)) {
+      const rel = path.posix.join(
+        ".trae",
+        dir,
+        name,
+        dir === "skills" ? "SKILL.md" : "",
+      );
+      if (LEGACY_ASSET_PATHS.trae.test(rel) && !deletions.includes(rel))
+        return true;
+    }
+  }
+  return false;
+}
+
+function legacyHashes(cwd: string): Record<string, unknown> {
   try {
     const root = fs.realpathSync(cwd);
     const manifest = assertSafeManagedPath(root, LEGACY_TEMPLATE_HASHES, {
@@ -296,31 +315,40 @@ function legacyTrellisAssets(
       !value.hashes ||
       typeof value.hashes !== "object"
     )
-      return [];
-    const assets: { path: string; matches: boolean }[] = [];
-    for (const [relative, hash] of Object.entries(value.hashes)) {
-      if (
-        !LEGACY_ASSET_PATHS[platform].test(relative) ||
-        typeof hash !== "string" ||
-        !/^[a-f0-9]{64}$/.test(hash)
-      )
-        continue;
-      try {
-        const abs = assertSafeManagedPath(root, relative, { followLeaf: true });
-        if (!fs.lstatSync(abs).isFile()) continue;
-        const text = fs.readFileSync(abs, "utf8");
-        assets.push({
-          path: relative,
-          matches: hashContent(text.replaceAll("\r\n", "\n")) === hash,
-        });
-      } catch {
-        // Missing or linked-out files are outside the migration plan.
-      }
-    }
-    return assets;
+      return {};
+    return value.hashes;
   } catch {
-    return [];
+    return {};
   }
+}
+
+/** Names alone do not establish ownership. Remove only unchanged, recorded files. */
+function legacyTrellisAssets(
+  cwd: string,
+  platform: keyof typeof LEGACY_ASSET_PATHS,
+): { path: string; matches: boolean }[] {
+  const root = fs.realpathSync(cwd);
+  const assets: { path: string; matches: boolean }[] = [];
+  for (const [relative, hash] of Object.entries(legacyHashes(cwd))) {
+    if (
+      !LEGACY_ASSET_PATHS[platform].test(relative) ||
+      typeof hash !== "string" ||
+      !/^[a-f0-9]{64}$/.test(hash)
+    )
+      continue;
+    try {
+      const abs = assertSafeManagedPath(root, relative, { followLeaf: true });
+      if (!fs.lstatSync(abs).isFile()) continue;
+      const text = fs.readFileSync(abs, "utf8");
+      assets.push({
+        path: relative,
+        matches: hashContent(text.replaceAll("\r\n", "\n")) === hash,
+      });
+    } catch {
+      // Missing or linked-out files are outside the migration plan.
+    }
+  }
+  return assets;
 }
 
 export function collectTrellisResidue(cwd: string): string[] {
@@ -626,6 +654,79 @@ function rewriteAgentsMd(cwd: string): void {
   fs.writeFileSync(abs, `${block}\n${rest}`);
 }
 
+// Ownership is unknown for added Skill attachments and for old installations
+// without a manifest. Keep these originals outside all host and recall roots.
+function localEdits(
+  root: string,
+  plan: MigratePlan,
+  overwrites: Map<string, string>,
+): string[] {
+  const legacy = legacyHashes(root);
+  const managed = readManifest(root).files;
+  const edits: string[] = [];
+  function inspect(relative: string): void {
+    const file = assertSafeManagedPath(root, relative);
+    const stat = lstatIfPresent(file);
+    if (!stat) return;
+    if (stat.isDirectory()) {
+      for (const name of fs.readdirSync(file)) inspect(relative + "/" + name);
+      return;
+    }
+    if (!stat.isFile())
+      throw new ManagedAssetConflict(
+        relative,
+        "move this non-regular file before migrating",
+      );
+    if (!managed[relative] && !trellisDefaults[relative] && !legacy[relative]) {
+      edits.push(relative);
+      return;
+    }
+    const current = hashContent(
+      fs.readFileSync(file, "utf8").replaceAll("\r\n", "\n"),
+    );
+    if (managed[relative] === current) return;
+    const original = relative.startsWith(".trellis/")
+      ? trellisDefaults[relative]?.includes(current)
+      : legacy[relative] === current;
+    if (!original) edits.push(relative);
+  }
+  for (const relative of plan.deletions) {
+    if (
+      relative !== LEGACY_TEMPLATE_HASHES &&
+      !relative.startsWith(".agent/") &&
+      !relative.startsWith(".trae/")
+    )
+      inspect(relative);
+  }
+  for (const relative of overwrites.keys()) {
+    if (/\.(py|js|md)$/.test(relative) && !plan.deletions.includes(relative))
+      inspect(relative);
+  }
+  if (plan.rewrites.includes(TRELLIS_CONFIG)) inspect(TRELLIS_CONFIG);
+  if (plan.rewritesAgents && readAgentsBlock(root) === "legacy")
+    inspect(FILE_NAMES.AGENTS);
+  return edits;
+}
+
+function saveLocalEdits(root: string, files: string[]): void {
+  if (!files.length) return;
+  ensureDir(path.join(root, DIR_NAMES.WORKFLOW));
+  const dir = fs.mkdtempSync(
+    path.join(root, DIR_NAMES.WORKFLOW, ".backup-migrate-"),
+  );
+  console.log("Saving local originals under " + path.relative(root, dir));
+  fs.writeFileSync(path.join(dir, ".gitignore"), "*\n");
+  for (const relative of files) {
+    const dest = path.join(dir, relative);
+    ensureDir(path.dirname(dest));
+    fs.copyFileSync(
+      path.join(root, relative),
+      dest,
+      fs.constants.COPYFILE_EXCL,
+    );
+  }
+}
+
 function renderPlan(
   cwd: string,
   plan: MigratePlan,
@@ -652,7 +753,8 @@ function renderPlan(
     console.log();
   }
 
-  console.log(chalk.yellow.bold("Framework files to replace:"));
+  if (plan.rewrites.length)
+    console.log(chalk.yellow.bold("Framework files to replace:"));
   for (const p of plan.rewrites) {
     console.log(
       `  ${chalk.yellow("~")} ${p}  ${chalk.gray(
@@ -662,7 +764,10 @@ function renderPlan(
       )}`,
     );
   }
-  if (!fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW, ".gitignore"))) {
+  if (
+    plan.rewrites.length &&
+    !fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW, ".gitignore"))
+  ) {
     console.log(
       `  ${chalk.green("+")} ${DIR_NAMES.WORKFLOW}/.gitignore  ${chalk.gray("(add missing local-state ignore rules)")}`,
     );
@@ -686,7 +791,7 @@ function renderPlan(
   }
 
   console.log();
-  console.log(chalk.green.bold("Will be kept untouched:"));
+  console.log(chalk.green.bold("Project knowledge to keep:"));
   for (const p of PRESERVED) {
     if (fs.existsSync(path.join(cwd, p.replace(/\/$/, "")))) {
       console.log(`  ${chalk.green("=")} ${p}`);
@@ -705,8 +810,8 @@ function renderPlan(
 function promptContinue(converge: TasksConvergePlan): Promise<boolean> {
   const message =
     converge.tasks.length > 0
-      ? "Delete this Trellis instruction surface and converge its tasks?"
-      : "Delete this Trellis instruction surface?";
+      ? "Apply these changes and migrate the listed tasks?"
+      : "Apply these migration changes?";
   return inquirer
     .prompt<{ proceed: boolean }>([
       {
@@ -768,6 +873,11 @@ async function installMemoryLayer(
   ensureDir(path.join(researchDir, "archive"));
   await writeFile(path.join(researchDir, "README.md"), researchReadmeContent);
 
+  await seedGuides(cwd);
+}
+
+async function seedGuides(cwd: string): Promise<void> {
+  setWriteMode("skip");
   const guidesDir = path.join(cwd, PATHS.SPEC, "guides");
   ensureDir(guidesDir);
   await writeFile(path.join(guidesDir, "index.md"), guidesIndexContent);
@@ -803,24 +913,25 @@ export async function migrate(options: MigrateOptions = {}): Promise<void> {
   }
   const plan = buildMigratePlan(cwd);
   const converge = buildTasksConvergePlan(cwd);
-
-  if (fs.existsSync(path.join(cwd, ".trae")))
+  if (retainedTraeEntries(cwd, plan.deletions))
     console.log(
       chalk.gray(
-        "Keeping .trae/ files outside the deletion list: edited or missing matching Trellis template hashes. " +
-          "Review retained workflow instructions before use.",
+        "Keeping .trae/ files outside the deletion list. Review retained workflow instructions before use.",
       ),
     );
 
-  // A converged project has no Trellis residue left, so the tasks tree on its
-  // own still means there is something to do. `.trellis/.version` alone is not
-  // enough to distinguish an old mini-trellis install from Trellis.
-  if (
-    plan.deletions.length === 0 &&
-    converge.tasks.length === 0 &&
-    plan.reconfigure.length === 0 &&
-    readAgentsBlock(cwd) !== "legacy"
-  ) {
+  // A previous migration can leave just template or link repairs. Do not
+  // reinstall hosts, reset scripts or clear live session state to fix these.
+  const legacy =
+    plan.deletions.length > 0 ||
+    plan.reconfigure.length > 0 ||
+    readAgentsBlock(cwd) === "legacy";
+  const managed = fs.existsSync(path.join(cwd, MANIFEST_PATH));
+  const repairOnly = managed && !legacy;
+  const repairs = templateRepairs(cwd, legacy);
+  const links =
+    managed && !converge.tasks.length ? repairArchivedLinks(cwd) : 0;
+  if (!legacy && !converge.tasks.length && !repairs.length && !links) {
     console.log(
       chalk.gray("No Trellis installation detected — nothing to migrate."),
     );
@@ -842,10 +953,32 @@ export async function migrate(options: MigrateOptions = {}): Promise<void> {
     process.exit(1);
   }
 
+  if (repairOnly) {
+    plan.rewrites = [];
+    plan.dropsVersion = false;
+    plan.rewritesAgents = false;
+  }
   renderPlan(cwd, plan, converge);
+  if (repairs.length) {
+    console.log("Retire original Trellis templates and update spec indexes:");
+    for (const item of repairs)
+      console.log("  " + (item.after === null ? "- " : "~ ") + item.relative);
+  }
+  if (links)
+    console.log(
+      "Repair " + links + " reference(s) to previously archived task material.",
+    );
   const context = resolvePlatformOptions(cwd, plan.reconfigure, options);
   const root = fs.realpathSync(cwd);
-  const templates = collectTrellisScriptTemplates();
+  const templates = repairOnly
+    ? new Map<string, string>()
+    : collectTrellisScriptTemplates();
+  for (const id of plan.reconfigure) {
+    for (const [relative, content] of renderTemplateMap(
+      collectPlatformTemplates(id, context) ?? new Map(),
+    ))
+      templates.set(relative, content);
+  }
   for (const relative of [
     ...templates.keys(),
     TRELLIS_CONFIG,
@@ -857,40 +990,52 @@ export async function migrate(options: MigrateOptions = {}): Promise<void> {
     assertSafeManagedPath(root, relative, { followLeaf: true });
   }
   if (plan.reconfigure.includes("cursor")) {
-    const cursorTemplates = collectPlatformTemplates("cursor", context);
-    for (const relative of cursorTemplates?.keys() ?? []) {
-      assertSafeManagedPath(root, relative, { followLeaf: true });
-    }
     const config = path.join(cwd, CURSOR_HOOKS_CONFIG);
     if (fs.existsSync(config)) {
       const issue = readCursorHooksConfigIssue(config);
       if (issue) throw new ManagedAssetConflict(CURSOR_HOOKS_CONFIG, issue);
     }
   }
-  if (plan.reconfigure.includes("antigravity"))
+  if (plan.rewritesAgents)
     assertSafeManagedPath(root, FILE_NAMES.AGENTS, {
       followLeaf: true,
     });
-  for (const relative of plan.deletions) {
-    if (
-      relative.startsWith(".codebuddy/") ||
-      relative.startsWith(".trae/") ||
-      relative.startsWith(".cursor/") ||
-      relative.startsWith(".opencode/") ||
-      relative.startsWith(".zcode/") ||
-      relative.startsWith(".kiro/") ||
-      relative.startsWith(".factory/")
-    )
-      assertSafeManagedPath(root, relative);
+  for (const relative of plan.deletions) assertSafeManagedPath(root, relative);
+  const edits = localEdits(root, plan, templates);
+  if (edits.length) {
+    console.log(
+      chalk.yellow(
+        "Local or unverified files will be saved under .trellis/.backup-migrate-*/. Review any project rules before removing the copies:",
+      ),
+    );
+    for (const relative of edits) console.log("  " + relative);
+  }
+  const variants = path.join(root, DIR_NAMES.WORKFLOW, "workflows");
+  if (
+    legacy &&
+    lstatIfPresent(variants)?.isDirectory() &&
+    fs.readdirSync(variants).some((p) => p.endsWith(".md"))
+  )
+    console.log(
+      chalk.yellow(
+        "Review project rules in .trellis/workflows/. These files stay on disk but mini does not select workflow variants.",
+      ),
+    );
+  for (const platform of ["antigravity", "trae"] as const) {
+    for (const asset of legacyTrellisAssets(cwd, platform))
+      if (!asset.matches)
+        console.log(
+          chalk.yellow("Review edited workflow kept in place: " + asset.path),
+        );
   }
   if (context.opencodeVersion)
     console.log(`OpenCode plugin protocol: V${context.opencodeVersion}`);
-  console.log(
-    chalk.red.bold(
-      "\n⚠ Deletion is permanent: migrate makes no backup. " +
-        "Commit or copy anything you may want back first.",
-    ),
-  );
+  if (edits.length)
+    console.log(
+      chalk.yellow(
+        "These copies are not a full backup. Check your project backup before continuing.",
+      ),
+    );
   console.log();
 
   if (options.dryRun) {
@@ -939,24 +1084,39 @@ export async function migrate(options: MigrateOptions = {}): Promise<void> {
         `${AI_TOOLS[platform].name} files changed after planning; review migrate --dry-run again`,
       );
   }
+  if (edits.length || !options.yes) {
+    const current = options.yes ? edits : localEdits(root, plan, templates);
+    if (current.some((relative) => !edits.includes(relative)))
+      throw new Error(
+        "Local edits changed after preview. Run migrate --dry-run again.",
+      );
+    saveLocalEdits(root, current);
+  }
+  applyTemplateRepairs(root, repairs);
+  if (links)
+    console.log(
+      "Repaired archived task references: " + repairArchivedLinks(cwd, true),
+    );
+  if (repairOnly) {
+    if (repairs.length) {
+      await seedGuides(cwd);
+      console.log("Updated " + repairs.length + " Trellis template path(s).");
+    }
+    if (!converge.tasks.length) return;
+  }
   // Remove old registrations before the template merge adds new entries.
   const codexUserToml = scrubLegacyHostConfig(cwd, plan.reconfigure);
   // Delete first so the install pass never writes a file this plan removes.
   executePlan(cwd, plan);
-  await installMemoryLayer(cwd, plan.rewrites.includes(TRELLIS_CONFIG));
+  if (!repairOnly)
+    await installMemoryLayer(cwd, plan.rewrites.includes(TRELLIS_CONFIG));
   if (plan.rewritesAgents) rewriteAgentsMd(cwd);
   for (const id of plan.reconfigure) {
     setWriteMode("force");
     await configurePlatform(id, cwd, context);
   }
   restoreCodexUserToml(cwd, codexUserToml);
-  for (const id of plan.reconfigure) {
-    for (const [relative, content] of renderTemplateMap(
-      collectPlatformTemplates(id, context) ?? new Map(),
-    ))
-      templates.set(relative, content);
-  }
-  updateManifestForTemplates(cwd, templates);
+  if (!repairOnly) updateManifestForTemplates(cwd, templates);
 
   const report = convergeTasks(cwd, converge, disposition);
 
@@ -991,9 +1151,7 @@ export async function migrate(options: MigrateOptions = {}): Promise<void> {
     if (report.mentions.keep > 0) {
       console.log(
         chalk.gray(
-          `  ${report.mentions.keep} reference(s) left alone — they point at the ` +
-            "workflow files that left each topic, cannot be resolved uniquely, " +
-            "or are otherwise unsupported.",
+          `  ${report.mentions.keep} reference(s) left unchanged (missing, deleted, ambiguous or unsupported).`,
         ),
       );
     }
@@ -1010,10 +1168,6 @@ export async function migrate(options: MigrateOptions = {}): Promise<void> {
       );
     }
   }
-  console.log(
-    chalk.gray(
-      `Kept: ${PRESERVED.join(", ")}. Review ${PATHS.SPEC}/ for anything the ` +
-        "four-phase workflow left behind.",
-    ),
-  );
+  if (!repairOnly && repairs.length)
+    console.log("Updated " + repairs.length + " Trellis template path(s).");
 }

@@ -17,8 +17,9 @@ import fs from "node:fs";
 import path from "node:path";
 import chalk from "chalk";
 
-import { DIR_NAMES, PATHS } from "../constants/paths.js";
+import { DIR_NAMES, FILE_NAMES, PATHS } from "../constants/paths.js";
 import { ensureDir } from "../utils/file-writer.js";
+import { lstatIfPresent } from "../utils/managed-path-safety.js";
 
 /** The memory-layer inbox converged task directories land in. */
 const RESEARCH_DIR = "research";
@@ -65,7 +66,7 @@ export interface TasksConvergePlan {
   conflicts: string[];
   /** Bytes leaving the topic directories: what the archive/delete choice weighs. */
   evictionBytes: number;
-  /** Repo-relative `.trellis/tasks/` mentions inside the notes that stay put. */
+  /** Task references in live notes, assuming the default Archive choice. */
   mentions: { repoint: number; keep: number };
 }
 
@@ -129,12 +130,26 @@ function markdownUnder(abs: string): string[] {
   for (const entry of readdirSafe(abs)) {
     const child = path.join(abs, entry.name);
     if (entry.isDirectory()) {
+      if (entry.name === DIR_NAMES.ARCHIVE || entry.name === LEGACY_DIR)
+        continue;
       found.push(...markdownUnder(child));
     } else if (entry.isFile() && entry.name.toLowerCase().endsWith(".md")) {
       found.push(child);
     }
   }
   return found;
+}
+
+/** Collect before moving tasks so newly arrived topics are not visited twice. */
+function projectNotes(cwd: string): string[] {
+  const notes: string[] = [];
+  for (const root of [PATHS.SPEC, RESEARCH_REL]) {
+    const abs = path.join(cwd, root);
+    if (lstatIfPresent(abs)?.isDirectory()) notes.push(...markdownUnder(abs));
+  }
+  const index = path.join(cwd, DIR_NAMES.WORKFLOW, "index.md");
+  if (lstatIfPresent(index)?.isFile()) notes.push(index);
+  return notes;
 }
 
 /** Notes a topic keeps in place: its `research/` subtree plus `design.md`. */
@@ -155,21 +170,7 @@ function keptNotes(topicAbs: string): string[] {
  * `opc_memento_s-x/.trellis/tasks/…`), which must survive byte-identical.
  */
 const TASK_MENTION =
-  /(?<![A-Za-z0-9_\-/.])\.trellis\/tasks\/([^\s`)\]"'>|,;:]*)/g;
-
-/**
- * Only mentions of content that stays inside the topic can be repointed. The
- * workflow files leave it, so a pointer at one is better left dangling (and
- * reported) than turned into a second wrong path.
- */
-function staysInTopic(rest: string): boolean {
-  return (
-    rest === "" ||
-    rest === "design.md" ||
-    rest === RESEARCH_DIR ||
-    rest.startsWith(`${RESEARCH_DIR}/`)
-  );
-}
+  /(?<![A-Za-z0-9_\-/.\\])\.trellis\/tasks\/([^\s`)\]"'>|,;:]*)/g;
 
 /** Split a mention into the task name it names and whatever follows. */
 function parseMention(
@@ -188,40 +189,143 @@ function parseMention(
   return null;
 }
 
-function topicLookup(tasks: ConvergeTask[]): {
-  exact: Map<string, string>;
-  unique: Map<string, string | null>;
-} {
-  const exact = new Map<string, string>();
-  const unique = new Map<string, string | null>();
+function updateReferences(
+  cwd: string,
+  tasks: ConvergeTask[],
+  existing: string[],
+  disposition?: TasksDisposition,
+  apply = disposition !== undefined,
+): ConvergeReport["mentions"] {
+  const counts = { repoint: 0, keep: 0 };
+  const exact = new Map<string, ConvergeTask>();
+  const unique = new Map<string, ConvergeTask | null>();
   for (const task of tasks) {
-    exact.set(task.group ? `${task.group}/${task.name}` : task.name, task.dest);
-    unique.set(task.name, unique.has(task.name) ? null : task.dest);
+    exact.set(task.group ? `${task.group}/${task.name}` : task.name, task);
+    unique.set(task.name, unique.has(task.name) ? null : task);
   }
-  return { exact, unique };
+
+  // Preview reads the source tree; execution reads the actual destinations.
+  const topicRoot = (task: ConvergeTask): string =>
+    disposition
+      ? path.join(cwd, task.dest)
+      : path.join(cwd, PATHS.TASKS, task.group, task.name);
+
+  function target(task: ConvergeTask, rest: string): string | undefined {
+    if (!rest) return task.dest;
+    const first = rest.split("/")[0];
+    if (first === LEGACY_DIR) return;
+    const archived = task.evictions.some((e) => e.name === first);
+    if (archived && disposition === "delete") return;
+    if (!archived && !KEPT_FILES.has(first) && !KEPT_DIRS.has(first)) return;
+    const suffix = archived ? `${LEGACY_DIR}/${rest}` : rest;
+    let file = topicRoot(task);
+    const parts = (disposition ? suffix : rest).split("/");
+    for (const [i, part] of parts.entries()) {
+      if (!part || part === "." || part === ".." || /[\\\0]/.test(part)) return;
+      file = path.join(file, part);
+      const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+      if (!stat || stat.isSymbolicLink()) return;
+      if (i < parts.length - 1 && !stat.isDirectory()) return;
+    }
+    return `${task.dest}/${suffix}`;
+  }
+
+  function visit(note: string, task?: ConvergeTask): void {
+    const before = fs.readFileSync(note, "utf-8");
+    let after = before.replace(TASK_MENTION, (match, rawRef: string) => {
+      const ref = rawRef.replace(/[?#].*$|[.,;:]+$/g, "").replace(/\/$/, "");
+      const parsed = parseMention(ref);
+      // A pre-archive path is usable only when the task name is unique.
+      const found =
+        parsed &&
+        (exact.get(parsed.key) ??
+          (parsed.key === parsed.name ? unique.get(parsed.name) : null));
+      const dest = parsed && found && target(found, parsed.rest);
+      if (!dest) {
+        counts.keep++;
+        return match;
+      }
+      counts.repoint++;
+      return dest + rawRef.slice(ref.length);
+    });
+
+    if (task) {
+      // Only inline links from kept notes to this task's former root files move.
+      const up = path
+        .relative(path.dirname(note), topicRoot(task))
+        .split(path.sep)
+        .join("/");
+      const prefix = up ? `${up}/` : "";
+      after = after.replace(
+        /(\]\(<?(?:\.\/)?)((?:\.\.\/)*)([^/\\\s?#)>]+)(?=[\s?#)>])/g,
+        (match, open: string, dirs: string, name: string) => {
+          if (dirs !== prefix || !task.evictions.some((e) => e.name === name))
+            return match;
+          // A user may have added a new document here after migrating.
+          if (disposition && lstatIfPresent(path.join(topicRoot(task), name)))
+            return match;
+          if (!target(task, name)) {
+            counts.keep++;
+            return match;
+          }
+          counts.repoint++;
+          return `${open}${dirs}${LEGACY_DIR}/${name}`;
+        },
+      );
+    }
+    if (apply && after !== before) fs.writeFileSync(note, after);
+  }
+
+  const remaining = new Set(existing);
+  for (const task of tasks) {
+    for (const note of keptNotes(topicRoot(task))) {
+      visit(note, task);
+      remaining.delete(note);
+    }
+  }
+  for (const note of remaining) visit(note);
+  return counts;
 }
 
-function repointMentions(
-  text: string,
-  topics: ReturnType<typeof topicLookup>,
-  counts: { repoint: number; keep: number },
-): string {
-  return text.replace(TASK_MENTION, (match, rawRef: string) => {
-    const ref = rawRef.replace(/[.,;:]+$/, "");
-    const trailing = rawRef.slice(ref.length);
-    const parsed = ref ? parseMention(ref) : null;
-    // Old notes may still use a pre-archive path. Only repair that stale path
-    // when the task name is unique; an exact source path always takes priority.
-    const dest = parsed
-      ? (topics.exact.get(parsed.key) ?? topics.unique.get(parsed.name))
-      : undefined;
-    if (!parsed || !dest || !staysInTopic(parsed.rest)) {
-      counts.keep += 1;
-      return match;
-    }
-    counts.repoint += 1;
-    return `${dest}${parsed.rest ? `/${parsed.rest}` : ""}${trailing}`;
-  });
+/** Older migrations moved the PRD but left its links pointing at the old location. */
+export function repairArchivedLinks(cwd: string, apply = false): number {
+  const root = path.join(cwd, RESEARCH_REL);
+  if (
+    !lstatIfPresent(path.join(cwd, DIR_NAMES.WORKFLOW))?.isDirectory() ||
+    !lstatIfPresent(root)?.isDirectory()
+  )
+    return 0;
+  const oldRoot = path.join(cwd, PATHS.TASKS);
+  const old = lstatIfPresent(oldRoot);
+  if (old && !old.isDirectory()) return 0;
+  const tasks: ConvergeTask[] = [];
+  for (const entry of readdirSafe(root)) {
+    const { name } = entry;
+    if (
+      !entry.isDirectory() ||
+      name.startsWith(".") ||
+      name === DIR_NAMES.ARCHIVE ||
+      name === LEGACY_DIR
+    )
+      continue;
+    const legacy = path.join(root, name, LEGACY_DIR);
+    if (
+      !lstatIfPresent(legacy)?.isDirectory() ||
+      (old && lstatIfPresent(path.join(oldRoot, name)))
+    )
+      continue;
+    const evictions = [FILE_NAMES.TASK_JSON, FILE_NAMES.PRD].flatMap((file) => {
+      const original = lstatIfPresent(path.join(legacy, file));
+      return original?.isFile()
+        ? [{ name: file, dir: false, bytes: original.size }]
+        : [];
+    });
+    if (evictions.length)
+      tasks.push({ name, group: "", dest: topicRel("", name), evictions });
+  }
+  if (!tasks.length) return 0;
+  return updateReferences(cwd, tasks, projectNotes(cwd), "archive", apply)
+    .repoint;
 }
 
 /** `.trellis/research/<name>`, or `.trellis/research/archive/YYYY-MM/<name>`. */
@@ -274,8 +378,6 @@ export function buildTasksConvergePlan(cwd: string): TasksConvergePlan {
     topicRel(a.group, a.name).localeCompare(topicRel(b.group, b.name)),
   );
 
-  const topics = topicLookup(tasks);
-  const mentions = { repoint: 0, keep: 0 };
   const conflicts: string[] = [];
   let evictionBytes = 0;
 
@@ -293,11 +395,13 @@ export function buildTasksConvergePlan(cwd: string): TasksConvergePlan {
         path.posix.join(PATHS.TASKS, task.group, task.name, LEGACY_DIR),
       );
     }
-    for (const note of keptNotes(path.join(tasksRoot, task.group, task.name))) {
-      repointMentions(fs.readFileSync(note, "utf-8"), topics, mentions);
-    }
   }
 
+  const mentions = updateReferences(
+    cwd,
+    tasks,
+    tasks.length ? projectNotes(cwd) : [],
+  );
   return { tasks, conflicts, evictionBytes, mentions };
 }
 
@@ -380,9 +484,8 @@ export function renderTasksConvergePlan(plan: TasksConvergePlan): void {
 
   console.log(
     chalk.gray(
-      `  Repointing ${plan.mentions.repoint} \`.trellis/tasks/\` mention(s) in the notes ` +
-        `that stay; ${plan.mentions.keep} left alone (they point at files that leave ` +
-        "the topic, cannot be resolved uniquely, or are otherwise unsupported).",
+      `  With Archive: ${plan.mentions.repoint} task reference(s) repointed, ` +
+        `${plan.mentions.keep} left unchanged (missing, ambiguous or unsupported).`,
     ),
   );
 }
@@ -394,6 +497,7 @@ export function convergeTasks(
 ): ConvergeReport {
   ensureDir(path.join(cwd, RESEARCH_REL));
 
+  const existing = plan.tasks.length ? projectNotes(cwd) : [];
   let archived = 0;
   let deleted = 0;
   let bytes = 0;
@@ -421,18 +525,7 @@ export function convergeTasks(
     }
   }
 
-  const topics = topicLookup(plan.tasks);
-  const mentions = { repoint: 0, keep: 0 };
-  for (const task of plan.tasks) {
-    for (const note of keptNotes(
-      path.join(cwd, RESEARCH_REL, task.group, task.name),
-    )) {
-      const before = fs.readFileSync(note, "utf-8");
-      const after = repointMentions(before, topics, mentions);
-      if (after !== before) fs.writeFileSync(note, after);
-    }
-  }
-
+  const mentions = updateReferences(cwd, plan.tasks, existing, disposition);
   const pointers = clearSessionTaskPointers(cwd);
 
   const tasksRoot = path.join(cwd, PATHS.TASKS);

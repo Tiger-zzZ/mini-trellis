@@ -16,7 +16,7 @@ import {
   collectPlatformTemplates,
   getConfiguredPlatforms,
 } from "../configurators/index.js";
-import { readManifest } from "../utils/managed-manifest.js";
+import { readManifest, MANIFEST_PATH } from "../utils/managed-manifest.js";
 import {
   MINIMAX_HOOKS_PATH,
   MINIMAX_HOOK_HINT,
@@ -26,6 +26,8 @@ import {
   checkMiniMaxProject,
   miniMaxInstructionIssue,
 } from "../configurators/minimax.js";
+import { repairArchivedLinks } from "./migrate-tasks.js";
+import { templateRepairs } from "./migrate-templates.js";
 import { needsTrellisMigration } from "./migrate.js";
 import { readAgentsBlock } from "../utils/managed-paths.js";
 import { ManagedAssetConflict } from "../utils/managed-path-safety.js";
@@ -290,15 +292,17 @@ export function buildDoctorReport(cwd: string): DoctorReport {
       platforms: [...getConfiguredPlatforms(cwd)],
     };
   }
-  if (needsTrellisMigration(cwd, [], agentsBlock)) {
+  const leftover = templateRepairs(cwd)[0];
+  if (leftover || needsTrellisMigration(cwd, [], agentsBlock)) {
     return {
       ok: false,
       checks: [
         {
           level: "error",
           name: "legacy-trellis",
-          detail:
-            "Trellis workflow detected; run mini-trellis migrate --dry-run",
+          detail: leftover
+            ? `Trellis template remains at ${leftover.relative}. Preview with mini-trellis migrate --dry-run, then run mini-trellis migrate.`
+            : "Trellis workflow detected; run mini-trellis migrate --dry-run",
         },
       ],
       platforms: [...getConfiguredPlatforms(cwd)],
@@ -307,6 +311,18 @@ export function buildDoctorReport(cwd: string): DoctorReport {
   const checks: DoctorCheck[] = [];
   const exists = (relative: string): boolean =>
     fs.existsSync(path.join(cwd, relative));
+  if (
+    exists(MANIFEST_PATH) &&
+    !exists(".trellis/tasks") &&
+    repairArchivedLinks(cwd)
+  ) {
+    checks.push({
+      level: "warn",
+      name: "legacy-task-links",
+      detail:
+        "Broken links to archived Trellis tasks. Preview with mini-trellis migrate --dry-run, then run mini-trellis migrate.",
+    });
+  }
 
   const runtimeStatus = (platform: AITool): RuntimeStatus | null => {
     const file = path.join(

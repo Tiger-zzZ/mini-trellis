@@ -4,7 +4,7 @@ Update the CLI and project integration from the project root. Before changing ma
 
 ## Upgrade the CLI and refresh a project
 
-**Upgrading to 0.5.0 from an RC or a previous stable version?** Select `latest` from the root of an initialized project. An RC follows `rc` when you omit `--tag`. Stable installations follow `latest`. Supply the original `TRELLIS_PYTHON_CMD` during upgrade and refresh if you set it at initialization.
+**Upgrading to 0.5.1 from an RC or a previous stable version?** Select `latest` from the root of an initialized project. An RC follows `rc` when you omit `--tag`. Stable installations follow `latest`. Supply the original `TRELLIS_PYTHON_CMD` during upgrade and refresh if you set it at initialization.
 
 ```bash
 mini-trellis upgrade --tag latest --dry-run
@@ -14,7 +14,7 @@ mini-trellis platforms
 mini-trellis doctor
 ```
 
-To pin this release, replace `latest` with `0.5.0`. [What changed in 0.5.0](releases/v0.5.0.md)
+To pin this release, replace `latest` with `0.5.1`. [What changed in 0.5.1](releases/v0.5.1.md)
 
 From 0.3.8 onward, after npm succeeds, `upgrade` calls the new CLI to refresh the current initialized project. Outside an initialized project it updates only the CLI; run `mini-trellis refresh` separately in other projects. Open a new agent session afterward.
 
@@ -86,7 +86,7 @@ mini-trellis uninstall --dry-run
 mini-trellis uninstall
 ```
 
-Uninstall checks for uncommitted and ignored project material, including Markdown plans elsewhere under `.trellis/`. Clearing a session selection preserves this protection. In 0.5.0-rc.4 and 0.5.0, pressing Enter cancels interactive removal. Type `y` to confirm deletion. Earlier versions may default to deletion, so check the prompt. A scripted `-y` run stops by default when it detects uncommitted project material.
+Uninstall checks for uncommitted and ignored project material, including Markdown plans elsewhere under `.trellis/`. Clearing a session selection preserves this protection. In 0.5.0-rc.4 and later, pressing Enter cancels interactive removal. Type `y` to confirm deletion. Earlier versions may default to deletion, so check the prompt. A scripted `-y` run stops by default when it detects uncommitted project material.
 
 Back up anything you want to keep outside `.trellis/`, including files ignored by Git. To remove only the global CLI and leave the project files in place, use the following command.
 
