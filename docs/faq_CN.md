@@ -68,7 +68,7 @@ CLI 读取本地文件。Markdown 可通过仓库共享，原始对话保留在 
 <a id="从-trellis-迁移时原有项目知识会保留吗"></a>
 ## 迁移已有项目时，哪些知识会保留？
 
-迁移保留项目规范、调研和开发日志。两套集成共用 `.trellis/`，因此迁移会替换原集成，并默认归档旧任务材料。先备份 `.trellis/` 和自定义配置，再用 `mini-trellis migrate --dry-run` 预览变更。具体文件处理见[迁移指南](migration_CN.md)。
+迁移保留项目规范、调研和开发日志。两套集成共用 `.trellis/`，因此迁移会替换原集成，并默认归档旧任务材料。先备份 `.trellis/` 和自定义配置，再用 `mini-trellis migrate --dry-run` 预览变更。如果只在旧工作流或技能里写过业务规则，可以先让助手[整理这些约定](migration_CN.md#preview)。已经迁过的项目仍看到旧指令时，按[迁移后检查](migration_CN.md#repair)处理。
 
 ## 怎样理解评测数字？
 

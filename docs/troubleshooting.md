@@ -13,6 +13,7 @@ mini-trellis platforms --json
 | Finding | Next step |
 | --- | --- |
 | `legacy-trellis` | Review `mini-trellis migrate --dry-run` and the [migration guide](migration.md). |
+| `legacy-task-links` | Some links still point to the old task files. Preview with `mini-trellis migrate --dry-run`, then [repair the links](migration.md#repair). |
 | `memory-layer` | Check `.trellis/` and its scripts; initialize the intended project. |
 | `instructions` | If `AGENTS.md` has no managed block, run `init` to add it. If a marker is missing, duplicated or out of order, back up the file and [repair the boundaries](upgrade.md) first. |
 | No configured platform | Run init with the agent flag you use. |

@@ -28,6 +28,7 @@ import {
 } from "../../src/commands/migrate.js";
 import { buildTasksConvergePlan } from "../../src/commands/migrate-tasks.js";
 import { setWriteMode } from "../../src/utils/file-writer.js";
+import { hashContent } from "../../src/utils/managed-manifest.js";
 import { resetResolvedPythonCommand } from "../../src/configurators/shared.js";
 
 const noop = (): void => undefined;
@@ -254,20 +255,25 @@ describe("migrate", () => {
     const removed = plan.deletions.length + (plan.dropsVersion ? 1 : 0);
     await migrate({ yes: true });
 
-    const output = vi.mocked(console.log).mock.calls.map((c) => String(c[0])).join("\n");
+    const output = vi
+      .mocked(console.log)
+      .mock.calls.map((c) => String(c[0]))
+      .join("\n");
     expect(output).toContain(`Will be deleted (${removed}):`);
     expect(output).toContain(`${removed} Trellis path(s) removed`);
 
     expect(collectTrellisResidue(tmpDir)).toEqual([]);
     expect(exists(tmpDir, ".trellis/.version")).toBe(false);
 
-    // Memory data survives untouched.
+    // Keep project notes and make the new memory guide reachable.
     expect(
       fs.readFileSync(
         path.join(tmpDir, ".trellis/spec/guides/index.md"),
         "utf-8",
       ),
-    ).toBe("# Thinking Guides\n");
+    ).toBe(
+      "# Thinking Guides\n\n- [Mini-Trellis Memory Layer](./mini-memory.md)\n",
+    );
     expect(
       fs.readFileSync(
         path.join(tmpDir, ".trellis/workspace/tester/journal-1.md"),
@@ -286,6 +292,131 @@ describe("migrate", () => {
         .readFileSync(path.join(tmpDir, ".codex/config.toml"), "utf-8")
         .match(/written by mini-trellis/g),
     ).toHaveLength(1);
+  });
+
+  it("saves edited workflow and skill attachments before retiring their entry points", async () => {
+    const files = {
+      ".agents/skills/trellis-check/receipts.md": "Keep invoice IDs.\n",
+      ".trellis/workflow.md": "Check the settlement date.\n",
+      ".trellis/scripts/add_session.py": "# export receipts\n",
+      ".codex/hooks/session-start.py": "# custom hook\n",
+    };
+    for (const [file, text] of Object.entries(files)) plant(tmpDir, file, text);
+    // Adding a second host to Trellis records the edited workflow as current.
+    plant(tmpDir, ".trellis/.template-hashes.json", JSON.stringify({
+      __version: 2,
+      hashes: { ".trellis/workflow.md": hashContent(files[".trellis/workflow.md"]) },
+    }));
+    const saved = () => fs.readdirSync(path.join(tmpDir, ".trellis"))
+      .filter((p) => p.startsWith(".backup-migrate-"));
+    await migrate({ dryRun: true });
+    expect(saved()).toEqual([]);
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining("receipts.md"));
+    await migrate({ yes: true });
+    expect(saved()).toHaveLength(1);
+    for (const [file, text] of Object.entries(files)) {
+      if (file.endsWith(".py"))
+        expect(fs.readFileSync(path.join(tmpDir, file), "utf8")).not.toBe(text);
+      else expect(exists(tmpDir, file)).toBe(false);
+      expect(fs.readFileSync(path.join(tmpDir, ".trellis", saved()[0], file), "utf8")).toBe(text);
+    }
+    await migrate({ yes: true });
+    expect(saved()).toHaveLength(1);
+  });
+
+  it("backs up a customized mini skill when a leftover host triggers reinstallation", async () => {
+    await migrate({ yes: true });
+    const skill = ".agents/skills/mini-trellis-task/SKILL.md";
+    const original = fs.readFileSync(path.join(tmpDir, skill), "utf8");
+    const edited = original + "\nCheck the settlement window.\n";
+    plant(tmpDir, skill, edited);
+    plant(tmpDir, ".cursor/commands/trellis-start.md");
+    await migrate({ dryRun: true });
+    expect(fs.readFileSync(path.join(tmpDir, skill), "utf8")).toBe(edited);
+    await migrate({ yes: true });
+    expect(fs.readFileSync(path.join(tmpDir, skill), "utf8")).toBe(original);
+    const copies = fs.readdirSync(path.join(tmpDir, ".trellis"))
+      .filter((p) => p.startsWith(".backup-migrate-") && exists(tmpDir, path.join(".trellis", p, skill)));
+    expect(copies).toHaveLength(1);
+    expect(fs.readFileSync(path.join(tmpDir, ".trellis", copies[0], skill), "utf8")).toBe(edited);
+  });
+
+  it("repairs an already migrated project without rewriting custom rules or hooks", async () => {
+    await migrate({ yes: true });
+    const topic = ".trellis/research/01-old/design.md";
+    const hook = ".codex/hooks/session-start.py";
+    const spec = ".trellis/spec/backend/error-handling.md";
+    const read = (file: string) => fs.readFileSync(path.join(tmpDir, file), "utf8");
+    // Original from Trellis 0.6.17. The old migration discarded its manifest.
+    const original = `# Error Handling
+
+> How errors are handled in this project.
+
+---
+
+## Overview
+
+<!--
+Document your project's error handling conventions here.
+
+Questions to answer:
+- What error types do you define?
+- How are errors propagated?
+- How are errors logged?
+- How are errors returned to clients?
+-->
+
+(To be filled by the team)
+
+---
+
+## Error Types
+
+<!-- Custom error classes/types -->
+
+(To be filled by the team)
+
+---
+
+## Error Handling Patterns
+
+<!-- Try-catch patterns, error propagation -->
+
+(To be filled by the team)
+
+---
+
+## API Error Responses
+
+<!-- Standard error response format -->
+
+(To be filled by the team)
+
+---
+
+## Common Mistakes
+
+<!-- Error handling mistakes your team has made -->
+
+(To be filled by the team)
+`;
+    plant(tmpDir, spec, original.replaceAll("\n", "\r\n"));
+    plant(tmpDir, hook, "# project hook\n");
+    expect(buildDoctorReport(tmpDir).checks.map(c => c.name)).toContain("legacy-trellis");
+    await migrate({ dryRun: true });
+    expect(exists(tmpDir, spec)).toBe(true);
+    await migrate({ yes: true });
+    expect(exists(tmpDir, spec)).toBe(false);
+    const custom = original + "Retry after settlement.\n";
+    plant(tmpDir, spec, custom);
+    plant(tmpDir, topic, "[Requirement](./prd.md)");
+    expect(buildDoctorReport(tmpDir).checks.map(c => c.name)).toContain("legacy-task-links");
+    expect(read(topic)).toBe("[Requirement](./prd.md)");
+    await migrate({ yes: true });
+    expect(read(topic)).toBe("[Requirement](./legacy/prd.md)");
+    expect(read(spec)).toBe(custom);
+    expect(read(hook)).toBe("# project hook\n");
+    expect(buildDoctorReport(tmpDir).checks.map(c => c.name)).not.toContain("legacy-task-links");
   });
 
   it("replaces Trellis hook config without dropping user settings", async () => {
@@ -836,7 +967,7 @@ describe("migrate", () => {
     ).toBe(true);
   });
 
-  it("repoints repo-relative task mentions, and only those", async () => {
+  it("repoints task references to retained notes and archived requirements", async () => {
     await migrate({ yes: true });
 
     const note = fs.readFileSync(
@@ -846,9 +977,7 @@ describe("migrate", () => {
     // Content that stays inside the topic moves with it.
     expect(note).toContain(".trellis/research/01-old/research/other.md");
     expect(note).not.toContain(".trellis/tasks/01-old/research/other.md");
-    // `prd.md` now sits under legacy/, so the pointer is left dangling rather
-    // than turned into a second wrong path.
-    expect(note).toContain(".trellis/tasks/01-old/prd.md");
+    expect(note).toContain(".trellis/research/01-old/legacy/prd.md");
   });
 
   it("drops the active-task pointer with the tasks tree", async () => {

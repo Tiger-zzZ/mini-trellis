@@ -68,7 +68,7 @@ New installations set `session_auto_commit: false`. Review this setting in older
 <a id="can-i-keep-my-knowledge-when-moving-from-trellis"></a>
 ## Which project files survive migration?
 
-Migration preserves project conventions, research, and development journals. The two integrations share `.trellis/`, so migration replaces the existing integration and archives old task material by default. Back up `.trellis/` and custom configuration, then preview the changes with `mini-trellis migrate --dry-run`. See the [migration guide](migration.md) for file handling.
+Migration preserves project conventions, research, and development journals. The two integrations share `.trellis/`, so migration replaces the existing integration and archives old task material by default. Back up `.trellis/` and custom configuration, then preview the changes with `mini-trellis migrate --dry-run`. If some business rules live only in old workflows or skills, [ask your agent to review them](migration.md#preview). Still seeing Trellis instructions after migration? [Check for old instructions](migration.md#repair).
 
 ## How should I interpret the benchmark numbers?
 

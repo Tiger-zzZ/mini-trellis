@@ -1,6 +1,6 @@
 # Agent setup
 
-This guide covers the integrations in 0.5.0. Codex, Claude Code and Antigravity are the primary maintenance focus. Work on the other integrations follows user feedback.
+This guide covers the integrations in 0.5.1. Codex, Claude Code and Antigravity are the primary maintenance focus. Work on the other integrations follows user feedback.
 
 ## Capabilities
 
