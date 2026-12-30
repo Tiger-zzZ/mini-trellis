@@ -12,6 +12,7 @@ import json
 import os
 import tempfile
 from pathlib import Path
+from typing import Callable
 
 
 JSON_READ_MISSING = "missing"
@@ -117,7 +118,9 @@ def write_json(path: Path, data: dict) -> bool:
     return write_text_atomic(path, json.dumps(data, indent=2, ensure_ascii=False))
 
 
-def write_text_atomic(path: Path, text: str) -> bool:
+def write_text_atomic(
+    path: Path, text: str, *, before_replace: Callable[[], None] | None = None,
+) -> bool:
     """Write text to a file atomically (temp in same dir, then replace).
 
     The same never-truncate-in-place guarantee as :func:`write_json`, for the
@@ -143,6 +146,8 @@ def write_text_atomic(path: Path, text: str) -> bool:
             raise
         with f:
             f.write(text)
+        if before_replace:
+            before_replace()
         os.replace(tmp, path)
         return True
     except OSError:

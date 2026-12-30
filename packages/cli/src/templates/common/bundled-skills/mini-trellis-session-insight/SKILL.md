@@ -28,10 +28,12 @@ Full flags: `mini-trellis mem help`.
 
 ## When not
 
-- The answer is already in the current turn, spec, git log, or open files
+- Current evidence already settles the question, including applicable corrections
 - The user asked not to dig through history
 
 ## Choose the next step
+
+Before applying a project document, even one opened directly, check corrections with `mini-trellis mem related <project-path>` or reuse a current check. Compare any internal differences with today's original. Apply only confirmed changes still in force within their scope. Ignore withdrawn or already incorporated differences. Report gaps if the original or its references cannot be verified.
 
 Match the business object, version and conditions. Follow a module index to the owning rule. A strong match can be a proposal. `relatedTo` identifies a citation to check. Look for `supersededBy` to find a declared replacement.
 
@@ -42,13 +44,15 @@ Match the business object, version and conditions. Follow a module index to the 
 
 ## Check existing knowledge on request
 
-A request to check is read-only. Within the requested scope, follow the catalog or recall hits to the source files. Compare apparently duplicate rules by subject, version and conditions. Check the cited paths and identify decisions or corrections that survive only in a journal. Report the affected paths, what the evidence establishes, any conflict and the part of the requested scope you could not check. Age alone cannot settle a conflict.
+A request to check is read-only. Start with the named source, catalog or recall hit. Use `mini-trellis mem related <project-path>` to follow references in both directions, including the catalog and original plans. For unlinked material add `--query "project terms"`, or start with the query alone and check the relevant paths. Follow `--continue "<next>"` as needed.
 
-When the user requests cleanup, update the owning topic only where the evidence resolves the issue. Preserve unique evidence and historical links before changing what is visible. Use remember for ordinary findings or update-spec for a durable contract, reusing the evidence already read. A check or cleanup that finds no new knowledge needs no extra note or journal.
+Open the cited lines. Compare subject, version, conditions and decision status. Check for corrections that survive only in a journal. To browse original events use `mini-trellis mem journal` (select `--developer <name>` for multiple workspaces). Report the affected paths, conflicts, evidence and gaps in coverage. Age and matching text alone cannot settle a conflict.
+
+For requested cleanup, consolidate only equivalent internal knowledge with matching conditions. Preserve unique evidence and historical links before changing what is visible. Project docs may be authoritative. Change them only for requested documentation work or project-authorized sync. Use remember for ordinary findings or update-spec for a durable contract, reusing the evidence already read. On resume verify current authorization, the owner, affected references and navigation. Finish only missing authorized changes. A check or cleanup that finds no new knowledge needs no extra note or journal.
 
 ## Organize selected history (only on request)
 
-Read [Organize selected history](references/organize-history.md) for this request. Use the selected sessions or supplied Markdown/text, preserve sources and corrections, and update the owning README/docs/spec/research section once using the applicable writing guidance. This request authorizes saving clearly confirmed, applicable knowledge; ask together about material conflicts or missing decisions. No new knowledge means no note or journal entry. Ordinary lookup still requires no write-back.
+Read [Organize selected history](references/organize-history.md) for this request. Use the selected sessions or supplied Markdown/text. Save confirmed, applicable knowledge once in the appropriate internal topic under the writing guidance. Preserve sources and corrections. Ask together about material conflicts or missing decisions. No new knowledge means no note or journal entry. Ordinary lookup still requires no write-back.
 
 ## Evidence and limits
 

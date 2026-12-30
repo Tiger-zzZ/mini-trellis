@@ -19,6 +19,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { listJournal, relatedDocuments } from "mini-trellis-core/mem";
 import { buildDoctorReport } from "../../src/commands/doctor.js";
 
 const TEMPLATE_SCRIPTS = path.resolve(
@@ -341,7 +342,7 @@ import sys
 sys.path.insert(0, '.trellis/scripts')
 import add_session as m
 original = m.write_text_atomic
-m.write_text_atomic = lambda path, text: True if path.name == 'index.md' else original(path, text)
+m.write_text_atomic = lambda path, text, **kw: True if path.name == 'index.md' else original(path, text, **kw)
 sys.exit(m.add_session('verify actual files', auto_commit=False))
 `,
       ],
@@ -387,6 +388,72 @@ sys.exit(m.add_session('verify actual files', auto_commit=False))
     } finally {
       fs.rmSync(outside, { recursive: true, force: true });
     }
+  });
+
+  it("keeps initialization, append and retry inside the developer workspace", () => {
+    const docs = path.join(tmp, "docs");
+    const workspace = path.join(tmp, ".trellis/workspace");
+    const initial = readIndex(tmp);
+    runAddSession(tmp, "pending", ["--no-commit"]);
+    fs.writeFileSync(indexPath(tmp), initial);
+    fs.renameSync(workspace, docs);
+    fs.symlinkSync(docs, workspace, "dir");
+    const before = readJournal(tmp);
+    const init = spawnSync("python3", [
+      ".trellis/scripts/init_developer.py", DEVELOPER,
+    ], { cwd: tmp });
+    expect(init.status).toBe(1);
+    for (const title of ["new", "pending"]) {
+      expect(tryAddSession(tmp, title, ["--no-commit"]).status).toBe(1);
+    }
+    expect(readIndex(tmp)).toBe(initial);
+    expect(readJournal(tmp)).toBe(before);
+    fs.unlinkSync(workspace);
+    fs.renameSync(docs, workspace);
+    runAddSession(tmp, "pending", ["--no-commit"]);
+    expect(readJournal(tmp)).toBe(before);
+    expect(readIndex(tmp)).toContain("| pending |");
+  });
+
+  it("does not create files through a project-local runtime alias", () => {
+    const docs = path.join(tmp, "docs");
+    fs.mkdirSync(docs);
+    fs.symlinkSync(docs, path.join(tmp, ".trellis/.runtime"), "dir");
+    const result = tryAddSession(tmp, "keep separate", ["--no-commit"]);
+    expect(result.status).toBe(1);
+    expect(fs.readdirSync(docs)).toEqual([]);
+    expect(sessionNumbers(tmp)).toEqual([]);
+  });
+
+  it("preserves a volume shared with another file", () => {
+    const other = path.join(tmp, "shared.md");
+    fs.linkSync(journalPath(tmp), other);
+    expect(tryAddSession(tmp, "aliased", ["--no-commit"]).status).toBe(1);
+    expect(readJournal(tmp)).toBe(fs.readFileSync(other, "utf8"));
+    expect(fs.statSync(other).nlink).toBe(2);
+  });
+
+  it("preserves a concurrent index edit and resumes only the missing row", () => {
+    const changed = readIndex(tmp) + "\nManual note.\n";
+    const result = spawnSync("python3", ["-c", `
+import sys
+sys.path.insert(0, '.trellis/scripts')
+import add_session as m
+original = m.write_text_atomic
+def edit(path, text, **kw):
+    if path.name == 'index.md':
+        with path.open('a', encoding='utf8') as file:
+            file.write('\\nManual note.\\n')
+    return original(path, text, **kw)
+m.write_text_atomic = edit
+sys.exit(m.add_session('concurrent edit', auto_commit=False, branch='main'))
+`], { cwd: tmp, encoding: "utf8" });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("changed during recording");
+    expect(readIndex(tmp)).toBe(changed);
+    runAddSession(tmp, "concurrent edit", ["--no-commit"]);
+    expect(sessionNumbers(tmp)).toEqual([1]);
+    expect(readIndex(tmp)).toContain("Manual note.");
   });
 
   it.each(["index.md", "journal-1.md"])("does not read or replace a symlinked %s", (name) => {
@@ -470,12 +537,12 @@ import add_session as m
 ready = threading.Event()
 release = threading.Event()
 original = m.write_text_atomic
-def paused(path, text):
+def paused(path, text, **kw):
     if path.name.startswith('journal-'):
         ready.set()
         if not release.wait(10):
             raise RuntimeError('writer coordination timed out')
-    return original(path, text)
+    return original(path, text, **kw)
 m.write_text_atomic = paused
 outcomes = []
 t = threading.Thread(target=lambda: outcomes.append(m.add_session('writer A', auto_commit=${commit ? "True" : "False"}, branch='main', idempotency_key=${commit ? "'overlap'" : "None"})))
@@ -785,6 +852,32 @@ print('OUTCOMES=' + json.dumps([outcomes, b.returncode, stderr]))
     expect(retry.stderr).toContain("[RESUME]");
     expect(readJournal(tmp, 2)).toBe(journal);
     expect(fs.existsSync(journalPath(tmp, 3))).toBe(false);
+  });
+
+  it("keeps a partial record intact while its project topic is unavailable", () => {
+    const topic = "docs/[v2] policy.md";
+    const file = path.join(tmp, topic);
+    fs.mkdirSync(path.dirname(file));
+    fs.writeFileSync(file, "Version two policy.\n");
+    const initial = readIndex(tmp);
+    const args = ["--no-commit", "--topic", topic];
+    runAddSession(tmp, "update", args);
+    const recorded = readJournal(tmp);
+    expect(recorded).toContain("](../../../docs/%5Bv2%5D%20policy.md)");
+    fs.writeFileSync(indexPath(tmp), initial);
+    fs.renameSync(file, file + ".moved");
+    const missing = tryAddSession(tmp, "update", args);
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain("earlier journal entry");
+    expect(fs.existsSync(file)).toBe(false);
+    expect(readIndex(tmp)).toBe(initial);
+    fs.renameSync(file + ".moved", file);
+    runAddSession(tmp, "update", args);
+    expect(readJournal(tmp)).toBe(recorded);
+    expect(readIndex(tmp)).toContain("| update |");
+    expect(relatedDocuments({ cwd: tmp, path: topic }).hits).toContainEqual(
+      expect.objectContaining({ path: `.trellis/workspace/${DEVELOPER}/journal-1.md`, target: topic }),
+    );
   });
 
   it("keeps concurrent diagnostic updates atomic and bounded", () => {
@@ -1702,6 +1795,60 @@ describe.skipIf(!hasPython())("add_session.py session numbering", () => {
     runAddSession(tmp, "second");
 
     expect(sessionNumbers(tmp)).toEqual([1, 2]);
+  });
+
+  it("does not count examples in a retry or a committed branch", () => {
+    const summary = [
+      "Transcript", "```md", "## Session 52: Example",
+      "<!-- trellis-session: v=3 fp=0123456789abcdef -->", "",
+      "**Date**: 2026-12-01", "**Task**: Example", "```",
+      "<!--", "## Session 55: Comment", "-->", "Done",
+    ].join("\n");
+    runAddSession(tmp, "example", ["--summary", summary, "--no-commit"]);
+    runAddSession(tmp, "example", ["--summary", summary]);
+    runAddSession(tmp, "after example", ["--no-commit"]);
+    expect(readIndex(tmp)).toContain("**Total Sessions**: 2");
+    expect(readJournal(tmp)).toContain("## Session 2: after example");
+  });
+
+  it("leaves a journal sample outside the recorder and its commit", () => {
+    const sample = path.join(path.dirname(journalPath(tmp)), "journal-sample-99.md");
+    const text = "## Session 85: Example only\n";
+    fs.writeFileSync(sample, text);
+    runAddSession(tmp, "first");
+    expect(readJournal(tmp)).toContain("## Session 1: first");
+    expect(fs.readFileSync(sample, "utf8")).toBe(text);
+    expect(readIndex(tmp)).not.toContain("journal-sample");
+    expect(git(tmp, "ls-files", "--", sample)).toBe("");
+  });
+
+  it.each(["```log", "~~~", "<!--"])("resumes after a broken %s in the previous record", marker => {
+    const args = ["--no-commit", "--summary", marker + "\n## Session 99: Sample"];
+    runAddSession(tmp, "paste", args);
+    const first = readJournal(tmp);
+    const next = ["--no-commit", "--summary", "Updated\n```\n{}\n```"];
+    runAddSession(tmp, "revised", next);
+    runAddSession(tmp, "revised", next);
+    runAddSession(tmp, "paste", args);
+    expect(readIndex(tmp)).toContain("**Total Sessions**: 2");
+    expect(readJournal(tmp).startsWith(first)).toBe(true);
+    expect(readJournal(tmp)).toContain("## Session 2: revised");
+    expect(countMarkers(tmp)).toBe(2);
+    const page = listJournal({ cwd: tmp });
+    expect(page.hits.map(entry => entry.session)).toEqual([2, 1]);
+    expect(page.incomplete).toBe(false);
+  });
+
+  it("recognizes a later recorder header in a legacy unfinished fence", () => {
+    const previous = "## Session 7: Legacy\n```log\n## Session 93: Example\n";
+    fs.appendFileSync(journalPath(tmp), previous);
+    const next = ["--no-commit", "--summary", "Updated\n```json\n{}\n```"];
+    runAddSession(tmp, "revised", next);
+    runAddSession(tmp, "revised", next);
+    expect(readJournal(tmp)).toContain(previous + "\n\n## Session 8: revised");
+    expect(readIndex(tmp)).toContain("**Total Sessions**: 8");
+    expect(countMarkers(tmp)).toBe(1);
+    expect(listJournal({ cwd: tmp, session: 8 }).hits).toMatchObject([{ title: "revised" }]);
   });
 });
 

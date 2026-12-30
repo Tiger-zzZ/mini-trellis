@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import sys
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
+from .recording_lock import recording_file
 from .paths import (
     DEVELOPER_HINT,
     DIR_WORKFLOW,
@@ -21,6 +22,7 @@ from .paths import (
     DIR_TASKS,
     FILE_DEVELOPER,
     FILE_JOURNAL_PREFIX,
+    journal_volumes,
     get_repo_root,
     get_developer,
     check_developer,
@@ -30,6 +32,19 @@ from .paths import (
 # =============================================================================
 # Developer Initialization
 # =============================================================================
+
+def recording_workspace(root: Path, name: str) -> Path:
+    """Validate the workspace before creating or reading any recording state."""
+    if (not name or name in (".", "..") or PureWindowsPath(name).name != name
+            or any(c in name for c in "\r\n\x00")):
+        raise ValueError("Developer name must be one workspace directory name")
+    workspace = root / DIR_WORKFLOW / DIR_WORKSPACE / name
+    recording_file(root, root / DIR_WORKFLOW / FILE_DEVELOPER)
+    recording_file(root, workspace / "index.md")
+    for journal in journal_volumes(workspace):
+        recording_file(root, journal)
+    return workspace
+
 
 def init_developer(name: str, repo_root: Path | None = None) -> bool:
     """Initialize developer.
@@ -54,12 +69,11 @@ def init_developer(name: str, repo_root: Path | None = None) -> bool:
         repo_root = get_repo_root()
 
     dev_file = repo_root / DIR_WORKFLOW / FILE_DEVELOPER
-    workspace_dir = repo_root / DIR_WORKFLOW / DIR_WORKSPACE / name
-
     # Create workspace directory structure
     try:
+        workspace_dir = recording_workspace(repo_root, name)
         workspace_dir.mkdir(parents=True, exist_ok=True)
-    except (OSError, IOError) as e:
+    except (OSError, ValueError) as e:
         print(f"Error: Failed to create workspace directory: {e}", file=sys.stderr)
         return False
 
@@ -76,7 +90,9 @@ def init_developer(name: str, repo_root: Path | None = None) -> bool:
 
 """
         try:
-            journal_file.write_text(journal_content, encoding="utf-8")
+            recording_file(repo_root, journal_file)
+            with journal_file.open("x", encoding="utf-8") as stream:
+                stream.write(journal_content)
         except (OSError, IOError) as e:
             print(f"Error: Failed to create journal file: {e}", file=sys.stderr)
             return False
@@ -87,6 +103,8 @@ def init_developer(name: str, repo_root: Path | None = None) -> bool:
         index_content = f"""# Workspace Index - {name}
 
 > Journal tracking for AI development sessions.
+
+Browse recent events with `mini-trellis mem journal --developer <name>`. Add `--continue "<next>"` for earlier entries.
 
 ---
 
@@ -126,7 +144,9 @@ def init_developer(name: str, repo_root: Path | None = None) -> bool:
 - Use `add_session.py` to record sessions
 """
         try:
-            index_file.write_text(index_content, encoding="utf-8")
+            recording_file(repo_root, index_file)
+            with index_file.open("x", encoding="utf-8") as stream:
+                stream.write(index_content)
         except (OSError, IOError) as e:
             print(f"Error: Failed to create index.md: {e}", file=sys.stderr)
             return False
@@ -134,10 +154,9 @@ def init_developer(name: str, repo_root: Path | None = None) -> bool:
     # Publish a new identity only after its journal and index are ready to use.
     if not dev_file.exists():
         try:
-            dev_file.write_text(
-                f"name={name}\ninitialized_at={datetime.now().isoformat()}\n",
-                encoding="utf-8",
-            )
+            recording_file(repo_root, dev_file)
+            with dev_file.open("x", encoding="utf-8") as stream:
+                stream.write(f"name={name}\ninitialized_at={datetime.now().isoformat()}\n")
         except OSError as e:
             print(f"Error: Failed to create .developer file: {e}", file=sys.stderr)
             return False

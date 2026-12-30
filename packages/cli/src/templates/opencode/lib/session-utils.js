@@ -257,15 +257,15 @@ mini-trellis SessionStart context. Orient from journal, spec, and research.
 
   parts.push("<guidelines>")
   parts.push(
-    "Before a design, behavior change or project-specific answer, open the relevant entry if you need project knowledge. " +
+    "Use relevant entries for project decisions. Check corrections to docs with `mini-trellis mem related <path>` or existing evidence. " +
     "For remaining gaps use `mini-trellis mem recall <query>`. Expand missing context with `mini-trellis mem read <ref>`. " +
-    "If needed, try one rewrite using a term from the project. Stop when the evidence suffices. For confirmed project knowledge, use `/mini-trellis:remember` or update-spec for a contract, unless asked not to save."
+    "If needed, try one rewrite using a term from the project. Stop when the evidence suffices. For confirmed internal knowledge, use `/mini-trellis:remember` or update-spec. Checks are read-only. Edit project docs only for requested or project-authorized changes."
   )
 
   parts.push("</guidelines>")
 
   parts.push(`<ready>
-Context loaded. Use journal, spec, research, and \`mini-trellis mem\` on demand. Save confirmed reusable knowledge in its topic. Journal entries are optional.
+Context loaded. Journal entries are optional.
 </ready>`)
 
   let context = parts.join("\n\n")

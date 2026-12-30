@@ -37,6 +37,7 @@ FILE_DEVELOPER = ".developer"
 FILE_CURRENT_TASK = ".current-task"
 FILE_TASK_JSON = "task.json"
 FILE_JOURNAL_PREFIX = "journal-"
+JOURNAL_NAME = re.compile(rf"{FILE_JOURNAL_PREFIX}([1-9][0-9]*)\.md")
 
 # Environment override for the developer identity, ahead of the .developer file.
 ENV_DEVELOPER = "TRELLIS_DEVELOPER"
@@ -203,6 +204,12 @@ def get_workspace_dir(repo_root: Path | None = None) -> Path | None:
 # Journal File
 # =============================================================================
 
+def journal_volumes(workspace: Path) -> list[Path]:
+    """Use only the numbered volumes recognized by the journal reader."""
+    return [path for path in workspace.glob(f"{FILE_JOURNAL_PREFIX}*.md")
+            if JOURNAL_NAME.fullmatch(path.name)]
+
+
 def get_active_journal_file(repo_root: Path | None = None) -> Path | None:
     """Get the current active journal file.
 
@@ -222,18 +229,14 @@ def get_active_journal_file(repo_root: Path | None = None) -> Path | None:
     latest: Path | None = None
     highest = 0
 
-    for f in workspace_dir.glob(f"{FILE_JOURNAL_PREFIX}*.md"):
+    for f in journal_volumes(workspace_dir):
         if not f.is_file():
             continue
 
-        # Extract number from filename
-        name = f.stem  # e.g., "journal-1"
-        match = re.search(r"(\d+)$", name)
-        if match:
-            num = int(match.group(1))
-            if num > highest:
-                highest = num
-                latest = f
+        num = int(f.stem[len(FILE_JOURNAL_PREFIX):])
+        if num > highest:
+            highest = num
+            latest = f
 
     return latest
 

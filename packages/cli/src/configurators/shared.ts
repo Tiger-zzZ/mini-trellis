@@ -311,7 +311,7 @@ const SKILL_DESCRIPTIONS: Record<string, string> = {
   remember:
     "Save confirmed decisions and reusable findings in the owning topic. Use for ordinary corrections, project descriptions from current code, and requested or useful dated handoffs.",
   "update-spec":
-    "Maintain durable project contracts, promote an agreed rule into spec and update its index. Edit an existing README or docs section in place when it owns the contract.",
+    "Maintain durable project contracts, promote an agreed rule into spec and update its index. Check project-owned sources for applicable conditions and confirmed differences.",
 };
 
 /**
@@ -339,7 +339,7 @@ export function wrapWithSkillFrontmatter(
  */
 const COMMAND_DESCRIPTIONS: Record<string, string> = {
   remember:
-    "Save confirmed decisions or rejected approaches, update the existing project description or topic, and optionally record a dated handoff.",
+    "Save confirmed decisions or rejected approaches, handle requested documentation work and record dated handoffs when needed.",
 };
 
 /** Wrap resolved command content with YAML frontmatter (name + description). */

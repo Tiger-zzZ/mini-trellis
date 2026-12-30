@@ -8,6 +8,8 @@ Use `recall` for project knowledge and `read` for missing context. Full command 
 | ------ | ------ |
 | `recall <query>` | Search project Markdown by default. Returns source-linked excerpts; default `3` hits. |
 | `read <ref...>` | Expand one or more refs copied from recall, sharing one output budget. |
+| `related [path]` | Check one project's references to and from a project-relative path, including original plans. Supply a path or `--query "terms"` or both. |
+| `journal` | Browse recent events across journal volumes. Open the given path and lines for the original. |
 | `list` | List sessions. Default when none is given. |
 | `search <keyword>` | Find sessions whose contents match a keyword. |
 | `context <session-id>` | Top-N hit turns plus surrounding context. Pair with `--grep`. |
@@ -25,13 +27,16 @@ Use `recall` for project knowledge and `read` for missing context. Full command 
 | `--since YYYY-MM-DD` | list / search / context / extract / projects | Inclusive lower date bound. |
 | `--until YYYY-MM-DD` | list / search / context / extract / projects | Inclusive upper date bound. |
 | `--global` | list / search / context / extract | Include all projects' conversations, only for explicit cross-project requests. Not supported by `recall`. |
-| `--cwd <path>` | recall / read / list / search / context / extract | Select a project. Default is the current project. |
-| `--limit N` | recall / list / search / projects | Result limit. Defaults: recall `3`, list/search `50`, projects `30`. |
+| `--cwd <path>` | recall / read / related / journal / list / search / context / extract | Select a project. Default is the current project. |
+| `--limit N` | recall / related / journal / list / search / projects | Result limit. Defaults: recall `3`, related/journal `10`, list/search `50`, projects `30`. |
+| `--query "terms"` | related | Find paragraphs with all terms. Check the original before treating a match as a dependency. |
+| `--developer <name>` | journal | Select a workspace when several exist. |
+| `--volume N`, `--session N` | journal | Select a volume, a numbered entry or both. |
 | `--grep KW` | extract / context | Filter turns by keyword. |
 | `--turns N` | context | Hit turns to return. Default `3`. |
 | `--around N` | context | Surrounding turns per hit. Default `1`. |
-| `--max-chars N` | recall / read / context | Character budget. Defaults: recall stdout `3000`, read stdout `4000`, context text `6000`. |
-| `--continue <next>` | recall / read | Same query and scope for more hits, or one document ref for unread passages. Use the top-level `next` for recall and `reads[i].next` with its ref for read. |
+| `--max-chars N` | recall / read / related / journal / context | Character budget. Defaults: recall/related/journal stdout `3000`, read stdout `4000`, context text `6000`. |
+| `--continue <next>` | recall / read / related / journal | Repeat with the same query and scope and the top-level `next`. For read, use one ref with its own `reads[i].next`. |
 | `--successor` | read | Follow a verified replacement. Continue with the returned new ref. |
 | `--include-children` | search / context | Merge OpenCode, Droid, or Antigravity sub-agent sessions into parent. |
 | `--json` | all | Machine-readable JSON. |
@@ -50,6 +55,10 @@ For an explicit conversation-only lookup:
 mini-trellis mem search "deadlock"
 mini-trellis mem context <session-id> --grep "lock" --turns 3 --around 1
 ```
+
+## Reviewing related sources
+
+`mini-trellis mem related docs/payments.md --query "signed orders"` checks incoming and outgoing references and adds term matches. Review `same-passage` and large research sections for duplicated conclusions. Inspect `missing`, `unchecked`, `cycle` and `check-heading` against the source. Opening a plan does not select it or authorize changing it. If `incomplete` is set, check the warnings. A changed position requires a fresh query.
 
 ## Organizing selected history
 

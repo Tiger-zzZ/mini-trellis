@@ -272,11 +272,12 @@ export function excerptAround(
   text: string,
   terms: readonly string[],
   maxChars: number,
+  find = termIndexOf,
 ): TextWindow {
   const { hay, starts, ends } = mappedText(text);
   // A single-term query already has maximum coverage on its first hit.
   if (terms.length === 1 && terms[0]) {
-    const at = termIndexOf(hay, terms[0]);
+    const at = find(hay, terms[0]);
     if (at < 0) return windowAt(text, 0, 0, maxChars);
     const end = at + terms[0].length;
     return windowAt(text, starts[at] ?? at, ends[end - 1] ?? end, maxChars);
@@ -286,7 +287,7 @@ export function excerptAround(
     if (!term) continue;
     let from = 0;
     for (;;) {
-      const at = termIndexOf(hay, term, from);
+      const at = find(hay, term, from);
       if (at < 0) break;
       positions.push({
         start: starts[at] ?? at,

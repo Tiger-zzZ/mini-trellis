@@ -154,7 +154,23 @@ describe("platform template maps", () => {
         for (const [file, content] of writers) {
           expect(content, file).toContain(guidance);
           expect(content, file).not.toContain("{{WRITE_TOPIC}}");
+          // Host-specific front matter and the skill preamble can override the shared instructions.
+          expect(content, file).not.toMatch(/Edit an existing README or docs/i);
+          expect(content, file).toContain("relative Markdown link");
+          expect(content, file).toContain("documentation work");
         }
+      }
+    }
+  });
+
+  it("checks linked corrections on direct reads without granting edits to project docs", () => {
+    for (const host of PLATFORM_IDS) {
+      const files = [...(collectPlatformTemplates(host) ?? [])];
+      for (const name of ["session-insight", "plan", "task"]) {
+        const skill = files.find(([path]) => path.endsWith(`/mini-trellis-${name}/SKILL.md`));
+        const label = `${host} ${name}`;
+        expect(skill?.[1], label).toContain("mem related");
+        expect(skill?.[1], label).not.toContain("update the owning README/docs");
       }
     }
   });
@@ -241,13 +257,13 @@ describe("platform template maps", () => {
 });
 
 describe("mem help", () => {
-  it("lists unified recall/read in top-level help mem", () => {
+  it("lists project knowledge and session commands in top-level help mem", () => {
     const text = execFileSync(
       process.execPath,
       [join(ROOT, "bin/mini-trellis.js"), "help", "mem"],
       { encoding: "utf8" },
     );
-    expect(text).toMatch(/recall\|read\|list\|search/);
+    expect(text).toContain("recall|read|related|journal|list|search");
     expect(text).toContain("project documents");
   });
 

@@ -1,5 +1,6 @@
 import { excerptAround, matchTerms, textBoundary, windowAt } from "./lexical.js";
-import type { DocumentLink } from "./docs.js";
+import { linkText, markdownProse } from "./markdown.js";
+import { visibleProse, type DocumentLink } from "./docs.js";
 
 export interface TextAnchor {
   start: number;
@@ -18,8 +19,14 @@ export interface DocumentSection {
   parent?: DocumentSection;
 }
 
+/** Only direct path or URL queries search hidden link destinations. Keep the
+ * matching representation aligned with original offsets for reference reads. */
+export function searchText(text: string, terms: readonly string[]): string {
+  return terms.every(t => t.includes("/") || /\.mdx?(?:#|$)/.test(t)) ? text : visibleProse(text);
+}
+
 /** A section's own text stops before its first child or next sibling. */
-function* parseSections(text: string): Generator<DocumentSection> {
+function* parseSections(text: string, uncertain?: (line: number) => void): Generator<DocumentSection> {
   let current: DocumentSection = {
     start: 0,
     bodyStart: 0,
@@ -28,25 +35,11 @@ function* parseSections(text: string): Generator<DocumentSection> {
     line: 1,
   };
   yield current;
-  let fence: string | undefined;
+  const prose = markdownProse(text, uncertain);
   let line = 0;
-  for (const match of text.matchAll(/[^\n]*\n|[^\n]+$/g)) {
+  for (const match of prose.matchAll(/[^\n]*\n|[^\n]+$/g)) {
     line += 1;
     const source = match[0];
-    const marker = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)/.exec(source);
-    if (fence) {
-      if (
-        marker?.[1].startsWith(fence[0]) &&
-        marker[1].length >= fence.length &&
-        !marker[2].trim()
-      )
-        fence = undefined;
-      continue;
-    }
-    if (marker && (marker[1][0] === "~" || !marker[2].includes("`"))) {
-      fence = marker[1];
-      continue;
-    }
     const heading = /^ {0,3}(#{1,6})[ \t]+([^\r\n]+)/.exec(source);
     if (!heading) continue;
     const title = heading[2].replace(/[ \t]+#+[ \t]*$/, "").trim();
@@ -65,12 +58,25 @@ function* parseSections(text: string): Generator<DocumentSection> {
       parent,
     };
     yield current;
-    if (!text.includes("#", current.bodyStart)) return;
+    if (!prose.includes("#", current.bodyStart)) return;
   }
 }
 
-export function documentSections(text: string): DocumentSection[] {
-  return [...parseSections(text)];
+export function documentSections(text: string, uncertain?: (line: number) => void): DocumentSection[] {
+  return [...parseSections(text, uncertain)];
+}
+
+/** Keep the active heading path only. A parent supplies context for its
+ * descendants, while a direct heading match retains its own specificity. */
+function headingPath(
+  section: DocumentSection, terms: readonly string[], levels: Set<string>[],
+): { own: string[]; parent?: Set<string>; path: Set<string> } {
+  const parent = section.parent && levels[section.parent.level];
+  const own = matchTerms(visibleProse(section.title ?? ""), terms).map(h => h.term);
+  const path = new Set(parent);
+  for (const term of own) path.add(term);
+  levels[section.level] = path;
+  return { own, parent, path };
 }
 
 /** Only a full text match needs a section comparison. Reuse the Markdown
@@ -83,22 +89,27 @@ export function documentTopic(text: string, completeTerms?: readonly string[]): 
   let first: DocumentSection | undefined;
   let headingCoverage = 0;
   let sameSection = false;
+  const levels: Set<string>[] = [];
   let start = 0;
+  let missing = completeTerms ?? [];
+  function complete(end: number): boolean {
+    return !missing.length || matchTerms(visibleProse(text.slice(start, end)), missing).length === missing.length;
+  }
   for (const section of parseSections(text)) {
     if (!section.title) continue;
     first ??= section;
     if (!completeTerms) break;
-    const covered = matchTerms(section.title, completeTerms).length / completeTerms.length;
+    const { own, path } = headingPath(section, completeTerms, levels);
+    const covered = own.length / completeTerms.length;
     headingCoverage = Math.max(headingCoverage, covered);
     if (covered === 1) return { first, headingCoverage, sameSection: true };
-    if (!sameSection && section.start > start) {
-      sameSection = matchTerms(text.slice(start, section.start), completeTerms).length === completeTerms.length;
+    if (!sameSection) {
+      sameSection = complete(section.start);
+      missing = completeTerms.filter(term => !path.has(term));
     }
-    start = section.start;
+    start = section.bodyStart;
   }
-  if (completeTerms && !sameSection) {
-    sameSection = !start || matchTerms(text.slice(start), completeTerms).length === completeTerms.length;
-  }
+  if (completeTerms && !sameSection) sameSection = complete(text.length);
   return { first, headingCoverage, sameSection };
 }
 
@@ -110,12 +121,12 @@ export function openingEvidence(
 ): string | undefined {
   if (!section.title || !terms.length) return;
   const preview = text.slice(section.bodyStart, Math.min(section.end, section.bodyStart + EXCERPT_CHARS));
-  const line = preview.trimStart();
+  const line = linkText(preview, "label").trimStart();
   const stop = /[。！？\n]|[.!?](?=\s|$)/u.exec(line);
   if (!stop) return;
   const sentence = line.slice(0, stop.index + 1);
   if (matchTerms(sentence, terms).length !== terms.length) return;
-  return JSON.stringify([section.title, sentence]);
+  return JSON.stringify([linkText(section.title, "label"), sentence]);
 }
 
 export function sectionAt(
@@ -147,7 +158,7 @@ export function anchorLine(
 export function nextJournalSummary(
   sections: readonly DocumentSection[], links: readonly DocumentLink[], primary: TextAnchor,
 ): TextAnchor | undefined {
-  const events = sections.filter(s => s.level === 2 && /^Session \d+\b/.test(s.title ?? ""));
+  const events = sections.filter(s => s.level === 2 && /^Session \d+:/.test(s.title ?? ""));
   const i = events.findIndex(s => s.start > primary.start);
   if (i <= 0) return;
   const next = events[i];
@@ -179,15 +190,20 @@ interface SectionMatch {
 function rankedSections(
   text: string, sections: readonly DocumentSection[], terms: readonly string[],
 ): SectionMatch[] {
+  const levels: Set<string>[] = [];
   return sections
     .map((section) => {
       const body = text.slice(section.bodyStart, section.end);
-      const bodyTerms = matchTerms(body, terms).map(({ term }) => term);
-      const headingTerms = matchTerms(
-        text.slice(section.start, section.bodyStart),
-        terms,
-      ).map(({ term }) => term);
-      const matches = [...new Set([...bodyTerms, ...headingTerms])];
+      const bodyTerms = matchTerms(searchText(body, terms), terms).map(({ term }) => term);
+      const { own, parent } = headingPath(section, terms, levels);
+      const local = new Set([...bodyTerms, ...own]);
+      // Only promote a section that completes the query. A full title in
+      // the parent does not make all its children relevant.
+      if (parent?.size && parent.size < terms.length &&
+          terms.every(t => parent.has(t) || local.has(t))) {
+        for (const t of parent) local.add(t);
+      }
+      const matches = [...local];
       return {
         section,
         idCount: matches.filter(t => /\d/.test(t)).length,
@@ -201,6 +217,10 @@ function rankedSections(
         b.terms.length - a.terms.length ||
         b.bodyTerms.length - a.bodyTerms.length,
     );
+}
+
+export function headingId(title: string): string {
+  return linkText(title, "label").toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, "").replace(/ /g, "-");
 }
 
 /** A heading link covers its entire subtree, even though excerpts score
@@ -218,7 +238,7 @@ export function matchingSections(text: string, terms: string[]): Map<string, boo
   const ambiguous = new Set<string>();
   for (const item of ranked) {
     if (!item.section.title) continue;
-    const key = item.section.title.toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, "").replace(/ /g, "-");
+    const key = headingId(item.section.title);
     if (matches.has(key)) ambiguous.add(key);
     matches.set(key, relevant.has(item.section));
   }
@@ -236,7 +256,7 @@ export function documentAnchors(
 ): [TextAnchor, TextAnchor?] {
   if (!terms.length) return [{ start: 0, end: 0 }];
   if (text.length <= budget || sections.length === 1) {
-    const window = excerptAround(text, terms, budget);
+    const window = excerptAround(searchText(text, terms), terms, budget);
     return [{ start: window.anchorStart, end: window.anchorEnd }];
   }
   const ranked = rankedSections(text, sections, terms);
@@ -274,7 +294,7 @@ export function documentAnchors(
     )[0];
   const anchor = ({ section, terms }: typeof first): TextAnchor => {
     const w = excerptAround(
-      text.slice(section.start, section.end),
+      searchText(text.slice(section.start, section.end), terms),
       terms,
       budget,
     );

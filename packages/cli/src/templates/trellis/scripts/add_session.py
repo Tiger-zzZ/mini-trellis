@@ -59,15 +59,16 @@ from common.paths import (
     DIR_TASKS,
     DIR_WORKFLOW,
     FILE_JOURNAL_PREFIX,
+    JOURNAL_NAME,
+    journal_volumes,
     get_repo_root,
     get_current_task,
     get_developer,
-    get_workspace_dir,
 )
-from common.developer import ensure_developer
+from common.developer import ensure_developer, recording_workspace
 from common.git import run_git
 from common.io import write_text_atomic
-from common.recording_lock import recording_lock
+from common.recording_lock import recording_file, recording_lock
 from common.log import Colors, colored
 from common.safe_commit import (
     print_gitignore_warning,
@@ -103,6 +104,8 @@ TOPIC_MARKER_VERSION = 3
 LEGACY_MARKER_RE = re.compile(r"^<!-- trellis-session: fp=([0-9a-f]{16}) -->$")
 ENTRY_DATE_RE = re.compile(r"^\*\*Date\*\*: (\d{4}-\d{2}-\d{2})\s*$")
 SESSION_HEADING_RE = re.compile(r"^## Session (\d+):", re.MULTILINE)
+RECORD_MARKER_RE = re.compile(r"^<!-- trellis-session: (?:v=\d+ )?fp=[0-9a-f]{16} -->$")
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
 # Recording states, in the order the operation walks them.
 STATE_ABSENT = "absent"
@@ -134,16 +137,14 @@ def get_latest_journal_info(dev_dir: Path) -> tuple[Path | None, int, int]:
     latest_file: Path | None = None
     latest_num = -1
 
-    for f in dev_dir.glob(f"{FILE_JOURNAL_PREFIX}*.md"):
+    for f in journal_volumes(dev_dir):
         if not f.is_file():
             continue
 
-        match = re.search(r"(\d+)$", f.stem)
-        if match:
-            num = int(match.group(1))
-            if num > latest_num:
-                latest_num = num
-                latest_file = f
+        num = _extract_journal_num(f.stem)
+        if num > latest_num:
+            latest_num = num
+            latest_file = f
 
     if latest_file:
         lines = len(latest_file.read_text(encoding="utf-8").splitlines())
@@ -170,10 +171,67 @@ def _max_session_in_index(content: str) -> int:
     return max((int(match[1]) for match in counters), default=0)
 
 
-def _max_session_in_journal(content: str) -> int:
-    """Highest `## Session N:` heading in a journal body (0 when none)."""
-    numbers = [int(m.group(1)) for m in SESSION_HEADING_RE.finditer(content)]
-    return max(numbers) if numbers else 0
+def _record_start(lines: list[str], i: int) -> bool:
+    return (i + 4 < len(lines) and SESSION_HEADING_RE.match(lines[i]) is not None
+            and RECORD_MARKER_RE.match(lines[i + 1]) is not None and not lines[i + 2].strip()
+            and ENTRY_DATE_RE.match(lines[i + 3]) is not None and lines[i + 4].startswith("**Task**: "))
+
+
+def _journal_structure(content: str) -> tuple[list[str], str]:
+    """Hide examples from numbering and retries, retaining original line positions.
+
+    A pasted block may be unfinished. Only a whole recorder header can
+    restart parsing inside it; a complete fenced example stays hidden.
+    Also return the closing delimiter needed for an unfinished final block.
+    """
+    lines = content.splitlines()
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        match = FENCE_RE.match(line)
+        if match and not (match[1].startswith("`") and "`" in match[2]):
+            fence = match[1]
+        elif "<!--" in line and "-->" not in line.split("<!--", 1)[1]:
+            fence = ""
+        else:
+            i += 1
+            continue
+        start = i
+        resume = None
+        i += 1
+        while i < len(lines):
+            if _record_start(lines, i) and resume is None:
+                resume = i
+                if not fence:
+                    break
+            if not fence and "-->" in lines[i]:
+                i += 1
+                break
+            marker = FENCE_RE.match(lines[i])
+            if fence and marker:
+                if marker[1].startswith(fence) and not marker[2].strip():
+                    resume = None
+                    i += 1
+                    break
+                if resume is not None and marker[2].strip():
+                    break
+            i += 1
+        else:
+            if resume is None:
+                lines[start:i] = [""] * (i - start)
+                return lines, fence or "-->"
+        if resume is not None:
+            i = resume
+        lines[start:i] = [""] * (i - start)
+    return lines, ""
+
+
+def _journal_lines(content: str) -> list[str]:
+    return _journal_structure(content)[0]
+
+
+def _session_numbers(content: str) -> list[int]:
+    return [int(m[1]) for line in _journal_lines(content) if (m := SESSION_HEADING_RE.match(line))]
 
 
 def _extract_journal_num(filename: str) -> int:
@@ -188,7 +246,7 @@ def count_journal_files(dev_dir: Path, active_num: int) -> str:
     result_lines = []
 
     files = sorted(
-        [f for f in dev_dir.glob(f"{FILE_JOURNAL_PREFIX}*.md") if f.is_file()],
+        [f for f in journal_volumes(dev_dir) if f.is_file()],
         key=lambda f: _extract_journal_num(f.stem),
         reverse=True
     )
@@ -288,14 +346,10 @@ def warn_if_parallel_worktree(repo_root: Path) -> None:
     )
 
 
-def create_new_journal_file(
-    dev_dir: Path, num: int, developer: str, today: str, max_lines: int = 2000,
-) -> Path | None:
-    """Create a new journal file. Returns None when the write fails."""
+def new_journal_header(num: int, developer: str, today: str, max_lines: int) -> str:
+    """Rotate with the first entry in one replacement, never an empty volume."""
     prev_num = num - 1
-    new_file = dev_dir / f"{FILE_JOURNAL_PREFIX}{num}.md"
-
-    content = f"""# Journal - {developer} (Part {num})
+    return f"""# Journal - {developer} (Part {num})
 
 > Continuation from `{FILE_JOURNAL_PREFIX}{prev_num}.md` (archived at ~{max_lines} lines)
 > Started: {today}
@@ -303,9 +357,22 @@ def create_new_journal_file(
 ---
 
 """
-    if not write_text_atomic(new_file, content):
-        return None
-    return new_file
+
+
+def replace_recording_file(
+    root: Path, path: Path, content: str, previous: os.stat_result | None,
+) -> bool:
+    """The recorder lock serializes commands, but editors don't take it."""
+    def verify() -> None:
+        current = recording_file(root, path)
+        if current is previous is None:
+            return
+        if (current is None or previous is None or not os.path.samestat(current, previous)
+                or current.st_mtime_ns != previous.st_mtime_ns or current.st_size != previous.st_size):
+            raise ValueError(f"{path.name} changed during recording; inspect the current file before retrying")
+
+    verify()
+    return write_text_atomic(path, content, before_replace=verify)
 
 
 # =============================================================================
@@ -558,13 +625,12 @@ def _convergence_refs(repo_root: Path) -> list[str]:
     return list(dict.fromkeys(tips))
 
 
-def _max_session_across_refs(repo_root: Path, refs: list[str], dev_rel: str) -> int:
+def _max_session_across_refs(repo_root: Path, refs: list[str], dev_rel: str, highest: int) -> int:
     """Check the current developer's workspace in every batch of commit tips."""
-    highest = 0
     for start in range(0, len(refs), GIT_GREP_BATCH):
         rc, out, error = run_git(
             [
-                "grep", "--no-color", "--no-line-number", "--no-column", "-h", "-E",
+                "grep", "--no-color", "--no-line-number", "--no-column", "--full-name", "-z", "-E",
                 "-e", r"^## Session [0-9]+:", "-e", r"Total Sessions",
                 *refs[start:start + GIT_GREP_BATCH], "--", dev_rel,
             ],
@@ -574,21 +640,38 @@ def _max_session_across_refs(repo_root: Path, refs: list[str], dev_rel: str) -> 
         if rc != 0 and (rc != 1 or error):
             print("[WARN] Some branch journals could not be checked for session numbers.", file=sys.stderr)
             continue
-        highest = max(highest, _max_session_in_journal(out), _max_session_in_index(out))
+        # Grep loses the Markdown context. Open only volumes that might
+        # advance the counter beyond the index or the working tree.
+        candidates: dict[str, int] = {}
+        for line in out.splitlines():
+            ref_path, _, text = line.partition("\0")
+            if ref_path.endswith("/index.md"):
+                highest = max(highest, _max_session_in_index(text))
+            elif (heading := SESSION_HEADING_RE.match(text)) and JOURNAL_NAME.fullmatch(ref_path.rsplit("/", 1)[-1]):
+                candidates[ref_path] = max(candidates.get(ref_path, 0), int(heading[1]))
+        for ref_path, number in candidates.items():
+            if number <= highest:
+                continue
+            rc, body, _ = run_git(["show", ref_path], cwd=repo_root, timeout=GIT_PROBE_TIMEOUT)
+            if rc:
+                print("[WARN] Cannot check a branch journal; reserving its highest possible number.", file=sys.stderr)
+                highest = number
+            else:
+                highest = max(highest, max(_session_numbers(body), default=0))
     return highest
 
 
 def max_local_session(dev_dir: Path, index_file: Path) -> int:
     """Highest session number visible in the working tree."""
     highest = get_current_session(index_file)
-    for f in dev_dir.glob(f"{FILE_JOURNAL_PREFIX}*.md"):
+    for f in journal_volumes(dev_dir):
         if not f.is_file():
             continue
         try:
             content = f.read_text(encoding="utf-8")
         except OSError:
             continue
-        highest = max(highest, _max_session_in_journal(content))
+        highest = max(highest, max(_session_numbers(content), default=0))
     return highest
 
 
@@ -606,12 +689,7 @@ def resolve_next_session(repo_root: Path, dev_dir: Path, index_file: Path) -> in
 
     dev_rel = _repo_relative(repo_root, dev_dir)
     if dev_rel:
-        highest = max(
-            highest,
-            _max_session_across_refs(
-                repo_root, _convergence_refs(repo_root), dev_rel
-            ),
-        )
+        highest = _max_session_across_refs(repo_root, _convergence_refs(repo_root), dev_rel, highest)
 
     return highest + 1
 
@@ -628,10 +706,15 @@ def find_marker_entries(dev_dir: Path, marker: str) -> list[tuple[Path, int | No
     pending evidence and must never be guessed into completion.
     """
     hits: list[tuple[Path, int | None]] = []
-    for f in sorted(dev_dir.glob(f"{FILE_JOURNAL_PREFIX}*.md")):
+    for f in sorted(journal_volumes(dev_dir)):
         if not f.is_file():
             continue
-        lines = f.read_text(encoding="utf-8").splitlines()
+        content = f.read_text(encoding="utf-8")
+        if marker not in content:
+            continue
+        lines = _journal_lines(content)
+        if marker not in lines and not any(line.strip() == marker for line in lines):
+            raise ValueError(f"Check the hidden record marker in {f.name} before retrying")
         for i, line in enumerate(lines):
             if line.strip() != marker:
                 continue
@@ -711,8 +794,10 @@ def index_has_session_row(index_file: Path, session_num: int, expected_row: str)
 
 
 def record_date(journal_file: Path, marker: str) -> str:
-    lines = journal_file.read_text(encoding="utf-8").splitlines()
-    position = next(i for i, line in enumerate(lines) if line.strip() == marker)
+    lines = _journal_lines(journal_file.read_text(encoding="utf-8"))
+    position = next((i for i, line in enumerate(lines) if line.strip() == marker), None)
+    if position is None:
+        raise ValueError(f"Cannot locate the recorded event in {journal_file.name}; check the original volume")
     date = _entry_date_at(lines, position)
     if date is None:
         raise ValueError(f"{journal_file.name}: record has no date; repair it before retrying")
@@ -759,11 +844,14 @@ def resolve_effective_marker(
         return marker, None
 
     matches: set[str] = set()
-    for journal in sorted(dev_dir.glob(f"{FILE_JOURNAL_PREFIX}*.md")):
+    for journal in sorted(journal_volumes(dev_dir)):
         if not journal.is_file():
             continue
         try:
-            lines = journal.read_text(encoding="utf-8").splitlines()
+            content = journal.read_text(encoding="utf-8")
+            if "<!-- trellis-session: fp=" not in content:
+                continue
+            lines = _journal_lines(content)
         except OSError:
             continue
         for i, line in enumerate(lines):
@@ -826,11 +914,12 @@ def classify_record(
         )
 
     content = journal_file.read_text(encoding="utf-8")
-    marker_position = content.index(marker)
-    headings = list(SESSION_HEADING_RE.finditer(content))
-    start = next(heading.start() for heading in reversed(headings) if heading.start() < marker_position)
-    end = next((heading.start() for heading in headings if heading.start() > marker_position), len(content))
-    entry = content[start:end]
+    lines = _journal_lines(content)
+    marker_position = next(i for i, line in enumerate(lines) if line.strip() == marker)
+    headings = [i for i, line in enumerate(lines) if SESSION_HEADING_RE.match(line)]
+    start = next(i for i in reversed(headings) if i < marker_position)
+    end = next((i for i in headings if i > marker_position), len(lines))
+    entry = "\n".join(content.splitlines()[start:end])
     heading = entry.splitlines()[0].split(":", 1)[1]
     if (_normalize_text(heading) != _normalize_text(title)
             or _normalize_text(expected_summary) not in _normalize_text(entry)):
@@ -840,7 +929,7 @@ def classify_record(
         )
 
     head_content = content_at_head(repo_root, journal_file)
-    if head_content is not None and marker in head_content:
+    if head_content is not None and any(line.strip() == marker for line in _journal_lines(head_content)):
         return STATE_COMMITTED, journal_file, session_num, None
 
     expected_row = session_index_row(session_num, record_date(journal_file, marker), title, evidence, branch)
@@ -913,7 +1002,7 @@ def generate_session_content(
     testing_section = _render_bullet_section("Testing", tests or [])
     next_steps_section = _render_bullet_section("Next Steps", next_steps or [])
 
-    return f"""
+    content = f"""
 
 ## Session {session_num}: {title}
 {marker}
@@ -929,6 +1018,10 @@ def generate_session_content(
 
 {commit_table}{testing_section}{next_steps_section}
 """
+    # Keep a pasted, unfinished example within the new record. Appending
+    # the delimiter on a later retry would change a historical event.
+    _, closing = _journal_structure(content)
+    return content + closing + "\n" if closing else content
 
 
 def format_commit_display(evidence: list[tuple[str, str]]) -> str:
@@ -939,6 +1032,7 @@ def format_commit_display(evidence: list[tuple[str, str]]) -> str:
 
 
 def update_index(
+    repo_root: Path,
     index_file: Path,
     dev_dir: Path,
     title: str,
@@ -950,6 +1044,7 @@ def update_index(
 ) -> bool:
     """Update index.md with new session info."""
     try:
+        previous = recording_file(repo_root, index_file)
         content = index_file.read_text(encoding="utf-8")
         blocks = index_blocks(content)
         expected_row = session_index_row(new_session, today, title, evidence, branch)
@@ -988,7 +1083,7 @@ def update_index(
         updated = "\n".join(lines) + ("\n" if content.endswith("\n") else "")
         # Validate the proposed structure before replacing the user's index.
         index_blocks(updated)
-        if not write_text_atomic(index_file, updated):
+        if not replace_recording_file(repo_root, index_file, updated, previous):
             raise OSError(f"failed to write {index_file}")
         if not index_has_session_row(index_file, new_session, expected_row):
             raise ValueError("index.md post-write verification did not find this record")
@@ -1173,10 +1268,7 @@ def _add_session(
         print("Error: Developer not initialized", file=sys.stderr)
         return 1
 
-    dev_dir = get_workspace_dir(repo_root)
-    if not dev_dir:
-        print("Error: Workspace directory not found", file=sys.stderr)
-        return 1
+    dev_dir = recording_workspace(repo_root, developer)
 
     # -------------------------------------------------------------------
     # Preflight — no writes happen until every one of these succeeds.
@@ -1207,14 +1299,6 @@ def _add_session(
     max_lines = get_max_journal_lines(repo_root)
     index_file = dev_dir / "index.md"
     today = datetime.now().strftime("%Y-%m-%d")
-
-    if not dev_dir.resolve().is_relative_to(repo_root.resolve()):
-        print("Error: workspace escapes the project; no session was written.", file=sys.stderr)
-        return 1
-    for state_file in [index_file, *dev_dir.glob(f"{FILE_JOURNAL_PREFIX}*.md")]:
-        if state_file.is_symlink():
-            print(f"Error: recording state must be a regular project file, not a symlink: {state_file.name}; no session was written.", file=sys.stderr)
-            return 1
 
     record_summary = _append_topic_links(summary, topic_paths)
     rendered_summary = _append_topic_links(summary, topic_paths, dev_dir, repo_root)
@@ -1274,9 +1358,8 @@ def _add_session(
         return 1
 
     seen_numbers: set[int] = set()
-    for journal in sorted(dev_dir.glob(f"{FILE_JOURNAL_PREFIX}*.md")):
-        for heading in SESSION_HEADING_RE.finditer(journal.read_text(encoding="utf-8")):
-            number = int(heading.group(1))
+    for journal in sorted(journal_volumes(dev_dir)):
+        for number in _session_numbers(journal.read_text(encoding="utf-8")):
             if number in seen_numbers:
                 print(f"Error: duplicate journal session number {number}; resolve the merged records and index before recording. No new session was written.", file=sys.stderr)
                 return 1
@@ -1326,6 +1409,7 @@ def _add_session(
 
     if state == STATE_ABSENT:
         journal_file, current_num, current_lines = get_latest_journal_info(dev_dir)
+        previous = recording_file(repo_root, journal_file) if journal_file else None
         new_session = resolve_next_session(repo_root, dev_dir, index_file)
 
         session_content = generate_session_content(
@@ -1351,30 +1435,23 @@ def _add_session(
         if current_lines + content_lines > max_lines:
             target_num = current_num + 1
             print(f"[!] Exceeds {max_lines} lines, creating {FILE_JOURNAL_PREFIX}{target_num}.md", file=sys.stderr)
-            target_file = create_new_journal_file(dev_dir, target_num, developer, today, max_lines)
-            if target_file is None:
-                print(
-                    f"Error: failed to create {FILE_JOURNAL_PREFIX}{target_num}.md; "
-                    "nothing was recorded.",
-                    file=sys.stderr,
-                )
-                return 1
-            print(f"Created: {target_file}", file=sys.stderr)
-
-        if target_file is None:
+            target_file = dev_dir / f"{FILE_JOURNAL_PREFIX}{target_num}.md"
+            previous = None
+            existing = new_journal_header(target_num, developer, today, max_lines)
+        elif target_file is None:
             print(
                 "Error: no journal file to append to. Run init_developer.py first.",
                 file=sys.stderr,
             )
             return 1
+        else:
+            existing = target_file.read_text(encoding="utf-8")
 
-        try:
-            existing = target_file.read_text(encoding="utf-8") if target_file.is_file() else ""
-        except OSError as exc:
-            print(f"Error: cannot read {target_file}: {exc}", file=sys.stderr)
-            return 1
-
-        if not write_text_atomic(target_file, existing + session_content):
+        combined = existing + session_content
+        if marker not in _journal_lines(combined):
+            raise ValueError(f"An unfinished example in {target_file.name} obscures the next "
+                             "record. Check its closing delimiter; no session was appended")
+        if not replace_recording_file(repo_root, target_file, combined, previous):
             print(
                 f"Error: failed to append the session to {target_file.name}; "
                 "the previous journal content is intact and nothing was recorded.",
@@ -1408,6 +1485,7 @@ def _add_session(
     active_file = f"{FILE_JOURNAL_PREFIX}{target_num}.md"
     if state == STATE_JOURNAL_RECORDED:
         if not update_index(
+            repo_root,
             index_file,
             dev_dir,
             title,
@@ -1567,8 +1645,9 @@ def main() -> int:
                 raise ValueError("expected a project description or note")
         except (OSError, ValueError, UnicodeError):
             print("Error: journal not written. --topic requires a readable, non-empty spec, research or root README .md, "
-                  "or .md/.mdx under project-root docs/ or doc/. For other paths use --summary "
-                  "without that --topic if a text reference suffices.", file=sys.stderr)
+                  "or .md/.mdx under project-root docs/ or doc/. On a retry, an earlier journal entry may still "
+                  "need its index row. Check the original journal and topic before retrying the same command. "
+                  "Dropping --topic would create a different record.", file=sys.stderr)
             return 1
         if relative not in topic_links:
             topic_links.append(relative)
@@ -1617,8 +1696,7 @@ def _write_recording_status(exit_code: int) -> None:
         if not trellis.is_dir() or trellis.is_symlink():
             return
         target = trellis / ".runtime" / "writes" / "latest.json"
-        if not target.resolve().is_relative_to(trellis.parent.resolve()):
-            raise OSError("recording diagnostics escape the project")
+        recording_file(trellis.parent, target)
         target.parent.mkdir(parents=True, exist_ok=True)
         payload: dict[str, object] = {
             "schema": 1,

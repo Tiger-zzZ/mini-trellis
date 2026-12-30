@@ -41,7 +41,7 @@ from .paths import (
     DIR_TASKS,
     DIR_WORKFLOW,
     DIR_WORKSPACE,
-    FILE_JOURNAL_PREFIX,
+    journal_volumes,
     get_developer,
 )
 
@@ -96,7 +96,7 @@ def safe_trellis_paths_to_add(
     if developer:
         ws = repo_root / DIR_WORKFLOW / DIR_WORKSPACE / developer
         if ws.is_dir():
-            for f in sorted(ws.glob(f"{FILE_JOURNAL_PREFIX}*.md")):
+            for f in sorted(journal_volumes(ws)):
                 if f.is_file():
                     paths.append(
                         f"{DIR_WORKFLOW}/{DIR_WORKSPACE}/{developer}/{f.name}"

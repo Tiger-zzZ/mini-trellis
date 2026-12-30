@@ -213,6 +213,45 @@ describe.skipIf(!canRun)("init memory-layer skeleton", () => {
     expect(exists(project, ".codex/hooks.json")).toBe(true);
   });
 
+  it("stops before a workspace alias can seed documents in a project-owned folder", async () => {
+    const project = fs.mkdtempSync(path.join(tmpDir, "alias-"));
+    const docs = path.join(project, "docs");
+    fs.mkdirSync(docs);
+    fs.mkdirSync(path.join(project, ".trellis"));
+    fs.symlinkSync(docs, path.join(project, ".trellis/workspace"), "junction");
+    vi.spyOn(process, "cwd").mockReturnValue(project);
+    await expect(init({ yes: true, user: "tester", codex: true })).rejects.toThrow(/link/i);
+    expect(fs.readdirSync(docs)).toEqual([]);
+  });
+
+  it.each(["docs", "packages/app/docs"])("keeps %s outside host setup and refresh even through a linked skills directory", async (destination) => {
+    const project = fs.mkdtempSync(path.join(tmpDir, "host-link-"));
+    const docs = path.join(project, destination);
+    fs.mkdirSync(docs, { recursive: true });
+    vi.spyOn(process, "cwd").mockReturnValue(project);
+    await init({ yes: true, user: "tester", codex: true });
+    const skills = path.join(project, ".agents/skills");
+    fs.renameSync(skills, path.join(project, "previous-skills"));
+    fs.symlinkSync(docs, skills, "junction");
+    expect(runRefresh({ cwd: project, codex: true, json: true }).ok).toBe(false);
+    expect(fs.readdirSync(docs)).toEqual([]);
+    await expect(init({ yes: true, codex: true })).rejects.toThrow(/protected project/);
+    expect(fs.readdirSync(docs)).toEqual([]);
+  });
+
+  it.skipIf(process.platform === "win32")("keeps a shared document intact when a managed file links to its other name", async () => {
+    const project = fs.mkdtempSync(path.join(tmpDir, "shared-file-"));
+    const document = path.join(project, "docs/policy.md");
+    fs.mkdirSync(path.dirname(document));
+    fs.writeFileSync(document, "# Policy\n");
+    const alias = path.join(project, "attributes");
+    fs.linkSync(document, alias);
+    fs.symlinkSync(alias, path.join(project, ".gitattributes"));
+    vi.spyOn(process, "cwd").mockReturnValue(project);
+    await expect(init({ yes: true, user: "tester", codex: true })).rejects.toThrow(/multiple hard links/);
+    expect(fs.readFileSync(document, "utf8")).toBe("# Policy\n");
+  });
+
   it("keeps an invalid identity file and reports a failed developer setup", async () => {
     const project = path.join(tmpDir, "partial");
     const identity = path.join(project, ".trellis/.developer");

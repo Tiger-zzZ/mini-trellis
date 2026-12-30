@@ -1324,6 +1324,45 @@ describe("runMem subcommand integration", () => {
     expect(() => runMem(["recall", "topic", "--continue"])).toThrow(/__exit__:2/);
   });
 
+  it("pages through read-only related plans and dated originals in text and JSON", () => {
+    const put = (file: string, text: string) => {
+      const target = nodePath.join(projectCwd, file);
+      nodeFs.mkdirSync(nodePath.dirname(target), { recursive: true });
+      nodeFs.writeFileSync(target, text);
+    };
+    put("docs/policy.md", "# Payment\n4 attempts");
+    put(".trellis/research/payment.md", "[Rule](../../docs/policy.md)\n7 attempts");
+    put(".trellis/work/orders/task_plan.md", "# Rollout\n[Policy](../../../docs/policy.md)");
+    put(".trellis/workspace/qa/journal-1.md", "## Session 1: Initial\n## Session 2: New terms\n");
+    for (const json of [true, false]) {
+      for (const [args, first, last] of [
+        [["related", "docs/policy.md"], ".trellis/research/payment.md", ".trellis/work/orders/task_plan.md"],
+        [["journal"], "New terms", "Initial"],
+      ] as const) {
+        const flags = ["--cwd", projectCwd, "--limit", "1", "--max-chars", "530", ...(json ? ["--json"] : [])];
+        logs.length = 0;
+        runMem([...args, ...flags]);
+        expect(logs[0]).toContain(first);
+        expect(logs[0].length + 1).toBeLessThanOrEqual(530);
+        const cursor = json ? JSON.parse(logs[0]).next : /--continue (\S+)/.exec(logs[0])?.[1];
+        expect(cursor).toBeTruthy();
+        logs.length = 0;
+        runMem([...args, ...flags, "--continue", cursor]);
+        expect(logs[0]).toContain(last);
+        expect(logs[0]).not.toContain(first);
+        if (json) expect(JSON.parse(logs[0]).next).toBeUndefined();
+      }
+    }
+    expect(errs).toHaveLength(0);
+    expect(nodeFs.existsSync(nodePath.join(projectCwd, ".trellis/.runtime"))).toBe(false);
+  });
+
+  it("rejects missing review inputs and unrelated scope flags", () => {
+    for (const args of [["related"], ["related", "--query"], ["journal", "--session", "0"],
+      ["related", "docs/a.md", "--global"], ["journal", "--source", "history"]])
+      expect(() => runMem(args)).toThrow(/__exit__:2/);
+  });
+
   it("recall caps complete rendered JSON and text including headers", () => {
     seedProjectDocs();
     for (const jsonFlag of [[], ["--json"]]) {

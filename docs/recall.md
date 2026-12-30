@@ -39,6 +39,8 @@ An ordinary read keeps the old source. `--successor` follows only a verified rep
 
 Try an exact business identifier such as `P0-3`. Full-width forms and surrounding punctuation are supported. `P0-30` alone cannot establish a match for `P0-3`. Keep meaningful short terms, including numbers, in the query. At equal coverage, ranking considers a complete match in a heading, supporting text in a project guide or spec, and whether the terms occur in the same section. Use an explicit path to look up a specific record. Check the source and version before using a rule.
 
+For example, a chapter titled `Partner receipts` can contain an `Automatic delivery` section. Recall can match the parent title and the section together. Sibling sections keep their own context. A Markdown link contributes its visible label to this comparison.
+
 A linked note can surface even if it uses different wording. `relatedTo` names the cited document. A link to a parent heading covers its subsections. Notes citing the same section may appear together. Check the object and conditions on both sides before treating the note as a correction. An adjacent journal entry citing the same section may appear in the second excerpt. Neither link alone establishes supersession.
 
 `excerptTruncated` marks a partial excerpt. Read its ref when a condition is missing. `successorExcerptOmitted` means the complete replacement body did not fit. Use `--successor` or open `supersededBy` directly. Titles and the list of matched terms may be shortened first. `omittedTerms` counts hidden terms.
@@ -55,13 +57,47 @@ A linked note can surface even if it uses different wording. `relatedTo` names t
 
 A link in the root README can use `notes/%E7%BB%93%E8%AE%BA.md`, `notes/结论%201.md` or `<notes/结论 1.md>`. Discovery and `read` interpret the destination the same way. Removing the only eligible link prevents an old ref from returning the target text. A navigation entry in `.trellis/index.md` alone does not add a package to the scan. [Journal links](writing-notes.md#journal-links) have a separate scope.
 
-Ordinary documents respect `.gitignore`. Runtime files, scripts, secret-like filenames, and dependency/build directories are excluded. Discovery checks directories and links in batches and generates excerpts for selected results. On an interrupted scan or an unreadable source, check the warnings and rerun the query after resolving the issue. Paging through known results leaves the coverage warning in place.
+Ordinary documents respect `.gitignore`. Runtime files, scripts, secret-like filenames and dependency directories stay outside the search. Within `docs/`, `doc/` and the three knowledge directories above, `build`, `dist`, `out` and `coverage` can be documentation topics. A link to an output directory elsewhere in the project does not bring it into the search. Discovery checks directories and links in batches and generates excerpts for selected results. On an interrupted scan or an unreadable source, check the warnings and rerun the query after resolving the issue. Paging through known results leaves the coverage warning in place.
 
 The local transcript readers cover Claude Code, Codex, OpenCode V1, Pi, Factory Droid, and Antigravity. Platform support is listed in [Agent setup](agents.md#capabilities).
 
 Codex history includes `.jsonl` and Zstandard-compressed `.jsonl.zst` files in `~/.codex/sessions/` and `~/.codex/archived_sessions/`. Within the selected project, active sessions take priority over archived copies. A readable plain file takes priority over its compressed sibling. Existing refs still work after compression or archiving if the referenced dialogue is unchanged.
 
 If a file is unreadable, `recall` reports `incomplete` and keeps other hits. If decoding fails after some records were read, it keeps those records and warns of a `history-gap`. When JSON output would exceed the character budget, `recall` and `read` group repeated warnings by cause before shortening the page. Full details remain available on stderr.
+
+<a id="maintenance"></a>
+## Review a change and its history
+
+```bash
+mini-trellis mem related docs/payments.md
+mini-trellis mem related docs/payments.md --query "signed orders" --json
+mini-trellis mem related --query "signed orders"
+mini-trellis mem journal --developer alex
+mini-trellis mem journal --developer alex --volume 2 --session 47
+```
+
+Start with a project-relative path, even a removed path. `related` shows incoming and outgoing inline Markdown links, catalog entries, exact paths in backticks and declared replacements. Use a code path to find the documents that cite it.
+
+The review covers the document sources above, `.trellis/index.md`, `.trellis/work/*.md` and `.trellis/work/*/task_plan.md`. Naming a project Markdown file such as `packages/sdk/README.md` includes that file in this check. The review respects ordinary document exclusions and leaves plan selection and normal recall unchanged.
+
+Use `--query` to find matching passages throughout a file. A paragraph can use its enclosing headings for context. Separate list items, table rows and journal events keep their own evidence. Searches use visible link labels. A word in a hidden URL alone cannot establish a topic match. For references, use the original project path.
+
+When a project document is the authority, check its incoming links for corrections before applying the rule. A relative Markdown link from an internal note is enough. The project document needs no extra fields or backlink. Check the decision and its scope at the source. A draft can link to the same passage.
+
+For a research note, the report locates its largest section and the longest repeated paragraph per matching file (`same-passage`). Compare versions, scope and approval at the cited lines.
+
+| Result | What to check |
+| --- | --- |
+| `missing` | A local path could not be found. Check for moves. |
+| `unchecked` | A target is outside the reviewed sources or could not be verified. |
+| `check-heading` | Check the fragment against the original heading and renderer. |
+| `cycle` | Follow the replacement declarations and resolve the loop. |
+
+For `superseded_by`, `target` identifies the direct reference. `supersededBy` identifies the verified end of the chain. If a later step cannot be resolved, inspect `lineageFault` and the original declarations. A missing or unchecked successor does not establish a current rule.
+
+`journal` reads the latest original volumes first. With one developer, omit `--developer`. The path and line range lead to the full entry. The command reads only as far as needed for the page and the next position. It works without the generated history table. Keep that table for recording and recovery.
+
+Both commands are read-only. Use `--continue "<next>"` with the same scope for older entries or further references. New journal appends preserve the position of the first unread entry. If that position or a review result changes, restart without the token. Check warnings on `incomplete`. When a reference is too large, `related` keeps the source path and line, marks `detailsOmitted` and lets you continue. Open that line for the complete reference. If the status and source location alone cannot fit, increase `--max-chars`. For an ambiguous session boundary, inspect the reported line in the original volume.
 
 ## Choose a useful query
 

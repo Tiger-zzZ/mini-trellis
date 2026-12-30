@@ -182,7 +182,7 @@ program
   .helpOption(false)
   .argument(
     "[args...]",
-    "subcommand and arguments (recall|read|list|search|context|extract|projects|help)",
+    "subcommand and arguments (recall|read|related|journal|list|search|context|extract|projects|help)",
   )
   .action((args: string[] = []) => {
     try {

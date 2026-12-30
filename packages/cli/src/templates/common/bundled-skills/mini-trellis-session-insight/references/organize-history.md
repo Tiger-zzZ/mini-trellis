@@ -1,6 +1,6 @@
 # Organize selected history
 
-Use only for an explicit request to turn selected past conversations or supplied Markdown/plain-text exports into reusable project knowledge. Work in the current project unless the user selected another. Use the selected evidence for a single update to each affected topic.
+Use only for an explicit request to turn selected past conversations or supplied Markdown/plain-text exports into reusable project knowledge. Work in the current project unless the user selected another. Use the selected evidence for a single update to each affected internal topic. Organizing history leaves project docs and READMEs untouched unless their edit is specifically authorized. When they own the rule, save only outstanding confirmed differences with a relative Markdown link to the original.
 
 ## Select and read
 
@@ -35,8 +35,8 @@ For each useful conclusion, identify its source, speaker, scope, conditions and 
    python3 ./.trellis/scripts/add_session.py --no-commit \
      --title "Organize selected callback history" \
      --summary "Updated the callback rule from the selected evidence; see topic for sources." \
-     --topic docs/callbacks.md
+     --topic .trellis/spec/callbacks.md
    ```
 
-   Read back the journal and workspace index, resolving the journal's links to the actual topic files. The script validates paths and recording state, not the truth of the topic. For an unsupported path, keep the verified topic and follow remember's text-reference option only if it meets the request. Report missing structured links. After a partial journal write, repair the index issue and resume that same valid recording. Do not commit unless separately requested now, even if a legacy project enables auto-commit.
+   Read back the journal and workspace index, resolving the journal's links to the actual topic files. The script validates paths and recording state, not the truth of the topic. For an unsupported path, keep the verified topic and follow remember's text-reference option only if it meets the request. Report missing structured links. After a partial journal write, check current authority and resume only the missing step of that recording. Leave conflicting records or missing external topics for review. Do not commit unless separately requested now, even if a legacy project enables auto-commit.
 5. For a complete update, use one short sentence linking the actual updated files, with the reviewed scope. Expand for unread material, conflicts or partial completion. In a new session, `mini-trellis mem recall "<topic>"` retrieves the saved knowledge for the next task; `mem read` is only needed when the excerpt lacks a condition.

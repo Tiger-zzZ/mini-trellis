@@ -21,3 +21,5 @@ python3 ./.trellis/scripts/add_session.py --title "Short title" --commit - --sum
 ```
 
 Journals rotate at 2000 lines (`journal-N.md`).
+
+Browse recent events across volumes with `mini-trellis mem journal --developer <name>`. Use `--continue "<next>"` for older entries or `--session N` to find a known session. Each result points to the original lines.

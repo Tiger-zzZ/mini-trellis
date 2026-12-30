@@ -12,7 +12,7 @@ Read the selected plan for the goal, scope and deferred work. Read the relevant 
 | An effect may have occurred before the acknowledgment was lost | Look up the effect. Retry only when the operation itself is safe to repeat under the same request. Ask when a consequential outcome cannot be resolved safely. |
 | Implementation exists and validation is pending | Run the relevant check if authorized. Report the observed result and scope. |
 
-At handoff, check whether future work needs a changed rule or finding. If so, update its owning topic once and link it where it affects this plan. Otherwise the plan and its receipts suffice. Add a progress entry only for context a later session needs to interpret a result. If one write fails, report the files saved and resume the missing step.
+At handoff, preserve the authorized plan status and receipts even without new knowledge. For a reusable change, follow remember or update-spec within current authority. Keep project docs intact unless their edit or synchronization is authorized. Link relevant evidence from the plan. Add a progress entry only for context a later session needs to interpret a result. If one write fails, report the files saved and check current scope before resuming the missing step.
 
 ## Review, pause and completion
 
