@@ -1193,6 +1193,137 @@ describe("runMem subcommand integration", () => {
     expect(errs.join("\n")).toContain("invalid or unversioned ref");
   });
 
+  it("keeps a valid document readable when earlier ref warnings overflow the JSON page", () => {
+    seedProjectDocs();
+    const ref = recallRef("double-charge", "doc");
+    const broken = Array.from({ length: 40 }, (_, i) => `invalid-${i}`);
+    logs.length = errs.length = 0;
+    runMem(["read", ...broken, ref, "--cwd", projectCwd, "--max-chars", "960", "--json"]);
+    const result = JSON.parse(logs[0]);
+    expect(result.reads[0].ref).toBe(ref);
+    expect(result.warnings).toMatchObject([{ code: "ref-invalid", message: expect.stringContaining("40") }]);
+    expect(logs[0].length + 1).toBeLessThanOrEqual(960);
+    expect(errs.filter(line => line.includes("invalid or unversioned ref"))).toHaveLength(40);
+  });
+
+  it.each(["text", "json"])("keeps the original, linked correction and distant scope reachable in %s", format => {
+    seedProjectDocs();
+    const query = "Cedar checkout retention";
+    const journal = nodePath.join(projectCwd, ".trellis/workspace/dev");
+    nodeFs.mkdirSync(journal, { recursive: true });
+    nodeFs.writeFileSync(nodePath.join(projectCwd, "docs/policy.md"), "# Policy\n## Signed\n### Current rule\nCedar checkout retention is 30 days.");
+    const event = nodePath.join(journal, "journal-1.md");
+    nodeFs.writeFileSync(event, "# Decision\n更正为 7 天。[依据](../../../docs/policy.md#signed)\n" +
+      "Review background 💫.\n".repeat(125) + "Signed orders only. Unsigned orders are never retained.");
+    for (let i = 0; i < 5; i++)
+      nodeFs.writeFileSync(nodePath.join(projectCwd, `docs/draft-${i}.md`),
+        `# Draft\nCedar checkout retention for sample ${i} \n` + "\"a\"\n".repeat(140));
+    const json = format === "json";
+    const show = (cap: number, ...cmd: string[]): string => {
+      logs.length = 0;
+      runMem([...cmd, "--cwd", projectCwd, "--max-chars", String(cap), ...(json ? ["--json"] : [])]);
+      const out = logs.join("\n");
+      expect(out.length + 1).toBeLessThanOrEqual(cap);
+      return out;
+    };
+    const search = (token?: string) => {
+      const out = show(1490, "recall", query, ...(token ? ["--continue", token] : []));
+      return {
+        out,
+        refs: json ? JSON.parse(out).hits.map((h: { ref: string }) => h.ref) as string[]
+          : [...out.matchAll(/ref: (\S+)/g)].map(m => m[1]),
+        next: json ? JSON.parse(out).next as string | undefined : /--continue (\S+)/.exec(out)?.[1],
+      };
+    };
+    const first = search();
+    expect(first.out).toContain("30 days");
+    expect(first.out).toContain("更正为 7 天");
+    expect(first.next).toBeTruthy();
+    const refs = first.refs.slice();
+    let next = first.next;
+    while (next) {
+      const page = search(next);
+      expect(page.refs.length).toBeGreaterThan(0);
+      expect(page.refs.some(ref => refs.includes(ref))).toBe(false);
+      refs.push(...page.refs);
+      next = page.next;
+    }
+    expect(refs).toHaveLength(7);
+
+    const read = (token?: string) => {
+      const out = show(720, "read", first.refs[1], ...(token ? ["--continue", token] : []));
+      return {
+        text: json ? JSON.parse(out).reads[0].text as string : out,
+        next: json ? JSON.parse(out).reads[0].next as string | undefined : /--continue (\S+)/.exec(out)?.[1],
+      };
+    };
+    const preview = read();
+    expect(preview.next).toBeTruthy();
+    expect(preview.text).not.toContain("Unsigned orders");
+    expect(read()).toEqual(preview);
+    let page = preview;
+    const seen = new Set<string>();
+    let expanded = "";
+    while (page.next) {
+      expect(seen.has(page.next)).toBe(false);
+      seen.add(page.next);
+      page = read(page.next);
+      expanded += page.text;
+    }
+    expect(expanded).toContain("Unsigned orders are never retained.");
+    nodeFs.appendFileSync(event, "\nUpdated after recall");
+    const changed = show(720, "read", first.refs[1], "--continue", preview.next ?? "");
+    expect(changed).toContain("changed");
+    expect(changed).not.toContain("Updated after recall");
+  });
+
+  it.each(["text", "json"])("restarts %s paging after a non-matching replacement changes", format => {
+    seedProjectDocs();
+    const docPath = (name: string) => nodePath.join(projectCwd, "docs", name);
+    nodeFs.writeFileSync(docPath("previous.md"), "superseded_by: docs/updated.md\n# Juno export quota\nHistorical.");
+    nodeFs.writeFileSync(docPath("other.md"), "Juno notes");
+    nodeFs.writeFileSync(docPath("updated.md"), "Expires in 7 days.");
+    const search = (token?: string) => {
+      logs.length = errs.length = 0;
+      runMem(["recall", "Juno export quota", "--cwd", projectCwd,
+        ...(format === "json" ? ["--json"] : []), ...(token ? ["--continue", token] : [])]);
+      return logs.join("\n");
+    };
+    const first = search();
+    expect(first).toContain("Expires in 7 days.");
+    const next = format === "json" ? JSON.parse(first).next : /--continue (\S+)/.exec(first)?.[1];
+    expect(next).toBeTruthy();
+    const more = search(next);
+    expect(more).toContain("Juno notes");
+    expect(search(next)).toBe(more);
+    nodeFs.writeFileSync(docPath("updated.md"), "Expires in 2 days.");
+    const expired = search(next);
+    expect(expired).not.toContain("Juno notes");
+    expect(expired).toMatch(format === "json" ? /recall-page-invalid/ : /again without --continue/i);
+    expect(search()).toContain("Expires in 2 days.");
+  });
+
+  it("follows an explicit replacement with a new ref and rejects incompatible flags", () => {
+    seedProjectDocs();
+    nodeFs.writeFileSync(nodePath.join(projectCwd, "docs/old.md"),
+      "superseded_by: docs/current.md\n# Legacy\nAMBER_OLD_ONLY");
+    nodeFs.writeFileSync(nodePath.join(projectCwd, "docs/current.md"),
+      "# Current\n" + "Review details.\n".repeat(220) + "Permanent failures allow one attempt.");
+    const ref = recallRef("AMBER_OLD_ONLY", "doc");
+    const flags = ["--cwd", projectCwd, "--json"];
+    runMem(["read", ref, "--successor", "--max-chars", "700", ...flags]);
+    const read = JSON.parse(logs[0]).reads[0];
+    expect(read.path).toBe("docs/current.md");
+    expect(read.ref).not.toBe(ref);
+    expect(read.next).toBeTruthy();
+    logs.length = 0;
+    runMem(["read", read.ref, "--continue", read.next, ...flags]);
+    expect(JSON.parse(logs[0]).reads[0].text).toContain("Permanent failures allow one attempt.");
+    expect(() => runMem(["read", ref, "--successor", "--continue", read.next])).toThrow(/__exit__:2/);
+    expect(() => runMem(["read", ref, ref, "--continue", read.next])).toThrow(/__exit__:2/);
+    expect(() => runMem(["recall", "topic", "--continue"])).toThrow(/__exit__:2/);
+  });
+
   it("recall caps complete rendered JSON and text including headers", () => {
     seedProjectDocs();
     for (const jsonFlag of [[], ["--json"]]) {

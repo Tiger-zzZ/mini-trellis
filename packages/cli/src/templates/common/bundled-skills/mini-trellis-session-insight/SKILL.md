@@ -31,9 +31,14 @@ Full flags: `mini-trellis mem help`.
 - The answer is already in the current turn, spec, git log, or open files
 - The user asked not to dig through history
 
-## After a hit
+## Choose the next step
 
-Match the exact business object, version and conditions. Follow a module index to the owning rule. A strong text match can still be an old proposal or a different object. Follow a replacement to its current original. For clipped or unresolved conditions, read the surrounding original at the reported path and line, including related sections, before relying on it.
+Match the business object, version and conditions. Follow a module index to the owning rule. A strong match can be a proposal. `relatedTo` identifies a citation to check. Look for `supersededBy` to find a declared replacement.
+
+- If results are absent or share only generic words, try one rewrite using a project term, identifier or path from the material.
+- If the results are on topic but you need another source, repeat the same query with `--continue "<next>"` from recall.
+- If a relevant excerpt leaves out a condition, use `mem read "<ref>"`. For unread passages, continue that single document with its own `--continue "<next>"`, or open the reported path and line.
+- For a verified replacement, use `mem read "<ref>" --successor`. Continue with the new ref. If the results or a verified replacement changed, restart the query without `--continue`.
 
 ## Check existing knowledge on request
 
@@ -49,6 +54,6 @@ Read [Organize selected history](references/organize-history.md) for this reques
 
 If a relevant entry leaves a gap, start with a few space-separated topic words or exact identifiers. Use the language of the titles or passages you have seen. If an excerpt already answers the question with its source and necessary conditions/negations, cite it and stop. `read` is not a mandatory verification step. Use it for missing context, especially a proposal, rejection or condition in neighboring turns. Preserve speakers and chronological order. Reuse refs exactly; they include a source fingerprint. If a source changed or moved, recall again rather than trusting old text. Do not repeat the same lookup or run the legacy dialogue-only `search/context` after sufficient evidence merely to confirm it again; those commands remain available for explicit dialogue-only work.
 
-`weak` describes lexical overlap. If hits are unrelated, missing a condition, contradictory, or absent, expand a relevant ref or try one rewrite for that gap using a term or language from the material. A sufficient excerpt ends that lookup.
+`weak` describes lexical overlap. When sources disagree, check both originals for differences in scope, version and conditions.
 
 `incomplete` means part of the requested source scope could not be scanned. A `history-gap` warning identifies missing content in a readable transcript, including pre-compact replies and encrypted messages. Check these warnings even when the scan finished. `truncated` concerns the returned hits or excerpts. Absence of a hit leaves the historical question open.

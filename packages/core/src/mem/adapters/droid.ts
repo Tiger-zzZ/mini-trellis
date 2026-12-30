@@ -84,7 +84,6 @@ export function droidListSessions(
       const first = findInJsonl<DroidRecord>(
         filePath,
         (o) => o.type === "message" && typeof o.timestamp === "string",
-        50,
       );
       const created = first?.timestamp;
       const updated = fs.statSync(filePath).mtime.toISOString();

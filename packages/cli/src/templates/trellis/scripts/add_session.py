@@ -65,7 +65,7 @@ from common.paths import (
     get_workspace_dir,
 )
 from common.developer import ensure_developer
-from common.git import branch_exists_locally, run_git
+from common.git import run_git
 from common.io import write_text_atomic
 from common.recording_lock import recording_lock
 from common.log import Colors, colored
@@ -91,7 +91,7 @@ from common.config import (
 # preflight, before a single byte is written.
 COMMIT_TOKEN_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
 IDEMPOTENCY_KEY_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
-MAX_SUBJECT_LEN = 500
+LEGACY_SUBJECT_CHARS = 500  # Lookup only, for retries of older local Git records.
 
 # Machine-readable record identity. An HTML comment renders as nothing, so the
 # human evidence in the entry is unchanged by its presence.
@@ -118,9 +118,7 @@ COMMIT_FAILED = "failed"
 
 # Git probes against other refs are best-effort; never let one hang a session.
 GIT_PROBE_TIMEOUT = 15.0
-# Upper bound on the refs folded into session numbering. A repo with hundreds
-# of stale branches must not turn session recording into a tree walk.
-MAX_CONVERGENCE_REFS = 100
+GIT_GREP_BATCH = 100  # Limit command-line size, not which tips participate.
 
 
 # =============================================================================
@@ -164,13 +162,12 @@ def get_current_session(index_file: Path) -> int:
 
 
 def _max_session_in_index(content: str) -> int:
-    """Read the `Total Sessions` counter out of an index.md body."""
-    for line in content.splitlines():
-        if "Total Sessions" in line:
-            match = re.search(r":\s*(\d+)", line)
-            if match:
-                return int(match.group(1))
-    return 0
+    """Read index counters, ignoring mentions in session titles and prose."""
+    counters = re.finditer(
+        r"^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?Total Sessions(?:\*\*)?:[ \t]*(\d+)[ \t]*\r?$",
+        content, re.MULTILINE,
+    )
+    return max((int(match[1]) for match in counters), default=0)
 
 
 def _max_session_in_journal(content: str) -> int:
@@ -355,11 +352,6 @@ def parse_subject_overrides(values: list[str] | None) -> tuple[dict[str, str], s
             )
         if not subject:
             return {}, f"invalid --commit-subject for '{oid}': subject is empty"
-        if len(subject) > MAX_SUBJECT_LEN:
-            return {}, (
-                f"invalid --commit-subject for '{oid}': subject exceeds "
-                f"{MAX_SUBJECT_LEN} characters"
-            )
         if oid in overrides:
             return {}, f"duplicate --commit-subject mapping for '{oid}'"
         overrides[oid] = subject
@@ -378,11 +370,7 @@ def resolve_commit_subject(repo_root: Path, oid: str) -> str | None:
     )
     if rc != 0:
         return None
-    for line in out.splitlines():
-        subject = line.strip()
-        if subject:
-            return subject[:MAX_SUBJECT_LEN]
-    return None
+    return out.strip() or None
 
 
 def build_commit_evidence(
@@ -553,107 +541,41 @@ def _repo_relative(repo_root: Path, path: Path) -> str | None:
         return None
 
 
-def _default_branch_local(repo_root: Path) -> str | None:
-    """Resolve the default branch without ever touching the network.
-
-    `resolve_default_branch()` falls back to `git remote show origin`, which
-    can block on a fetch. Session recording is a hot path, so it stops at the
-    local symbolic ref and the two conventional names.
-    """
-    rc, out, _ = run_git(
-        ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"],
-        cwd=repo_root,
-        timeout=GIT_PROBE_TIMEOUT,
-    )
-    if rc == 0 and out.strip():
-        return out.strip().rsplit("/", 1)[-1]
-    for candidate in ("main", "master"):
-        if branch_exists_locally(candidate, repo_root):
-            return candidate
-    return None
-
-
 def _convergence_refs(repo_root: Path) -> list[str]:
-    """Refs whose recorded workspace state must be folded into the counter.
-
-    Ordered by how much they matter, then capped: HEAD and the default branch
-    first (the merge target every branch eventually meets), then every other
-    local head — a parallel worktree's branch lives there and is the case that
-    actually collided — then remote-tracking refs.
-    """
-    refs: list[str] = []
-
-    def add(ref: str) -> None:
-        if ref not in refs:
-            refs.append(ref)
-
-    rc, _, _ = run_git(["rev-parse", "--verify", "--quiet", "HEAD"], cwd=repo_root)
+    """Distinct commit tips, including a detached HEAD, without walking history."""
+    rc, head, _ = run_git(
+        ["rev-parse", "--verify", "--quiet", "HEAD"], cwd=repo_root, timeout=GIT_PROBE_TIMEOUT
+    )
+    tips = [head.strip()] if rc == 0 else []
+    rc, out, _ = run_git(
+        ["for-each-ref", "--format=%(objectname)", "refs/heads/", "refs/remotes/"],
+        cwd=repo_root, timeout=GIT_PROBE_TIMEOUT,
+    )
     if rc == 0:
-        add("HEAD")
-
-    default = _default_branch_local(repo_root)
-    if default:
-        for ref in (f"refs/heads/{default}", f"refs/remotes/origin/{default}"):
-            rc, _, _ = run_git(
-                ["show-ref", "--verify", "--quiet", ref], cwd=repo_root
-            )
-            if rc == 0:
-                add(ref)
-
-    for pattern in ("refs/heads/", "refs/remotes/"):
-        rc, out, _ = run_git(
-            ["for-each-ref", "--format=%(refname)", pattern],
-            cwd=repo_root,
-            timeout=GIT_PROBE_TIMEOUT,
-        )
-        if rc != 0:
-            continue
-        for line in out.splitlines():
-            ref = line.strip()
-            # A symbolic ref like refs/remotes/origin/HEAD is a duplicate of
-            # the branch it points at and git grep rejects some of them.
-            if ref and not ref.endswith("/HEAD"):
-                add(ref)
-
-    return refs[:MAX_CONVERGENCE_REFS]
+        tips.extend(out.splitlines())
+    elif tips:
+        print("[WARN] Could not enumerate branches for journal numbering.", file=sys.stderr)
+    return list(dict.fromkeys(tips))
 
 
 def _max_session_across_refs(repo_root: Path, refs: list[str], dev_rel: str) -> int:
-    """Highest session number recorded under `dev_rel` in any of `refs`.
-
-    One `git grep` over every ref rather than an ls-tree + show per ref: the
-    number of branches in a real repo is unbounded, the per-ref cost is not.
-    Exit status 1 (no match) is a normal outcome, not an error.
-    """
-    if not refs:
-        return 0
-
-    rc, out, _ = run_git(
-        [
-            "grep",
-            "--no-color",
-            "-h",
-            "-E",
-            "-e",
-            r"^## Session [0-9]+:",
-            "-e",
-            r"Total Sessions",
-        ]
-        + refs
-        + ["--", dev_rel],
-        cwd=repo_root,
-        timeout=GIT_PROBE_TIMEOUT,
-    )
-    if rc > 1 or not out:
-        return 0
-
-    # `git grep` prefixes each hit with `<rev>:<path>:`, so the numbers are
-    # matched anywhere in the line rather than anchored.
-    numbers = [int(m.group(1)) for m in re.finditer(r"## Session (\d+):", out)]
-    numbers += [
-        int(m.group(1)) for m in re.finditer(r"Total Sessions[^\d]{0,8}(\d+)", out)
-    ]
-    return max(numbers) if numbers else 0
+    """Check the current developer's workspace in every batch of commit tips."""
+    highest = 0
+    for start in range(0, len(refs), GIT_GREP_BATCH):
+        rc, out, error = run_git(
+            [
+                "grep", "--no-color", "--no-line-number", "--no-column", "-h", "-E",
+                "-e", r"^## Session [0-9]+:", "-e", r"Total Sessions",
+                *refs[start:start + GIT_GREP_BATCH], "--", dev_rel,
+            ],
+            cwd=repo_root, timeout=GIT_PROBE_TIMEOUT,
+        )
+        # A normal no-match gives exit code 1 and no diagnostic.
+        if rc != 0 and (rc != 1 or error):
+            print("[WARN] Some branch journals could not be checked for session numbers.", file=sys.stderr)
+            continue
+        highest = max(highest, _max_session_in_journal(out), _max_session_in_index(out))
+    return highest
 
 
 def max_local_session(dev_dir: Path, index_file: Path) -> int:
@@ -1308,19 +1230,38 @@ def _add_session(
             for topic in topic_paths
         ]
     marker_version = TOPIC_MARKER_VERSION if topic_paths else MARKER_VERSION
-    marker = render_marker(compute_record_fingerprint(payload), marker_version)
+
+    # A retry after an upgrade may already have a journal entry whose
+    # marker used a clipped Git subject. Only reuse markers found on disk.
+    # Supplied subjects were never clipped. New markers use the full text.
+    legacy_commits = [
+        [oid, _normalize_text(subject if oid in overrides else subject[:LEGACY_SUBJECT_CHARS])]
+        for oid, subject in evidence
+    ]
+
+    def record_marker(record: dict, version: int) -> str:
+        exact = render_marker(compute_record_fingerprint(record), version)
+        if legacy_commits == record["commits"] or find_marker_entries(dev_dir, exact):
+            return exact
+        previous = render_marker(compute_record_fingerprint({**record, "commits": legacy_commits}), version)
+        if find_marker_entries(dev_dir, previous):
+            print("[WARN] Found a record with a shortened subject. Check the original commit for details.", file=sys.stderr)
+            return previous
+        return exact
+
+    marker = record_marker(payload, marker_version)
 
     # Legacy records did not capture topic versions. Keep their existing
     # retry identity; only new v3 records can distinguish changed content.
     legacy_payload = {key: value for key, value in payload.items() if key != "topic_versions"}
-    old_marker = render_marker(compute_record_fingerprint(legacy_payload))
+    old_marker = record_marker(legacy_payload, MARKER_VERSION) if topic_paths else marker
     if topic_paths and not find_marker_entries(dev_dir, marker) and find_marker_entries(dev_dir, old_marker):
         print("[WARN] Resuming a legacy topic-linked record without a saved topic version. Verify the topic separately; for a new correction use changed summary text or a new --idempotency-key.", file=sys.stderr)
         marker = old_marker
 
     # `today` is no longer a fingerprint input; a record has to be findable by
     # its own retry after a date rollover. It still dates the rendered entry.
-    marker, resolve_error = resolve_effective_marker(dev_dir, legacy_payload, marker)
+    marker, resolve_error = resolve_effective_marker(dev_dir, {**legacy_payload, "commits": legacy_commits}, marker)
     if resolve_error:
         print(f"Error: {resolve_error}", file=sys.stderr)
         return 1
@@ -1363,9 +1304,7 @@ def _add_session(
     generation = 0
     while state == STATE_COMMITTED:
         generation += 1
-        marker = render_marker(
-            compute_record_fingerprint({**payload, "generation": generation}), marker_version
-        )
+        marker = record_marker({**payload, "generation": generation}, marker_version)
         state, matched_file, matched_num, classify_error = classify_record(
             repo_root, dev_dir, index_file, marker, title, evidence, branch, rendered_summary
         )

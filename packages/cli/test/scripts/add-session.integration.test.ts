@@ -1132,6 +1132,33 @@ describe.skipIf(!hasPython())("add_session.py commit evidence (R1)", () => {
     expect(journal).not.toContain("(Add test results)");
   });
 
+  it("keeps trailing conditions in resolved and supplied commit subjects", () => {
+    const common = "Order handling ".repeat(36);
+    const local = common + "requires a signature";
+    const supplied = common + "excludes cash refunds";
+    git(tmp, "commit", "--allow-empty", "-q", "-m", local);
+    const oid = git(tmp, "rev-parse", "HEAD");
+    runAddSession(tmp, "local subject", ["--no-commit", "--commit", oid]);
+    expect(readJournal(tmp)).toContain(local);
+    const args = ["--no-commit", "--commit", "deadbeef", "--commit-subject"];
+    runAddSession(tmp, "supplied subject", [...args, "deadbeef=" + supplied]);
+    runAddSession(tmp, "supplied subject", [...args, "deadbeef=" + common + "includes cash refunds"]);
+    const journal = readJournal(tmp);
+    expect(journal).toContain(supplied);
+    expect(journal).toContain(common + "includes cash refunds");
+  });
+
+  it("resumes a pending record from before full commit subjects were saved", () => {
+    const subject = "x".repeat(500) + " only with approval";
+    git(tmp, "commit", "--allow-empty", "-q", "-m", subject);
+    const oid = git(tmp, "rev-parse", "HEAD");
+    const args = ["--no-commit", "--commit", oid];
+    runAddSession(tmp, "existing record", [...args, "--commit-subject", oid + "=" + subject.slice(0, 500)]);
+    const before = readJournal(tmp);
+    runAddSession(tmp, "existing record", args);
+    expect(readJournal(tmp)).toEqual(before);
+  });
+
   it("resolves each of several commits to its own subject", () => {
     fs.writeFileSync(path.join(tmp, "a.txt"), "a\n");
     git(tmp, "add", "a.txt");
@@ -1629,14 +1656,26 @@ describe.skipIf(!hasPython())("add_session.py session numbering", () => {
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
-  it("does not reuse a number already claimed on a concurrent branch", () => {
-    runAddSession(tmp, "base work");
+  it("finds a number claimed on a concurrent branch after many other refs", () => {
+    runAddSession(tmp, "Review Total Sessions in 2026");
     expect(sessionNumbers(tmp)).toEqual([1]);
+
+    // A project can have many tracking refs pointing to the same snapshot.
+    const base = git(tmp, "rev-parse", "HEAD");
+    execFileSync("git", ["update-ref", "--stdin"], {
+      cwd: tmp,
+      input: Array.from({ length: 105 }, (_, i) =>
+        `create refs/heads/archive-${i} ${base}\n`).join(""),
+    });
 
     // Branch A records (and auto-commits) session 2.
     git(tmp, "checkout", "-q", "-b", "branch-a");
     runAddSession(tmp, "branch A work");
     expect(sessionNumbers(tmp)).toEqual([1, 2]);
+    // The new heading is authoritative even if the index was not merged.
+    git(tmp, "checkout", "main", "--", indexPath(tmp));
+    git(tmp, "commit", "-qm", "Keep the earlier index");
+    git(tmp, "config", "grep.lineNumber", "true");
 
     // Branch B forks from main, so its working tree only knows about
     // session 1. Deriving from the working tree alone would claim 2 again.

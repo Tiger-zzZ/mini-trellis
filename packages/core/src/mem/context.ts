@@ -15,7 +15,6 @@ import {
   MemSessionNotFoundError,
   resolveFilter,
   sessionFileUnreadable,
-  WIDE_LIMIT,
 } from "./sessions.js";
 import type {
   DialogueRole,
@@ -241,7 +240,7 @@ export function readMemContext(
   let mergedChildren = 0;
   if (options.includeChildren === true) {
     const all = listAll(
-      { ...f, cwd: undefined, platform: s.platform, limit: WIDE_LIMIT },
+      { ...f, cwd: undefined, platform: s.platform },
       warnings,
     );
     const childIndex = buildChildIndex(all);

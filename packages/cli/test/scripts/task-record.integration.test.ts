@@ -112,7 +112,7 @@ describe.skipIf(spawnSync("python3", ["--version"]).status !== 0)(
         truncated: false,
         candidates: [
           { source: ".trellis/work/large.md", first_line: "# Large plan" },
-          { source: ".trellis/work/late-title.md", first_line: "", first_line_truncated: true },
+          { source: ".trellis/work/late-title.md", first_line: "订单" },
           { source: ".trellis/work/long-line.md", first_line: "# " + "界".repeat(318), first_line_truncated: true },
           { source: ".trellis/work/long-title.md", first_line: "# " + "x".repeat(318), first_line_truncated: true },
         ],
@@ -256,6 +256,21 @@ describe.skipIf(spawnSync("python3", ["--version"]).status !== 0)(
       }
       fs.unlinkSync(path.join(root, source));
       expect(run("selected")).toMatchObject({ status: "missing", source });
+    });
+
+    it("locates late conditions and checks the encoding throughout a growing plan", () => {
+      const source = ".trellis/work/orders/task_plan.md";
+      const history = "# Orders\r\n" + "已核对历史订单。\r\n".repeat(45_000);
+      const plan = history + "## 当前状态\r\n仅限已签收订单。\r\n## 下一步\r\n等待确认。\r\n";
+      put(source, plan);
+      expect(run("select", source).status).toBe("selected");
+      expect(run("selected")).toMatchObject({
+        status: "selected", source, current_lines: [45_002, 45_005],
+        excerpt: "", excerpt_omitted: true,
+      });
+      put(source, Buffer.concat([Buffer.from(plan), Buffer.from([0xff])]));
+      expect(run("selected")).toMatchObject({ status: "invalid_source", source });
+      expect(run("select", source).status).toBe("invalid_source");
     });
 
     it("quotes a small plan in full regardless of language or where the hold appears", () => {

@@ -11,7 +11,7 @@ mini-trellis mem read "<ref-from-recall>"
 
 Recall searches project documents by default. Use `--source history` for original remarks and rejected alternatives, or `--source all` to search documents and conversations together.
 
-By default, recall returns up to three matches within a 3,000-character stdout budget, including references and status. Read uses a 4,000-character batch budget. Both accept `--max-chars`; recall also accepts `--limit`.
+By default, `recall` shows up to three hits within 3,000 characters, including references and status. `read` shares 4,000 characters across the batch. `--limit` sets the page size for `recall`. `--max-chars` sets the output budget for either command. These options control presentation. Every eligible document can participate in the search.
 
 Illustrative output:
 
@@ -23,13 +23,25 @@ Illustrative output:
 
 Copy the actual `ref` from your output. One document hit can show two matching sections with source line numbers. `read` expands both from the same reference and reports a changed source. Excerpts from nested Markdown sections include the enclosing headings and as much of their introduction as the budget allows. Archive and supersession labels carry through to `read`. See [changed decisions](writing-notes.md#changed-decisions).
 
-`read` checks a known document at its recorded location. New refs from a Markdown link also identify the source document so that `read` can verify the link. Unrelated documents do not consume the discovery budget for those lookups. Older indirect refs may still need a bounded search. A `ref-scope-unverified` warning means that search could not confirm an eligible source.
+### Follow the evidence
 
-For an explicit `superseded_by` path, recall also checks the successor against the document source policy when the scan did not reach it. A scan can remain `incomplete` while returning the current successor. An unverified source reports `lineageFault: bounded`; a missing or excluded target reports `missing-target`.
+| What is missing | Next command |
+| --- | --- |
+| More matches | `mini-trellis mem recall "callback retries" --continue "<next>"` |
+| Omitted passages after a document read | `mini-trellis mem read "<ref>" --continue "<next>"` |
+| The current rule linked by `superseded_by` | `mini-trellis mem read "<old-ref>" --successor` |
 
-Try an exact business identifier such as `P0-3`. Full-width forms and surrounding punctuation are supported. `P0-30` alone cannot establish a match for `P0-3`. Keep meaningful short terms, including numbers, in the query. With equal coverage, evidence in a topic can take priority over repeated journal entries and matches confined to index titles or link labels. Use an explicit path to look up a specific record. Check the source and version before using a rule.
+Text output shows the next option to use. In JSON, use the top-level `next` for the same query, project and source options. For an individual document, use `reads[i].next` with that entry’s `ref`. A continued read returns a verbatim range at `offset` (UTF-16 units). It starts with omitted text after the hit and wraps to earlier gaps. If `unreadFrom` is present, submit the remaining input refs starting at that zero-based index. Increase the output budget if even one citation cannot fit.
 
-Excerpts give matched sections priority and use spare space for neighboring passages. A partial document read gives the path and starting point for checking the original. Look for conditions beyond the excerpt. Recall reserves room for matches and references before quoting a replacement that has not already been shown. If the remaining space cannot fit its entire body, `successorExcerptOmitted` and `truncated` signal the omission. Open the path in `supersededBy` for the current rule. An existing replacement beyond the file read budget reports `bounded`. The old ref still reads the old document.
+Repeating a request on unchanged sources gives the same page. Each query checks the current sources again. Restart without `--continue` if the matches, their order or a verified replacement change. This includes replacements that contain none of the query terms. Each read rechecks access and the cited version. For a document discovered through a Markdown link, `read` checks the linking document and that link as well. On `changed`, recall again. Older indirect refs can require discovery to verify their current route. `ref-scope-unverified` means this check was incomplete.
+
+An ordinary read keeps the old source. `--successor` follows only a verified replacement chain and returns a new ref. Use that ref for any further reading. A partial scan can still verify a known replacement directly. `lineageFault: bounded` means verification was incomplete. `missing-target` indicates a missing or excluded target. Cycles never select a current rule.
+
+Try an exact business identifier such as `P0-3`. Full-width forms and surrounding punctuation are supported. `P0-30` alone cannot establish a match for `P0-3`. Keep meaningful short terms, including numbers, in the query. At equal coverage, ranking considers a complete match in a heading, supporting text in a project guide or spec, and whether the terms occur in the same section. Use an explicit path to look up a specific record. Check the source and version before using a rule.
+
+A linked note can surface even if it uses different wording. `relatedTo` names the cited document. A link to a parent heading covers its subsections. Notes citing the same section may appear together. Check the object and conditions on both sides before treating the note as a correction. An adjacent journal entry citing the same section may appear in the second excerpt. Neither link alone establishes supersession.
+
+`excerptTruncated` marks a partial excerpt. Read its ref when a condition is missing. `successorExcerptOmitted` means the complete replacement body did not fit. Use `--successor` or open `supersededBy` directly. Titles and the list of matched terms may be shortened first. `omittedTerms` counts hidden terms.
 
 <a id="sources"></a>
 ## Document sources
@@ -43,13 +55,13 @@ Excerpts give matched sections priority and use spare space for neighboring pass
 
 A link in the root README can use `notes/%E7%BB%93%E8%AE%BA.md`, `notes/结论%201.md` or `<notes/结论 1.md>`. Discovery and `read` interpret the destination the same way. Removing the only eligible link prevents an old ref from returning the target text. A navigation entry in `.trellis/index.md` alone does not add a package to the scan. [Journal links](writing-notes.md#journal-links) have a separate scope.
 
-Ordinary documents respect `.gitignore`. Runtime files, scripts, secret-like filenames, and dependency/build directories are excluded. Discovery has file, size, depth, and time limits. Warnings and `incomplete` identify a partial search.
+Ordinary documents respect `.gitignore`. Runtime files, scripts, secret-like filenames, and dependency/build directories are excluded. Discovery checks directories and links in batches and generates excerpts for selected results. On an interrupted scan or an unreadable source, check the warnings and rerun the query after resolving the issue. Paging through known results leaves the coverage warning in place.
 
 The local transcript readers cover Claude Code, Codex, OpenCode V1, Pi, Factory Droid, and Antigravity. Platform support is listed in [Agent setup](agents.md#capabilities).
 
 Codex history includes `.jsonl` and Zstandard-compressed `.jsonl.zst` files in `~/.codex/sessions/` and `~/.codex/archived_sessions/`. Within the selected project, active sessions take priority over archived copies. A readable plain file takes priority over its compressed sibling. Existing refs still work after compression or archiving if the referenced dialogue is unchanged.
 
-If a file is unreadable, `recall` reports `incomplete` and keeps other hits. If decoding fails after some records were read, it keeps those records and warns of a `history-gap`. When JSON output would exceed the character budget, `recall` and `read` summarize repeated history warnings before dropping results. File details remain available on stderr.
+If a file is unreadable, `recall` reports `incomplete` and keeps other hits. If decoding fails after some records were read, it keeps those records and warns of a `history-gap`. When JSON output would exceed the character budget, `recall` and `read` group repeated warnings by cause before shortening the page. Full details remain available on stderr.
 
 ## Choose a useful query
 
@@ -84,7 +96,7 @@ For OpenCode V1 and Pi, first select the session with `mem list`, then use its f
 
 ## Interpret status
 
-- `truncated`: more content or matches exist than fit the result limit or output budget.
+- `truncated` means some matches or text are omitted. Check `next` for more results and `excerptTruncated` for partial excerpts. Lower-ranked matches may start on a new page even when the first page has room.
 - `incomplete` means the scan skipped part of the requested sources. `source` identifies the requested scope.
 - A `history-gap` warning means a readable transcript omitted content, such as a pre-compact assistant reply, an encrypted payload, or a malformed record. Check warnings even when `incomplete` is false. An empty result only describes the available evidence.
 - `session-history-missing` / `session-history-unreadable`: the selected history has not been found or cannot be read.

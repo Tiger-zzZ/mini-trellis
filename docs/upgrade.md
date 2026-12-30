@@ -4,7 +4,7 @@ Update the CLI and project integration from the project root. Before changing ma
 
 ## Upgrade the CLI and refresh a project
 
-**Upgrading to 0.5.1 from an RC or a previous stable version?** Select `latest` from the root of an initialized project. An RC follows `rc` when you omit `--tag`. Stable installations follow `latest`. Supply the original `TRELLIS_PYTHON_CMD` during upgrade and refresh if you set it at initialization.
+**Upgrading to 0.5.2 from an RC or a previous stable version?** Select `latest` from the root of an initialized project. An RC follows `rc` when you omit `--tag`. Stable installations follow `latest`. Supply the original `TRELLIS_PYTHON_CMD` during upgrade and refresh if you set it at initialization.
 
 ```bash
 mini-trellis upgrade --tag latest --dry-run
@@ -14,7 +14,7 @@ mini-trellis platforms
 mini-trellis doctor
 ```
 
-To pin this release, replace `latest` with `0.5.1`. [What changed in 0.5.1](releases/v0.5.1.md)
+To pin this release, replace `latest` with `0.5.2`. [What changed in 0.5.2](releases/v0.5.2.md)
 
 From 0.3.8 onward, after npm succeeds, `upgrade` calls the new CLI to refresh the current initialized project. Outside an initialized project it updates only the CLI; run `mini-trellis refresh` separately in other projects. Open a new agent session afterward.
 

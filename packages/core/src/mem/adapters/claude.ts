@@ -130,7 +130,6 @@ export function claudeListSessions(
           const evt = findInJsonl<ClaudeEvent>(
             filePath,
             (o) => typeof o.cwd === "string",
-            100,
           );
           cwd = cwd ?? evt?.cwd;
           created =

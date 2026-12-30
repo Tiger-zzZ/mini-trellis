@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.5.2 — 2026-12-30
+
+- Search every eligible project document, including projects with more than 1,000 files. Page through matches and unread parts of long documents with `--continue`.
+- Follow corrections across nested sections and open a declared replacement with `mem read --successor`. Incomplete coverage and stale continuations are reported separately.
+- Locate the current section of long plans and keep longer journal and conversation records available for review.
+
+[Search and reading examples](docs/releases/v0.5.2.md).
+
 ## v0.5.1 — 2026-12-29
 
 - Retire recognized Trellis starter instructions and leftover host entries during migration. Preview and save local edits before replacing files, including custom skills in mixed installations.

@@ -4,7 +4,7 @@
 
 Already using an agent? [Pick a prompt for your task](scenarios.md), from updating an old decision to finishing work in a new session. For a challenge, [find one original among 124 plans](case-find-plan.md).
 
-These guides cover **[v0.5.1](releases/v0.5.1.md)**. [Install the stable release](install.md) to use Plan and Task. Moving from an RC? Run `mini-trellis upgrade --tag latest` in your project, then [check the integration](upgrade.md#check-capabilities).
+These guides cover **[v0.5.2](releases/v0.5.2.md)**. [Install the stable release](install.md) to use Plan and Task. Moving from an RC? Run `mini-trellis upgrade --tag latest` in your project, then [check the integration](upgrade.md#check-capabilities).
 
 [Design](design.md) · [A real fix](case-guide-links.md) · [All examples](scenarios.md)
 

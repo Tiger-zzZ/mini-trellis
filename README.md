@@ -61,7 +61,7 @@ mini-trellis doctor
 
 On the first run, `doctor` may show no recorded hook runs. Open the project in Codex, confirm project trust, review and approve the [project hook](https://mini-trellis.github.io/agents/#codex) in `/hooks`, then start a new session.
 
-**[0.5.1 release notes](https://mini-trellis.github.io/releases/v0.5.1/)** · Already on an RC? Run `mini-trellis upgrade --tag latest` in your project to switch to the stable channel.
+**[0.5.2 release notes](https://mini-trellis.github.io/releases/v0.5.2/)** · Already on an RC? Run `mini-trellis upgrade --tag latest` in your project to switch to the stable channel.
 
 We focus on **Codex, Claude Code and Antigravity**. In 0.5, every supported host can pick up a plan by path. Automatic session recovery varies by host.
 
