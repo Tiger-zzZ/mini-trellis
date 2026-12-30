@@ -213,6 +213,20 @@ describe("claudeListSessions / claudeExtractDialogue", () => {
     expect(found?.created).toBe("2026-04-15T10:00:00Z");
   });
 
+  it("resolves project scope after a long sequence of file snapshots", () => {
+    const snapshots = Array.from({ length: 220 }, () => ({ type: "file-history-snapshot" }));
+    writeJsonl(sessionFile, [
+      ...snapshots,
+      { type: "user", cwd: projectCwd, message: { role: "user", content: "Late project evidence" } },
+    ]);
+    writeJsonl(nodePath.join(projectDir, "other.jsonl"), [
+      ...snapshots, { type: "user", cwd: "/tmp/another-project" },
+    ]);
+    const sessions = claudeListSessions(mkFilter({ cwd: projectCwd }));
+    expect(sessions.map(s => s.id)).toEqual([sessionId]);
+    expect(claudeSearch(sessions[0], "evidence").count).toBe(1);
+  });
+
   it("merges sessions-index.json metadata (title, cwd, created)", () => {
     writeJsonl(sessionFile, [
       { type: "user", message: { role: "user", content: "hi" } },
@@ -1948,6 +1962,18 @@ describe("droidListSessions / droidExtractDialogue", () => {
 
   it("returns no sessions when the Droid sessions root doesn't exist", () => {
     expect(droidListSessions(mkFilter())).toEqual([]);
+  });
+
+  it("dates a session by its first message after a long setup sequence", () => {
+    const first = message("u1", null, "user", [{ type: "text", text: "Open the project" }]);
+    writeJsonl(sessionFile, [
+      { type: "session_start", id: "droid-main", cwd: projectCwd },
+      ...Array.from({ length: 62 }, () => ({ type: "settings" })),
+      first,
+    ]);
+    nodeFs.utimesSync(sessionFile, new Date("2026-07-06"), new Date("2026-07-06"));
+    const rows = droidListSessions(mkFilter({ cwd: projectCwd, until: new Date("2026-07-02") }));
+    expect(rows.map(row => row.created)).toEqual([first.timestamp]);
   });
 
   it("lists title, cwd and subagent parent from the session header", () => {

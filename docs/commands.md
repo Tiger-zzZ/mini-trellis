@@ -47,6 +47,8 @@ For init, `-y` accepts defaults, `-s` skips existing files, and `-f` overwrites 
 | `--turns N` | context | Matching turns to return; default 3 |
 | `--around N` | context | Neighboring turns per match; default 1 |
 | `--max-chars N` | recall, read, context | Output budget; defaults 3000 / 4000 / 6000 |
+| `--continue <next>` | recall, read | Next page of the same query or unread text for one document ref |
+| `--successor` | read | Open the verified replacement of one document and return its ref |
 | `--include-children` | search, context | Merge OpenCode V1, Droid, or Antigravity child sessions into parents |
 | `--phase <name>` | extract | `brainstorm`, `implement`, or `all`; defaults to all |
 | `--json` | All memory commands except help | Machine-readable output |
@@ -79,9 +81,9 @@ A new project may have no `.trellis/work/` directory yet. In that case `list` re
 
 Run `python3 .trellis/scripts/task_record.py list` from the project root. It checks up to 100 directory entries per batch. A page can end sooner for large results. When `truncated` is true, pass the returned `next_offset` to `python3 .trellis/scripts/task_record.py list --offset 100`, replacing 100 with that value. The offset includes skipped files. Combine the original paths across batches and restart if the directory changes. Review `issues` for unreadable or missing originals. Listing works without a session ID and leaves selections unchanged. [How Task reviews the results](using.md#follow-a-plan)
 
-If the host cuts off the JSON, retry the **same offset** with a smaller batch, such as `python3 .trellis/scripts/task_record.py list --offset 0 --limit 10`. Use the returned `next_offset` for the next call. The limit counts 1–100 directory entries, including skipped files. The list reads a file prefix and shows up to 320 characters from the first nonempty line. `first_line_truncated` flags a clipped or unavailable first line even on the final page. Search the originals for the requested issue or goal.
+If the host cuts off the JSON, retry the **same offset** with a smaller batch, such as `python3 .trellis/scripts/task_record.py list --offset 0 --limit 10`. Use the returned `next_offset` for the next call. The limit counts 1–100 directory entries, including skipped files. The list skips blank lines and shows up to 320 characters of the first nonempty line. `first_line_truncated` flags a clipped title, including on the final page. Search the originals for the requested issue or goal.
 
-In Codex, `python3 .trellis/scripts/task_record.py selected --host codex` checks the selected original. Use `--host claude` for Claude Code. `whole_plan` indicates that the command returned the entire short plan. SessionStart reserves space for project knowledge and recovery instructions, then includes the plan only if it fits in full. With `excerpt_omitted`, open the original path. For files over 1,000,000 bytes the helper checks the location without validating the encoding of the entire file. `current_lines` can point to a conventional heading, or `opening_lines` to the opening of another layout. Both are optional and give inclusive line numbers starting at 1. Conditions and acceptance can be elsewhere. Refresh locations after edits.
+In Codex, `python3 .trellis/scripts/task_record.py selected --host codex` checks the selected original. Use `--host claude` for Claude Code. `whole_plan` indicates that the command returned the entire short plan. SessionStart reserves space for project knowledge and recovery instructions, then includes the plan only if it fits in full. With `excerpt_omitted`, open the original path. Selection and recovery validate UTF-8 throughout the plan. Recovery looks for section locations through the full file, even when the preview is omitted. `current_lines` can point to a conventional heading, or `opening_lines` to the opening of another layout. Both are optional and give inclusive line numbers starting at 1. Conditions and acceptance can be elsewhere. Refresh locations after edits.
 
 ### Recording by host
 

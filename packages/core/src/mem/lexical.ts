@@ -183,6 +183,24 @@ export interface TextWindow {
   anchorEnd: number;
 }
 
+const graphemes = typeof Intl.Segmenter === "function"
+  ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : undefined;
+
+/** Keep both halves of a cut on the same grapheme boundary. The ASCII fast
+ * path also avoids segmenting an entire large source to cut an ordinary line. */
+export function textBoundary(text: string, at: number, forward = false): number {
+  if (at <= 0 || at >= text.length) return at;
+  if (text.charCodeAt(at) < 128 && text.charCodeAt(at - 1) < 128 &&
+      !(text[at - 1] === "\r" && text[at] === "\n")) return at;
+  const cluster = graphemes?.segment(text).containing(at);
+  if (cluster) {
+    if (cluster.index === at) return at;
+    return forward ? cluster.index + cluster.segment.length : cluster.index;
+  }
+  if (/[\uDC00-\uDFFF]/.test(text[at])) return forward ? at + 1 : at - 1;
+  return at;
+}
+
 /** Map normalized graphemes back to the original source for citations. */
 function mappedText(text: string): {
   hay: string;
@@ -192,28 +210,22 @@ function mappedText(text: string): {
   const hay = normalize(text);
   if (hay.length === text.length && hay === text.toLowerCase())
     return { hay, starts: [], ends: [] };
-  const chunks =
-    typeof Intl.Segmenter === "function"
-      ? Array.from(
-          new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(
-            text,
-          ),
-          ({ segment, index }) => ({ segment, index }),
-        )
-      : Array.from(text.matchAll(/\P{M}\p{M}*|\p{M}+/gu), (m) => ({
-          segment: m[0],
-          index: m.index,
-        }));
   const starts: number[] = [];
   const ends: number[] = [];
   const normalized: string[] = [];
-  for (const chunk of chunks) {
-    const value = normalize(chunk.segment);
+  const append = (segment: string, index: number): void => {
+    const value = normalize(segment);
     normalized.push(value);
-    for (const _unit of value.split("")) {
-      starts.push(chunk.index);
-      ends.push(chunk.index + chunk.segment.length);
+    // The map is indexed by UTF-16 code units, including both halves of a pair.
+    for (let units = value.length; units > 0; units--) {
+      starts.push(index);
+      ends.push(index + segment.length);
     }
+  };
+  if (graphemes) {
+    for (const chunk of graphemes.segment(text)) append(chunk.segment, chunk.index);
+  } else {
+    for (const match of text.matchAll(/\P{M}\p{M}*|\p{M}+/gu)) append(match[0], match.index);
   }
   return { hay: normalized.join(""), starts, ends };
 }
@@ -245,10 +257,9 @@ export function windowAt(
     Math.max(0, text.length - body),
   );
   let end = start + body;
-  // Offsets and budgets are UTF-16. Trim an edge that falls inside a pair.
-  if (start < end && /[\uDC00-\uDFFF]/.test(text[start])) start++;
-  if (end > start && /[\uD800-\uDBFF]/.test(text[end - 1])) end--;
-  const excerpt = (
+  start = textBoundary(text, start, true);
+  end = Math.max(start, textBoundary(text, end));
+  const excerpt = start === end ? "" : (
     (start > 0 ? "…" : "") +
     text.slice(start, end) +
     (end < text.length ? "…" : "")
@@ -263,6 +274,13 @@ export function excerptAround(
   maxChars: number,
 ): TextWindow {
   const { hay, starts, ends } = mappedText(text);
+  // A single-term query already has maximum coverage on its first hit.
+  if (terms.length === 1 && terms[0]) {
+    const at = termIndexOf(hay, terms[0]);
+    if (at < 0) return windowAt(text, 0, 0, maxChars);
+    const end = at + terms[0].length;
+    return windowAt(text, starts[at] ?? at, ends[end - 1] ?? end, maxChars);
+  }
   const positions: { start: number; end: number; term: string }[] = [];
   for (const term of terms) {
     if (!term) continue;

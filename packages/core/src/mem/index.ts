@@ -5,8 +5,8 @@
  *
  *   import { searchMemSessions } from "mini-trellis-core/mem";
  *
- * v1 scope: persisted-session search and context extraction only. It does not
- * read channel / forum / thread event logs and has no cursor / pagination.
+ * Recall can page through ranked matches and expand versioned document
+ * refs. Dialogue search and context extraction operate on persisted sessions.
  */
 
 export {
@@ -56,6 +56,7 @@ export type {
   ExtractMemDialogueOptions,
   ListMemProjectsOptions,
   RecallSourceKind,
+  DocumentScanOptions,
   RecallScope,
   RecallStrength,
   RecallHit,

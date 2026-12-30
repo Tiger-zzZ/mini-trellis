@@ -27,10 +27,6 @@ import {
   type TaskPyEvent,
 } from "./types.js";
 
-/** Internal wide limit — `limit` only caps display; search recall and session
- * lookup must scan everything. */
-export const WIDE_LIMIT = 1_000_000;
-
 export function sessionFileUnreadable(
   warnings: readonly MemWarning[],
   id: string,
@@ -75,7 +71,8 @@ function inPlatformScope(f: MemFilter, kind: MemSourceKind): boolean {
   return f.platform === "all" || f.platform === kind;
 }
 
-/** Fan out to every in-scope platform, merge by recency, cap at `f.limit`. */
+/** Search, ID lookup and project summaries need the full set. Apply display
+ * limits only after the caller has selected its results. */
 export function listAll(
   f: MemFilter,
   warnings: MemWarning[] = [],
@@ -88,12 +85,14 @@ export function listAll(
     // workspaces. Codex must filter before choosing one copy of each ID.
     const scope =
       mode === "lookup" && kind !== "codex" ? { ...f, cwd: undefined } : f;
-    all.push(...MEM_PLATFORMS[kind].list(scope, warnings));
+    for (const session of MEM_PLATFORMS[kind].list(scope, warnings)) {
+      all.push(session);
+    }
   }
   all.sort((a, b) =>
     (b.updated ?? b.created ?? "").localeCompare(a.updated ?? a.created ?? ""),
   );
-  return all.slice(0, f.limit);
+  return all;
 }
 
 function extractDialogue(
@@ -196,7 +195,7 @@ export function findSessionById(
 ): MemSessionInfo | undefined {
   const needle = id.trim();
   if (!needle) return undefined;
-  const all = listAll({ ...f, limit: WIDE_LIMIT }, warnings, "lookup");
+  const all = listAll(f, warnings, "lookup");
   const exact = all.filter(
     (s) => s.id === needle && sessionInProject(s, f.cwd),
   );
@@ -323,9 +322,10 @@ export function listMemSessions(
   options?: ListMemSessionsOptions,
 ): MemSessionInfo[] {
   const warnings: MemWarning[] = [];
-  const sessions = listAll(resolveFilter(options?.filter), warnings);
+  const filter = resolveFilter(options?.filter);
+  const sessions = listAll(filter, warnings);
   for (const warning of warnings) options?.onWarning?.(warning);
-  return sessions;
+  return sessions.slice(0, filter.limit);
 }
 
 /** Multi-token AND grep over cleaned dialogue across all matching sessions,
@@ -339,7 +339,7 @@ export function searchMemSessions(
   const includeChildren = options.includeChildren === true;
   const warnings: MemWarning[] = [];
 
-  const candidates = listAll({ ...f, limit: WIDE_LIMIT }, warnings);
+  const candidates = listAll(f, warnings);
   const childIndex = includeChildren
     ? buildChildIndex(candidates)
     : new Map<string, MemSessionInfo[]>();

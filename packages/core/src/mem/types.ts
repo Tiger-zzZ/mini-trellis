@@ -257,6 +257,10 @@ export interface RecallHit {
   /** Document heading or dialogue speaker of the matched text. */
   section?: string;
   excerpt: string;
+  /** More of this source is available via readMemRefs. */
+  excerptTruncated?: true;
+  /** A local link to a matching document, not a declaration of supersession. */
+  relatedTo?: string;
   /** Document location. Absent for dialogue hits. */
   path?: string;
   line?: number;
@@ -265,6 +269,8 @@ export interface RecallHit {
   turn?: number;
   /** The query terms that matched, strongest first. */
   matchedTerms: string[];
+  /** Number of matching terms hidden to keep the citation and excerpt. */
+  omittedTerms?: number;
   strength: RecallStrength;
   /**
    * `archived` for research archive / migrated legacy hits;
@@ -292,6 +298,8 @@ export interface RecallResult {
   hits: RecallHit[];
   /** Hits found before the cap. */
   totalHits: number;
+  /** Continue the same ranked results. This does not resume a cancelled scan. */
+  next?: string;
   /** Requested sources could not be fully scanned. Content gaps have their own warnings. */
   incomplete: boolean;
   /** Results or excerpts exceeded the display cap. */
@@ -299,8 +307,15 @@ export interface RecallResult {
   warnings: MemWarning[];
 }
 
-export interface RecallMemOptions {
+/** An embedding host may cancel synchronous discovery between sources. */
+export interface DocumentScanOptions {
+  cancelled?: (projectRelativePath: string) => boolean;
+}
+
+export interface RecallMemOptions extends DocumentScanOptions {
   query: string;
+  /** The previous result's next token, valid only for the same search. */
+  continuation?: string;
   /** Search project documents by default. Platform filters apply to history. */
   source?: RecallScope;
   /** Project directory. Defaults to the working directory. */
@@ -309,6 +324,8 @@ export interface RecallMemOptions {
   limit?: number;
   /** Total compact-JSON evidence-record character budget across all hits (default 3000). */
   maxChars?: number;
+  /** Charge page status and separators too. Diagnostics are handled by the caller. */
+  includeStatus?: boolean;
   platform?: MemSourceFilter;
 }
 
@@ -318,6 +335,10 @@ export interface RecallRead {
   sourceKind: RecallSourceKind;
   title?: string;
   text: string;
+  /** Continue unread ranges of this version with this ref and token. */
+  next?: string;
+  /** Start of a continued, verbatim range in UTF-16 code units. */
+  offset?: number;
   path?: string;
   /** One-based anchor for continuing a partial document read. */
   line?: number;
@@ -334,13 +355,21 @@ export interface RecallRead {
 
 export interface RecallReadResult {
   reads: RecallRead[];
+  /** First unprocessed position in the supplied batch. */
+  unreadFrom?: number;
   truncated: boolean;
   warnings: MemWarning[];
 }
 
-export interface ReadMemRefsOptions {
+export interface ReadMemRefsOptions extends DocumentScanOptions {
   refs: readonly string[];
+  /** Continue a single document read, leaving the original ref unchanged. */
+  continuation?: string;
+  /** Open the verified current replacement of a single document ref. */
+  successor?: boolean;
   cwd?: string;
   /** Total compact-JSON evidence-record budget for the batch (default 4000). */
   maxChars?: number;
+  /** Charge batch status and separators too. Diagnostics are handled by the caller. */
+  includeStatus?: boolean;
 }

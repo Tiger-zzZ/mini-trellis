@@ -61,7 +61,7 @@ mini-trellis doctor
 
 首次运行 `doctor` 时，可能还没有 Hook 执行记录。请在 Codex 中确认项目信任，在 `/hooks` 中审查并批准[项目 Hook](https://mini-trellis.github.io/zh/agents/#codex)，再开一个新会话。
 
-**[0.5.1 发布说明](https://mini-trellis.github.io/zh/releases/v0.5.1/)**　已经在用 RC？在项目根目录运行 `mini-trellis upgrade --tag latest` 切回正式版。
+**[0.5.2 发布说明](https://mini-trellis.github.io/zh/releases/v0.5.2/)**　已经在用 RC？在项目根目录运行 `mini-trellis upgrade --tag latest` 切回正式版。
 
 重点维护 **Codex、Claude Code、Antigravity**。0.5 支持的宿主均可通过路径接手计划，会话恢复方式随宿主而异。
 

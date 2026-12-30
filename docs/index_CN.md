@@ -4,7 +4,7 @@
 
 已经接入 Agent？[按你想做的事选一句提示词](scenarios_CN.md)，从纠正旧约定到换会话交付。进阶练习可以试试[从 124 份计划里找到原件](case-find-plan_CN.md)。
 
-本指南对应 **[v0.5.1](releases/v0.5.1.md#中文)**。新项目[安装正式版](install_CN.md)即可使用 Plan 和 Task。从 RC 升级，请在项目根目录运行 `mini-trellis upgrade --tag latest`，再[核对项目集成](upgrade_CN.md#check-capabilities)。
+本指南对应 **[v0.5.2](releases/v0.5.2.md#中文)**。新项目[安装正式版](install_CN.md)即可使用 Plan 和 Task。从 RC 升级，请在项目根目录运行 `mini-trellis upgrade --tag latest`，再[核对项目集成](upgrade_CN.md#check-capabilities)。
 
 [设计理念](design_CN.md) · [真实修复](case-guide-links_CN.md) · [全部案例](scenarios_CN.md)
 
