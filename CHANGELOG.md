@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.5.3 — 2026-12-31
+
+- Use the active Git worktree’s branch, project knowledge and selected plan when Claude starts the hook from the main checkout. Skip startup context if the active worktree has no `.trellis/` of its own.
+
+[Update the Claude hook](docs/releases/v0.5.3.md).
+
 ## v0.5.2 — 2026-12-30
 
 - Search every eligible project document, including projects with more than 1,000 files. Page through matches and unread parts of long documents with `--continue`.
