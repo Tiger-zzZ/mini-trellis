@@ -30,7 +30,7 @@ Website pages are generated from the project’s Markdown guides.
 Set up the tool you use. For example, to try the later handoff between Codex and Claude Code, run the following in the practice directory, then open a new agent session and complete any host trust prompt.
 
 ```bash
-mini-trellis init -u guide-author --codex --claude
+mini-trellis init --codex --claude
 mini-trellis doctor
 ```
 
@@ -38,7 +38,7 @@ mini-trellis doctor
 
 Give the agent this request. In Codex you can invoke `$mini-trellis-remember` directly.
 
-> Use mini-trellis-remember to update the publishing section of docs/maintenance-workflow.md. We’ve agreed to edit guides under docs/ and ship the English original with its _CN.md Chinese edition. Each generated page’s source_path identifies the original. Preserve why this matters when the site is regenerated.
+> Update the publishing section of docs/maintenance-workflow.md. We’ve agreed to edit guides under docs/ and ship the English original with its _CN.md Chinese edition. Each generated page’s source_path identifies the original. Preserve why this matters when the site is regenerated.
 
 Open the updated section. You should be able to answer three questions from it alone. Which file gets edited? Which other file has to ship? How can you trace a published page back to its source? If the rule changes again, revise this same passage.
 

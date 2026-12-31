@@ -1,6 +1,6 @@
 # Commands and skills
 
-Run project commands from the repository root. `mini-trellis --help`, `<command> --help`, and `mini-trellis mem help` show the installed CLI's reference.
+Run setup commands such as `init` and `refresh` from the project root. The read-only `doctor` command also works from a subdirectory. It identifies the root it checks and stops at a separate Git repository or worktree. `mini-trellis --help`, `<command> --help`, and `mini-trellis mem help` show the installed CLI's reference.
 
 ## Project commands
 
@@ -16,7 +16,7 @@ Run project commands from the repository root. `mini-trellis --help`, `<command>
 
 Init and refresh accept `--claude`, `--codex`, `--cursor`, `--trae`, `--opencode`, `--pi`, `--omp`, `--kiro`, `--dsh`, `--mcode`, `--codebuddy`, `--zcode`, `--antigravity`, and `--droid`. OpenCode also accepts `--opencode-version 1|2`.
 
-For init, `-y` accepts defaults, `-s` skips existing files, and `-f` overwrites existing files. Prefer ordinary init and review its prompts when adding an integration. Refresh applies normal managed updates directly; replacements requiring confirmation are listed in one `[y/N]` prompt. See [upgrade and refresh](upgrade.md).
+Use `init -u` to choose a personal journal name. In a new project, `init -y` defaults to Claude Code if you omit the agent flags. `-s` skips existing files, and `-f` overwrites existing files. Prefer ordinary init and review its prompts when adding an integration. Refresh applies normal managed updates directly; replacements requiring confirmation are listed in one `[y/N]` prompt. See [upgrade and refresh](upgrade.md).
 
 **Uninstall deletes knowledge under `.trellis/`, including spec, research, and journals.** Back up the content first and inspect `uninstall --dry-run`. See [upgrade and removal](upgrade.md).
 
@@ -77,13 +77,17 @@ These are instructions used inside the coding agent, rather than additional `min
 
 ### Finding plans with the installed helper
 
+Ask your agent to find a plan by name or ID. `mem recall` searches documents and skips `.trellis/work/`. Empty document results can include a `scopeHint` when the output budget allows. A strong document match can still be a rejected proposal. Check the original for corrections and approval.
+
 A new project may have no `.trellis/work/` directory yet. In that case `list` returns `not_found` without creating the directory. If you expect a plan, check the project root and where the plan was saved.
 
-Run `python3 .trellis/scripts/task_record.py list` from the project root. It checks up to 100 directory entries per batch. A page can end sooner for large results. When `truncated` is true, pass the returned `next_offset` to `python3 .trellis/scripts/task_record.py list --offset 100`, replacing 100 with that value. The offset includes skipped files. Combine the original paths across batches and restart if the directory changes. Review `issues` for unreadable or missing originals. Listing works without a session ID and leaves selections unchanged. [How Task reviews the results](using.md#follow-a-plan)
+To narrow a search, run `python3 .trellis/scripts/task_record.py list --match "METER-Q7"`. It checks paths and text for a case-insensitive literal, including plans ignored by Git. A result can point to the matching line (`match_line`). The cursor retains the filter. Start from page one when changing the query. An empty page with `truncated: true` still has more entries to check.
 
-If the host cuts off the JSON, retry the **same offset** with a smaller batch, such as `python3 .trellis/scripts/task_record.py list --offset 0 --limit 10`. Use the returned `next_offset` for the next call. The limit counts 1–100 directory entries, including skipped files. The list skips blank lines and shows up to 320 characters of the first nonempty line. `first_line_truncated` flags a clipped title, including on the final page. Search the originals for the requested issue or goal.
+Run `python3 .trellis/scripts/task_record.py list` at the project root. Each batch checks up to 100 directory entries, including skipped files. Large results can end a page sooner. When `truncated` is true, copy the returned `next_cursor` into `python3 .trellis/scripts/task_record.py list --cursor "<next_cursor>"`. If the JSON is cut off, repeat the same page with a smaller batch such as `--limit 10` (1–100).
 
-In Codex, `python3 .trellis/scripts/task_record.py selected --host codex` checks the selected original. Use `--host claude` for Claude Code. `whole_plan` indicates that the command returned the entire short plan. SessionStart reserves space for project knowledge and recovery instructions, then includes the plan only if it fits in full. With `excerpt_omitted`, open the original path. Selection and recovery validate UTF-8 throughout the plan. Recovery looks for section locations through the full file, even when the preview is omitted. `current_lines` can point to a conventional heading, or `opening_lines` to the opening of another layout. Both are optional and give inclusive line numbers starting at 1. Conditions and acceptance can be elsewhere. Refresh locations after edits.
+A cursor checks for changes to the work directory. On `directory_changed`, discard the partial list and restart once. If changes continue, report the unchecked scope. Older helpers use `--offset N` with `next_offset`, which skips the change check between pages. Neither method freezes plan contents. Check `issues` even on the last page, combine results by original path and open the plans to verify current goals and conditions. The first nonempty line is a hint, clipped at 320 characters (`first_line_truncated`). Listing requires no session ID and leaves the selection untouched. [How Task reviews the results](using.md#follow-a-plan)
+
+In Codex, `python3 .trellis/scripts/task_record.py selected --host codex` checks the selected original. Use `--host claude` for Claude Code. `whole_plan` indicates that the command returned the entire short plan. SessionStart reserves space for project knowledge and recovery instructions, then includes the plan only if it fits in full. With `excerpt_omitted`, open the original path. Selection and recovery validate UTF-8 throughout the plan. Recovery looks for section locations through the full file, even when the preview is omitted. `current_lines` can point to a conventional heading, or `opening_lines` to the opening of another layout. Both are optional and give inclusive line numbers starting at 1. `line_count` gives the total lines in the original. The optional `section_lines` points to as many as eight of the last level-one and level-two headings. These numbers are navigation aids. If tool output stops early, read the remaining sections for changes, holds and acceptance. Report any gaps. Refresh locations after edits.
 
 ### Recording by host
 

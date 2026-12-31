@@ -56,7 +56,7 @@ mini-trellis migrate
 mini-trellis doctor
 ```
 
-留意 `instructions` 一行。如果它提示 `AGENTS.md is missing the managed mini-trellis block`，说明这个旧项目还缺少给助手的项目指引。**迁移完成后**再为所用助手补一次接入。例如用 Codex 就运行 `mini-trellis init -u Alex --codex`，把 `Alex` 换成你的名字，再跑一次 `mini-trellis doctor`。看到 `instructions` 已通过就可以跳过这一步。
+留意 `instructions` 一行。如果它提示 `AGENTS.md is missing the managed mini-trellis block`，说明这个旧项目还缺少给助手的项目指引。**迁移完成后**再为所用助手补一次接入。例如用 Codex 就运行 `mini-trellis init --codex`，再跑一次 `mini-trellis doctor`。看到 `instructions` 已通过就可以跳过这一步。
 
 按[助手配置](agents_CN.md)审查新的 Hook，在同一个项目里新开会话。比如用 Codex，就在 `/hooks` 里查看并批准项目 Hook。
 

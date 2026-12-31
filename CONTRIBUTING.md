@@ -21,8 +21,10 @@ pnpm --filter mini-trellis test
 ```
 
 `.trellis/` is not tracked here: it is each contributor's own memory layer.
-After `pnpm build`, run `node packages/cli/bin/mini-trellis.js init -u <you> --claude`
-once so the SessionStart hook in `.claude/` has something to read.
+To try Claude Code after `pnpm build`, run
+`node packages/cli/bin/mini-trellis.js init --claude` at the project root.
+Review the generated files and the project hook before opening a new session.
+Choose a name with `init -u` only if you want a personal journal.
 
 Create a feature branch from the current development branch, make your changes,
 and submit a pull request.

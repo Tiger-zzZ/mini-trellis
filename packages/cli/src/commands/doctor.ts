@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import chalk from "chalk";
+import { resolveProjectRoot } from "mini-trellis-core/mem";
 import { readKiroHooksIssue } from "../utils/kiro-hooks.js";
 import {
   DROID_SESSION_HOOK,
@@ -30,7 +31,10 @@ import { repairArchivedLinks } from "./migrate-tasks.js";
 import { templateRepairs } from "./migrate-templates.js";
 import { needsTrellisMigration } from "./migrate.js";
 import { readAgentsBlock } from "../utils/managed-paths.js";
-import { ManagedAssetConflict } from "../utils/managed-path-safety.js";
+import {
+  lstatIfPresent,
+  ManagedAssetConflict,
+} from "../utils/managed-path-safety.js";
 import { readCursorHooksConfigIssue } from "../utils/cursor-hooks-config.js";
 import { readTraeHooksIssue, TRAE_SESSION_START } from "../utils/trae-hooks.js";
 import {
@@ -56,18 +60,24 @@ export interface DoctorCheck {
   detail: string;
 }
 
-export interface DoctorReport {
+interface SetupReport {
   ok: boolean;
   checks: DoctorCheck[];
   platforms: AITool[];
 }
 
+export interface DoctorReport extends SetupReport {
+  okScope: "setup";
+  hookExecution: Partial<Record<AITool, DoctorLevel>>;
+  modelUse: "unverified";
+}
+
 interface RuntimeStatus {
-  schema?: number;
+  schema: number;
   platform?: string;
-  last_hook_at?: string;
-  last_status?: string;
-  last_output_chars?: number;
+  last_hook_at: string;
+  last_status: string;
+  last_output_chars: number;
   last_error_category?: string;
 }
 
@@ -85,7 +95,8 @@ function recordingCheck(cwd: string): DoctorCheck {
     return {
       name,
       level: "unknown",
-      detail: "no add_session.py outcome observed",
+      detail:
+        "no add_session.py outcome observed (journal entries are optional)",
     };
   }
   try {
@@ -182,7 +193,7 @@ const TRIGGER_MARKERS: Record<AITool, [string, string]> = {
   antigravity: [ANTIGRAVITY_SESSION_HOOK, "injectSteps"],
   droid: [DROID_SESSION_HOOK, "additionalContext"],
   "claude-code": [".claude/hooks/session-start.py", "additional_context"],
-  codex: [".codex/hooks/session-start.py", "additional_context"],
+  codex: [".codex/hooks/session-start.py", "additionalContext"],
   opencode: [".opencode/plugins/session-start.js", "messages.transform"],
   pi: [".pi/extensions/mini-trellis/index.ts", "before_agent_start"],
   omp: [".omp/extensions/mini-trellis/index.ts", "before_agent_start"],
@@ -239,6 +250,13 @@ function capabilityChecks(
 
   const checks: DoctorCheck[] = [];
   const hint = ". Preview with mini-trellis refresh --dry-run";
+  const catalog = ".trellis/scripts/common/knowledge_catalog.py";
+  if (catalog in managed && !present(catalog))
+    checks.push({
+      name: "knowledge-catalog",
+      level: "warn",
+      detail: `Missing ${catalog}. Open the project sources directly${hint}`,
+    });
   const missing = [...required].filter((file) => !present(file));
   if (required.size) {
     checks.push({
@@ -253,6 +271,12 @@ function capabilityChecks(
     // Inspect the installed script, never execute project code during diagnosis.
     try {
       const script = fs.readFileSync(path.join(cwd, helper), "utf8");
+      if (!/\.add_argument\(\s*["']--match["']/.test(script))
+        checks.push({
+          name: "task-search",
+          level: "warn",
+          detail: `Could not confirm list --match in ${helper}. Use list without a filter${hint}`,
+        });
       if (/\bPureWindowsPath\([^)\n]+\)\.is_reserved\(\)/.test(script))
         checks.push({
           name: "task-compatibility",
@@ -280,7 +304,157 @@ function capabilityChecks(
   return checks;
 }
 
+const NO_HOOK_HINT: Partial<Record<AITool, string>> = {
+  codex:
+    "Open Codex at the project root, review project trust and the project hook in /hooks, then start a new session.",
+  "claude-code":
+    "Start Claude Code from the project root, review the project and hook prompts, then open a new session.",
+  cursor: "Cursor-managed cloud agents do not run sessionStart.",
+  minimax: `${MINIMAX_HOOK_HINT} Skills work with hooks off.`,
+  trae: "Trust the project and enable its hooks in Trae Settings > Hooks, then start a new session.",
+  zcode:
+    "Review the project hook in ZCode, then start a new session. Config presence does not prove trust or model delivery.",
+  antigravity:
+    "Check /hooks in agy or Customizations in the desktop host, then start a new session.",
+  droid:
+    "Start droid from the project root, check /hooks, then start a new session.",
+};
+
+function hookRuntimeCheck(
+  cwd: string,
+  platform: AITool,
+  startup: string[],
+): DoctorCheck {
+  const name = `${platform}-runtime`;
+  const file = path.join(cwd, ".trellis/.runtime/hooks", `${platform}.json`);
+  let runtime: RuntimeStatus;
+  try {
+    runtime = JSON.parse(fs.readFileSync(file, "utf8")) as RuntimeStatus;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT")
+      return {
+        name,
+        level: "unknown",
+        detail: `No hook execution observed. ${NO_HOOK_HINT[platform] ?? "Start a new session from the project root."}`,
+      };
+    return {
+      name,
+      level: "unknown",
+      detail: `Cannot read the hook record in ${platform}.json. Start a new session and run doctor again.`,
+    };
+  }
+  const observed =
+    typeof runtime?.last_hook_at === "string"
+      ? Date.parse(runtime.last_hook_at)
+      : NaN;
+  if (
+    runtime?.schema !== 1 ||
+    typeof runtime.last_status !== "string" ||
+    !Number.isFinite(observed) ||
+    !Number.isInteger(runtime.last_output_chars) ||
+    runtime.last_output_chars < 0 ||
+    (runtime.last_status === "ok" && runtime.last_output_chars === 0) ||
+    (runtime.last_status === "deduped" && runtime.last_output_chars !== 0)
+  )
+    return {
+      name,
+      level: "unknown",
+      detail: `Invalid hook record in ${platform}.json. Start a new session and run doctor again.`,
+    };
+  if (runtime.platform !== undefined && runtime.platform !== platform)
+    return {
+      name,
+      level: "unknown",
+      detail: `hook record platform mismatch in ${platform}.json. Start a new ${platform} session to verify execution`,
+    };
+
+  const last = `last hook ${runtime.last_status} at ${runtime.last_hook_at}`;
+  if (runtime.last_status !== "ok" && runtime.last_status !== "deduped")
+    return {
+      name,
+      level: "warn",
+      detail:
+        last +
+        (runtime.last_error_category
+          ? `; error ${runtime.last_error_category}`
+          : ""),
+    };
+
+  // A later edit invalidates evidence for this entry point. Age alone does not.
+  for (const relative of startup) {
+    let modified: number;
+    try {
+      modified = fs.statSync(path.join(cwd, relative)).mtime.getTime();
+    } catch {
+      return {
+        name,
+        level: "unknown",
+        detail: `Cannot check ${relative} against the ${last}. Check the file and run doctor again.`,
+      };
+    }
+    if (modified > observed)
+      return {
+        name,
+        level: "unknown",
+        detail: `${relative} is newer than the ${last}. ${platform === "codex" ? "Review the project hook in /hooks. " : ""}Start a new session from the project root and run doctor again.`,
+      };
+  }
+  return {
+    name,
+    level: "ok",
+    detail: `${last}, emitted ${runtime.last_output_chars} chars. Current trust and model delivery are unverified.`,
+  };
+}
+
 export function buildDoctorReport(cwd: string): DoctorReport {
+  // Reuse recall's checkout boundary only for this read-only operation.
+  const here = path.resolve(cwd);
+  const local = lstatIfPresent(path.join(here, ".trellis"));
+  const root = local ? here : resolveProjectRoot(here).root;
+  const report = inspectProject(root);
+  if (root !== here && root !== fs.realpathSync(here)) {
+    report.checks.unshift({
+      name: "project-root",
+      level: "warn",
+      detail:
+        `Checking ${root}. Start your agent and run project setup commands from that directory.` +
+        (report.platforms.includes("codex") ||
+        report.platforms.includes("claude-code")
+          ? " A relative hook command can fail from a subdirectory even with a successful earlier run."
+          : ""),
+    });
+  }
+  const hookExecution: DoctorReport["hookExecution"] = {};
+  for (const host of report.platforms) {
+    if (AI_TOOLS[host].templateContext.hasHooks) {
+      const check = report.checks.find((c) => c.name === `${host}-runtime`);
+      hookExecution[host] = check?.level ?? "unknown";
+    }
+  }
+  return {
+    ok: report.ok,
+    okScope: "setup",
+    hookExecution,
+    modelUse: "unverified",
+    platforms: report.platforms,
+    checks: report.checks,
+  };
+}
+
+function inspectProject(cwd: string): SetupReport {
+  if (lstatIfPresent(path.join(cwd, ".trellis"))?.isSymbolicLink())
+    return {
+      ok: false,
+      platforms: [],
+      checks: [
+        {
+          name: "memory-layer",
+          level: "error",
+          detail:
+            ".trellis is a symbolic link. Check the project root. SessionStart expects a local .trellis directory.",
+        },
+      ],
+    };
   let agentsBlock;
   try {
     agentsBlock = readAgentsBlock(cwd);
@@ -323,29 +497,6 @@ export function buildDoctorReport(cwd: string): DoctorReport {
         "Broken links to archived Trellis tasks. Preview with mini-trellis migrate --dry-run, then run mini-trellis migrate.",
     });
   }
-
-  const runtimeStatus = (platform: AITool): RuntimeStatus | null => {
-    const file = path.join(
-      cwd,
-      ".trellis",
-      ".runtime",
-      "hooks",
-      `${platform}.json`,
-    );
-    try {
-      const value = JSON.parse(fs.readFileSync(file, "utf8")) as RuntimeStatus;
-      return value?.schema === 1 &&
-        typeof value.last_status === "string" &&
-        typeof value.last_hook_at === "string" &&
-        Number.isFinite(Date.parse(value.last_hook_at)) &&
-        Number.isInteger(value.last_output_chars) &&
-        (value.last_output_chars ?? -1) >= 0
-        ? value
-        : null;
-    } catch {
-      return null;
-    }
-  };
 
   const workflowReady =
     exists(".trellis") && exists(".trellis/scripts/add_session.py");
@@ -597,7 +748,7 @@ export function buildDoctorReport(cwd: string): DoctorReport {
         const content = fs.readFileSync(path.join(cwd, triggerPath), "utf8");
         if (content.includes(marker)) {
           triggerLevel = "ok";
-          triggerDetail = `trigger asset contains ${marker}`;
+          triggerDetail = `found ${marker} in ${triggerPath}`;
         } else {
           triggerLevel = "warn";
           triggerDetail = `trigger asset does not contain ${marker}`;
@@ -625,44 +776,12 @@ export function buildDoctorReport(cwd: string): DoctorReport {
           });
         }
       }
-      const runtime = runtimeStatus(platform);
-      if (!runtime) {
-        checks.push({
-          level: "unknown",
-          name: `${platform}-runtime`,
-          detail:
-            platform === "codex"
-              ? "no real hook execution observed; ensure Codex trusts this project, then use /hooks to review/trust the project hook and start a new session"
-              : platform === "cursor"
-                ? "no real local hook execution observed; Cursor-managed cloud agents do not run sessionStart"
-                : platform === "minimax"
-                  ? `no hook execution observed. ${MINIMAX_HOOK_HINT} Skills work with hooks off.`
-                  : platform === "trae"
-                    ? "no hook execution observed; trust the project and enable its hooks in Trae Settings > Hooks, then start a new session"
-                    : platform === "zcode"
-                      ? "no hook execution observed; review/trust the project hook in ZCode, then start a new session. Config presence does not prove trust or model delivery"
-                      : platform === "antigravity"
-                        ? "no hook execution observed; check /hooks in agy or Customizations in the desktop host, then start a new session"
-                        : platform === "droid"
-                          ? "no hook execution observed; start droid from the project root, check /hooks, then start a new session"
-                          : "no real hook execution observed; run one host session",
-        });
-      } else if (
-        runtime.last_status === "ok" ||
-        runtime.last_status === "deduped"
-      ) {
-        checks.push({
-          level: "ok",
-          name: `${platform}-runtime`,
-          detail: `hook ${runtime.last_status} at ${runtime.last_hook_at ?? "unknown time"}; emitted ${runtime.last_output_chars ?? 0} chars (model delivery still requires real-session evidence)`,
-        });
-      } else {
-        checks.push({
-          level: "warn",
-          name: `${platform}-runtime`,
-          detail: `last hook ${runtime.last_status ?? "unknown"} at ${runtime.last_hook_at ?? "unknown time"}${runtime.last_error_category ? `; error ${runtime.last_error_category}` : ""}`,
-        });
-      }
+      // The platform checklist also includes skills. Only the entry point
+      // and its registered JSON settings affect startup evidence.
+      const startup = files.filter(
+        (file) => file === triggerPath || file.endsWith(".json"),
+      );
+      checks.push(hookRuntimeCheck(cwd, platform, startup));
     }
   }
 
@@ -711,11 +830,28 @@ export function runDoctor(
       console.log(`${color(icon)} ${check.name}: ${check.detail}`);
     }
     console.log();
-    console.log(
-      report.ok
-        ? chalk.green("Doctor passed.")
-        : chalk.red("Doctor found blocking issues."),
-    );
+    const followUp = report.checks
+      .filter(
+        (check) =>
+          check.level === "warn" ||
+          (check.level === "unknown" && check.name !== "recording-runtime"),
+      )
+      .map((check) => check.name);
+    if (!report.ok) {
+      console.log(chalk.red("Doctor found blocking issues."));
+    } else if (followUp.length) {
+      console.log(
+        chalk.yellow(
+          `No blocking setup issues. Review ${followUp.join(", ")} above.`,
+        ),
+      );
+    } else {
+      console.log(chalk.green("Setup checks passed."));
+      if (Object.values(report.hookExecution).includes("ok"))
+        console.log(
+          "To check use, ask a new session for a saved rule, an exception and the source.",
+        );
+    }
   }
   return report;
 }

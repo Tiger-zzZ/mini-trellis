@@ -46,31 +46,33 @@ A dash means native transcripts are not parsed. You can supply Markdown/text exp
 ## Claude Code
 
 ```bash
-mini-trellis init -u your-name --claude
+mini-trellis init --claude
 ```
 
-Review the project and hook prompts in Claude Code, then open a new session. Record with `/mini-trellis:remember`. Local history is read from Claude's project store, and `mem context --platform claude` can use the compact handoff's full session ID.
+Start Claude Code at the project root in the active worktree. Review the project and hook prompts, then open a new session. Starting in a subdirectory can leave the root hook unloaded. Run `mini-trellis doctor` there to locate the project root. Record with `/mini-trellis:remember`. Local history is read from Claude's project store, and `mem context --platform claude` can use the compact handoff's full session ID.
 
 In a [Claude Desktop worktree](https://code.claude.com/docs/en/worktrees#worktree-sessions-from-the-desktop-app), Claude may run the hook from the main checkout. Starting with 0.5.3, the hook reads the active worktree's branch, knowledge and selected plan. A worktree without its own `.trellis/` gets no startup context from mini-trellis. [Upgrade](upgrade.md) where the hook is installed, usually the main checkout. If you updated the CLI separately with npm, run `mini-trellis refresh --claude` there.
 
 ## Codex
 
 ```bash
-mini-trellis init -u your-name --codex
+mini-trellis init --codex
 ```
 
-1. Start Codex in the project and accept the project trust prompt.
+1. Start Codex at the project root and review the project trust prompt.
 2. Review and approve the project hook in `/hooks`.
 3. If your Codex version requires it, enable `hooks = true` under `[features]` in user configuration.
-4. Run `mini-trellis doctor` and start a new session.
+4. Start a new session, then run `mini-trellis doctor` and check the `codex-runtime` timestamp.
 
-Use `$mini-trellis-remember`. Project trust and hook trust are checked separately. For history lookup, use `--platform codex` and the full session ID from JSON or the compact hint.
+The installed command uses a relative path to `.codex/hooks/session-start.py`. Starting in a subdirectory can fail before the script runs. Check the root reported by `mini-trellis doctor` and reopen Codex there. If you need to keep working in the current session, ask it to read the relevant project files directly.
+
+Use `$mini-trellis-remember`. Project trust and hook trust are checked separately. If `/hooks` shows a change after an update, review the hook again. With hooks off, you can still ask the agent to find and cite project files. For history lookup, use `--platform codex` and the full session ID from JSON or the compact hint.
 
 
 ## Cursor
 
 ```bash
-mini-trellis init -u your-name --cursor -y
+mini-trellis init --cursor -y
 ```
 
 Init writes the managed block in `AGENTS.md`, the project skills under `.cursor/skills/`, and a `.cursor/hooks.json` that registers only `sessionStart`. Record with the `mini-trellis-remember` skill. Recall with `mini-trellis mem recall`, then `mem read` when the excerpt is missing a condition.
@@ -100,7 +102,7 @@ First loop:
 ## Trae IDE
 
 ```bash
-mini-trellis init -u your-name --trae
+mini-trellis init --trae
 mini-trellis doctor
 ```
 
@@ -118,7 +120,7 @@ The integration follows the [Trae IDE hook contract](https://docs.trae.ai/ide/ho
 Starting in 0.3.5, new projects default to OpenCode V2, the primary development target. Existing projects keep their installed protocol. No local binary or protocol prompt is required for a fresh install:
 
 ```bash
-mini-trellis init -u your-name --opencode -y
+mini-trellis init --opencode -y
 ```
 
 For a V1 host, explicitly pass `--opencode-version 1`; V1 remains a legacy compatibility option. V1 uses `.opencode/plugins/session-start.js`; V2 uses `.opencode/plugins/mini-trellis/index.js`. The short memory entry and knowledge-writing rules are shared. V2 adds the entry to each outgoing model request; it does not persist the entry as a user message or preload all notes.
@@ -150,7 +152,7 @@ V1 1.18.29 and V2 2.2.0 are the protocol targets. The V1 SQLite reader does not 
 Requires 0.3.5:
 
 ```bash
-mini-trellis init -u your-name --codebuddy -y
+mini-trellis init --codebuddy -y
 ```
 
 Both interfaces use the same `.codebuddy/settings.json` and `.codebuddy/skills/`. The shared `mini-trellis-remember` skill is the common recording entry. CLI also loads `.codebuddy/commands/mini-trellis/remember.md` as `/mini-trellis:remember`, generated from the same instructions. There is one installation and one set of writing rules. In CodeBuddy, log in if requested and review any project/hook trust prompt. Mini-trellis does not change your API, model or global trust. Restart the chat after changing hook settings.
@@ -165,7 +167,7 @@ Repeated init and refresh preserve user hooks, environment and permissions. Inva
 Install the project skills under `.agents/skills/`, shared with Codex, and a SessionStart hook in `.zcode/config.json`:
 
 ```bash
-mini-trellis init -u your-name --zcode -y
+mini-trellis init --zcode -y
 ```
 
 In ZCode Desktop, open **Settings → Hooks**, select this project, review `.zcode/hooks/session-start.py`, and choose **Trust**. Start a new session to load the project knowledge entry.
@@ -199,17 +201,17 @@ Use mini-trellis 0.3.8 or later. Choose the host you run:
 
 ```bash
 # Pi
-mini-trellis init -u your-name --pi -y
+mini-trellis init --pi -y
 pi
 
 # Oh My Pi (OMP)
-mini-trellis init -u your-name --omp -y
+mini-trellis init --omp -y
 omp
 ```
 
 Run these commands from the project root. Pi uses `.pi/extensions/` and `.pi/prompts/`, with shared skills under `.agents/skills/`. OMP uses its native `.omp/extensions/`, `.omp/prompts/` and `.omp/skills/`. Both load the same short memory entry through `before_agent_start`; OMP discovers the installed assets automatically. To use both in one project, initialize with `--pi --omp`.
 
-Pi uses a dedicated prompt section when available. OMP keeps the memory entry in its own prompt block. Both reuse the entry during a session and refresh it after compaction or a session change. To see edits to the knowledge catalog immediately, open `.trellis/index.md` directly.
+Pi uses a dedicated prompt section when available. OMP keeps the memory entry in its own prompt block. Both reuse it in a session. They check `.trellis/index.md` for changes before the next prompt and reload after compaction or session changes. For an edit to a linked document, read the source directly.
 
 For an existing mini-trellis project, update its host assets with the new CLI:
 
@@ -235,7 +237,7 @@ Pi local conversation history is searchable. OMP recall uses saved project Markd
 Use Kiro CLI V3 or IDE 1.x with standalone project hooks:
 
 ```bash
-mini-trellis init -u your-name --kiro -y
+mini-trellis init --kiro -y
 kiro-cli chat --v3
 ```
 
@@ -249,7 +251,7 @@ Open the project and accept Kiro's workspace trust prompt. `.kiro/hooks/mini-tre
 Install from the project root and open the same project in the Antigravity App, CLI (`agy`), or standalone IDE.
 
 ```bash
-mini-trellis init -u your-name --antigravity -y
+mini-trellis init --antigravity -y
 mini-trellis doctor
 ```
 
@@ -267,7 +269,7 @@ Upgrade a SessionStart-only installation with `mini-trellis refresh --antigravit
 ## Factory Droid
 
 ```bash
-mini-trellis init -u your-name --droid -y
+mini-trellis init --droid -y
 droid
 ```
 
@@ -281,7 +283,7 @@ Init and refresh preserve other handlers, explicit empty event lists, and `hooks
 ## MiniMax Code
 
 ```bash
-mini-trellis init -u your-name --mcode
+mini-trellis init --mcode
 mini-trellis doctor
 mcode
 ```
@@ -310,7 +312,7 @@ Running `mini-trellis mem recall` or recording a journal with `add_session.py` m
 ## DeepSeek Harness
 
 ```bash
-mini-trellis init -u your-name --dsh
+mini-trellis init --dsh
 ```
 
 The integration installs `.dsh/skills/` and project instructions. Use the `mini-trellis-remember` skill, and call `mem recall` when project knowledge is relevant. There is no project-level SessionStart integration, and the compressed DSH transcript format is not parsed.

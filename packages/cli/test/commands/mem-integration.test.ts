@@ -994,6 +994,12 @@ describe("runMem subcommand integration", () => {
     runMem(["recall", "CATALOG_ONLY_TOKEN", "--cwd", projectCwd]);
     expect(logs.join("\n")).toContain("(no matches)");
     expect(logs.join("\n")).toContain("Try a project term");
+    expect(logs.join("\n")).toContain(".trellis/work/");
+    logs.length = 0;
+    runMem(["recall", "CATALOG_ONLY_TOKEN", "--cwd", projectCwd, "--json"]);
+    expect(JSON.parse(logs[0])).toMatchObject({
+      hits: [], incomplete: false, scopeHint: expect.stringContaining(".trellis/work/"),
+    });
     logs.length = 0;
     runMem(["recall", "CATALOG_ONLY_TOKEN", "--cwd", projectCwd, "--max-chars", "45"]);
     expect(logs.join("\n")).toContain("(no matches)");
@@ -1002,6 +1008,7 @@ describe("runMem subcommand integration", () => {
     runMem(["recall", "double-charge", "--cwd", projectCwd]);
     expect(logs.join("\n")).toContain("docs/billing.md");
     expect(logs.join("\n")).not.toContain("Try a project term");
+    expect(logs.join("\n")).toContain("strong text match");
   });
 
   it("search stays conversation-only while recall can find project notes", () => {

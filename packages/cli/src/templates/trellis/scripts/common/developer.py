@@ -159,8 +159,8 @@ def ensure_developer(repo_root: Path | None = None) -> None:
         repo_root = get_repo_root()
 
     if not check_developer(repo_root):
-        print("Error: Developer not initialized.", file=sys.stderr)
-        print(f"Run: python3 ./{DIR_WORKFLOW}/scripts/init_developer.py <your-name>", file=sys.stderr)
+        print("Choose a journal name first. The directory can appear in Git.", file=sys.stderr)
+        print('From the project root, run mini-trellis init -u "<your-name>".', file=sys.stderr)
         print(DEVELOPER_HINT, file=sys.stderr)
         sys.exit(1)
 

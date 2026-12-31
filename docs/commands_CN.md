@@ -1,6 +1,6 @@
 # 命令与技能
 
-项目命令在仓库根目录执行。`mini-trellis --help`、`<命令> --help` 和 `mini-trellis mem help` 显示当前安装版本的帮助。
+请在项目根目录运行 `init`、`refresh` 等安装命令。只读的 `doctor` 也可从子目录运行。它会提示正在检查的根目录，遇到独立 Git 仓库或工作树就停止向上查找。`mini-trellis --help`、`<命令> --help` 和 `mini-trellis mem help` 显示当前安装版本的帮助。
 
 ## 项目命令
 
@@ -16,7 +16,7 @@
 
 init 和 refresh 接受 `--claude`、`--codex`、`--cursor`、`--trae`、`--opencode`、`--pi`、`--omp`、`--kiro`、`--dsh`、`--mcode`、`--codebuddy`、`--zcode`、`--antigravity` 和 `--droid`。OpenCode 还可选 `--opencode-version 1|2`。
 
-init 的 `-y` 接受默认选项，`-s` 跳过已有文件，`-f` 覆盖已有文件。添加集成时建议使用普通 init 并检查提示。refresh 直接更新常规受管文件；需要覆盖确认时，列出文件并统一询问 `[y/N]`。详见[升级与刷新](upgrade_CN.md)。
+`init -u` 用于指定个人日志目录名。新项目运行 `init -y` 且未指定平台时，默认选择 Claude Code。`-s` 跳过已有文件，`-f` 覆盖已有文件。添加集成时建议使用普通 init 并检查提示。refresh 直接更新常规受管文件；需要覆盖确认时，列出文件并统一询问 `[y/N]`。详见[升级与刷新](upgrade_CN.md)。
 
 **卸载会删除 `.trellis/` 中的全部知识，包括规范、调研和日志。** 请先备份，再检查 `uninstall --dry-run`。详见[升级与卸载](upgrade_CN.md)。
 
@@ -77,13 +77,17 @@ mini-trellis mem search "回调" --cwd /path/to/project
 
 ### 用已安装的脚本查找计划
 
+直接请 Agent 按名称或编号找计划。`mem recall` 查文档时跳过 `.trellis/work/`。文档无命中且输出空间足够时，结果会给出 `scopeHint`。强匹配的文档也可能是已否决的提案，需打开原文核对更正和批准记录。
+
 第一次建计划前，项目里可能还没有 `.trellis/work/`。此时 `list` 返回 `not_found`，不会创建目录。已经有计划时，先确认当前项目根目录和计划的实际位置。
 
-在项目根目录运行 `python3 .trellis/scripts/task_record.py list`。每批检查最多 100 个目录项。遇到较长的候选信息时可能提前分页。`truncated` 为真时，用返回的 `next_offset` 代入下次命令，例如 `python3 .trellis/scripts/task_record.py list --offset 100`。偏移量也计入跳过的文件。按原路径合并各批结果，期间目录有变动就重新盘点。检查 `issues` 中不可读或缺失的原件。列表无需会话 ID，也不改变绑定。[Task 如何判读结果](using_CN.md#follow-a-plan)
+想缩小范围时运行 `python3 .trellis/scripts/task_record.py list --match "METER-Q7"`。它在路径和正文里逐字查找，忽略大小写，也会检查被 Git 忽略的计划。结果可给出命中行 `match_line`。游标保留查询词，换词请从头查。即使当页无命中，`truncated: true` 仍表示有后续目录项。
 
-若宿主截断 JSON，保留**同一偏移量**缩小批次重试，例如 `python3 .trellis/scripts/task_record.py list --offset 0 --limit 10`。下一批使用返回的 `next_offset`。每批可选 1–100 个目录项，包含跳过的文件。列表跳过空白行，首个非空行最多展示 320 个字符。`first_line_truncated` 表示该行未完整展示，最后一批也可能出现。查找问题编号或目标时还要看原文。
+在项目根目录运行 `python3 .trellis/scripts/task_record.py list`。每批检查最多 100 个目录项，跳过的文件也计入。结果较长时可能提前分页。若 `truncated` 为真，把返回的 `next_cursor` 原样填入 `python3 .trellis/scripts/task_record.py list --cursor "<next_cursor>"`。宿主截断 JSON 时，保留原来的分页参数，加上 `--limit 10` 缩小批次重读，范围为 1–100。
 
-在 Codex 用 `python3 .trellis/scripts/task_record.py selected --host codex` 查看选定原件。Claude Code 换成 `--host claude`。`whole_plan` 表示命令返回了整份短计划。启动提示先给知识入口和恢复指引留出空间，放得下整份计划才附上正文。`excerpt_omitted` 为真时，按返回的路径读原件。选定和恢复计划都会校验原件的 UTF-8 编码。即使省略预览，恢复时仍会通读原件定位章节。`current_lines` 可指向常用标题段，其他布局可能给出开头的 `opening_lines`。两者均为可选的定位提示，行号从 1 起，含首尾。限制和验收还可能在其他段落。文件变更后重新定位。
+游标会检查工作目录是否有变化。遇到 `directory_changed`，丢弃已经拼出的清单，从头重查一次。若仍有变化，说明尚未核实的范围。旧版脚本使用 `next_offset` 和 `--offset N`，这种方式不检查两批之间的目录变化。两种方式都不能锁定计划正文。每批都要检查 `issues`，按原路径合并结果，打开原件核对最新目标和条件。首个非空行最多展示 320 个字符，`first_line_truncated` 表示内容不全。列表无需会话 ID，也不改变绑定。[Task 如何判读结果](using_CN.md#follow-a-plan)
+
+在 Codex 用 `python3 .trellis/scripts/task_record.py selected --host codex` 查看选定原件。Claude Code 换成 `--host claude`。`whole_plan` 表示命令返回了整份短计划。启动提示先给知识入口和恢复指引留出空间，放得下整份计划才附上正文。`excerpt_omitted` 为真时，按返回的路径读原件。选定和恢复计划都会校验原件的 UTF-8 编码。即使省略预览，恢复时仍会通读原件定位章节。`current_lines` 可指向常用标题段，其他布局可能给出开头的 `opening_lines`。两者均为可选的定位提示，行号从 1 起，含首尾。`line_count` 是原件总行数。可选的 `section_lines` 给出最后至多八个一、二级标题的行号，仅供定位。若工具输出提前结束，分段核对后面的变更、暂停条件和验收结果。无法读全时，指出尚未核实的部分。文件变更后重新定位。
 
 ### 各宿主保存入口
 

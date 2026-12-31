@@ -45,32 +45,34 @@ Codex 和 Claude Code 的 `clear` 都会跳过上一次选定的计划。原件�
 ## Claude Code
 
 ```bash
-mini-trellis init -u your-name --claude
+mini-trellis init --claude
 ```
 
-在 Claude Code 中审查项目与 Hook 提示，再开启新会话。记录使用 `/mini-trellis:remember`。历史读取来自 Claude 的本地项目存储；compact 交接提供完整会话 ID 后，可使用 `mem context --platform claude` 查找。
+从当前工作树的项目根目录启动 Claude Code，审查项目和 Hook 提示后再开新会话。从子目录直接启动时，Claude Code 可能没有加载根目录的 Hook。可在子目录运行 `mini-trellis doctor` 确认根目录。记录使用 `/mini-trellis:remember`。历史读取来自 Claude 的本地项目存储；compact 交接提供完整会话 ID 后，可使用 `mem context --platform claude` 查找。
 
 [Claude Desktop 工作树会话](https://code.claude.com/docs/en/worktrees#worktree-sessions-from-the-desktop-app)可能从主工作树运行 Hook。从 0.5.3 起，Hook 会读取当前工作树的分支、项目知识和已选计划。当前工作树没有自己的 `.trellis/` 时，mini-trellis 跳过启动上下文注入。请在安装 Hook 的目录（通常是主工作树）[升级](upgrade_CN.md)。如果已用 npm 单独更新 CLI，请在该目录运行 `mini-trellis refresh --claude`。
 
 ## Codex
 
 ```bash
-mini-trellis init -u your-name --codex
+mini-trellis init --codex
 ```
 
-1. 在项目目录启动 Codex，确认项目信任提示。
+1. 从项目根目录启动 Codex，审查项目信任提示。
 2. 在 `/hooks` 中审查并批准项目 Hook。
 3. 当前 Codex 版本要求显式开启时，在用户配置的 `[features]` 下启用 `hooks = true`。
-4. 运行 `mini-trellis doctor`，再开启新会话。
+4. 开启新会话，再运行 `mini-trellis doctor` 核对 `codex-runtime` 的时间。
 
-记录使用 `$mini-trellis-remember`。项目信任和 Hook 信任分别检查。读取历史时使用 `--platform codex`，并从 JSON 结果或 compact 提示中取得完整会话 ID。
+安装的启动命令使用相对路径 `.codex/hooks/session-start.py`。从子目录启动时，命令可能找不到脚本。用 `mini-trellis doctor` 确认根目录，从那里重新开启 Codex。想留在当前会话时，可以让 Agent 直接读相关项目文件。
+
+记录使用 `$mini-trellis-remember`。项目信任和 Hook 信任分别检查。更新后若 `/hooks` 显示声明变更，请重新审查。暂时不开启 Hook，也能让 Agent 直接查找并引用项目文件。读取历史时使用 `--platform codex`，并从 JSON 结果或 compact 提示中取得完整会话 ID。
 
 
 <a id="cursor"></a>
 ## 在 Cursor 里
 
 ```bash
-mini-trellis init -u 你的名字 --cursor -y
+mini-trellis init --cursor -y
 ```
 
 init 会写入 `AGENTS.md` 里的托管说明、`.cursor/skills/` 下的项目技能，以及只注册 `sessionStart` 的 `.cursor/hooks.json`。记录用技能 `mini-trellis-remember`。找回用 `mini-trellis mem recall`，摘录缺条件时再 `mem read`。
@@ -100,7 +102,7 @@ Cursor 本地 `sessionStart` 短入口已在 3.27.22 验证。确认整体使用
 ## Trae IDE
 
 ```bash
-mini-trellis init -u 你的名字 --trae
+mini-trellis init --trae
 mini-trellis doctor
 ```
 
@@ -118,7 +120,7 @@ Trae 当前文档中的 SessionStart 只对应新建会话（`source: startup`�
 从 0.3.5 起，新项目默认 OpenCode V2，后续功能以 V2 为主。已有项目沿用已安装的协议。新安装不要求本机存在二进制，也不再询问协议：
 
 ```bash
-mini-trellis init -u 你的名字 --opencode -y
+mini-trellis init --opencode -y
 ```
 
 若仍使用 V1 宿主，显式加 `--opencode-version 1`，作为旧版兼容选项。V1 使用 `.opencode/plugins/session-start.js`，V2 使用 `.opencode/plugins/mini-trellis/index.js`。短入口和知识写入规则共用。V2 在每个模型请求中提供短入口，不把它保存成用户消息，也不全量加载笔记。
@@ -150,7 +152,7 @@ mini-trellis refresh --opencode --opencode-version 2
 需要 0.3.5：
 
 ```bash
-mini-trellis init -u 你的名字 --codebuddy -y
+mini-trellis init --codebuddy -y
 ```
 
 两端共用 `.codebuddy/settings.json` 和 `.codebuddy/skills/`，共同的记录入口是 `mini-trellis-remember` 技能。CLI 还会将 `.codebuddy/commands/mini-trellis/remember.md` 加载为 `/mini-trellis:remember`，正文由同一份共享说明生成。只需安装一次，写入规则相同。在 CodeBuddy 中按提示登录并审核项目/hook 信任；mini-trellis 不修改 API、模型或全局信任。修改 hook 配置后新开会话。
@@ -167,7 +169,7 @@ mini-trellis init -u 你的名字 --codebuddy -y
 安装与 Codex 共用的 `.agents/skills/` 项目技能，并在 `.zcode/config.json` 注册 SessionStart hook：
 
 ```bash
-mini-trellis init -u 你的名字 --zcode -y
+mini-trellis init --zcode -y
 ```
 
 桌面版启动 ZCode App，在「设置 → 钩子」选择当前项目，审查 `.zcode/hooks/session-start.py` 后点击「信任」，随后开启新会话，载入项目知识入口。
@@ -201,17 +203,17 @@ init 和 refresh 保留用户配置、hook 和其他技能。刷新改变 hook �
 
 ```bash
 # Pi
-mini-trellis init -u your-name --pi -y
+mini-trellis init --pi -y
 pi
 
 # Oh My Pi（OMP）
-mini-trellis init -u your-name --omp -y
+mini-trellis init --omp -y
 omp
 ```
 
 在项目根目录执行。Pi 使用 `.pi/extensions/`、`.pi/prompts/` 和共享的 `.agents/skills/`；OMP 使用原生 `.omp/extensions/`、`.omp/prompts/`、`.omp/skills/`。两者通过 `before_agent_start` 加载同一份简短记忆入口，OMP 会自动发现安装的资源。同一项目使用两者时，初始化加上 `--pi --omp`。
 
-Pi 在支持时使用独立的系统提示段，OMP 将记忆入口放在单独的提示块中。两者在同一会话内复用入口，压缩或切换会话后重新加载。需要立即查看刚修改的知识目录时，直接打开 `.trellis/index.md`。
+Pi 在支持时使用独立的系统提示段，OMP 将记忆入口放在单独的提示块中。两者在同一会话内复用入口，在下次提问前检查 `.trellis/index.md` 是否变化，压缩或切换会话后重新加载。只改了被引用文档的正文时，直接核对原文。
 
 已有 mini-trellis 项目，使用新版本 CLI 更新宿主资源：
 
@@ -237,7 +239,7 @@ Pi 支持检索本地原始会话；OMP 的召回读取已保存的项目 Markdo
 使用支持独立项目 Hook 的 Kiro CLI V3 或 IDE 1.x：
 
 ```bash
-mini-trellis init -u 你的名字 --kiro -y
+mini-trellis init --kiro -y
 kiro-cli chat --v3
 ```
 
@@ -251,7 +253,7 @@ kiro-cli chat --v3
 在项目根目录安装，然后在 Antigravity App、CLI（`agy`）或独立 IDE 中打开该项目。
 
 ```bash
-mini-trellis init -u 你的名字 --antigravity -y
+mini-trellis init --antigravity -y
 mini-trellis doctor
 ```
 
@@ -269,7 +271,7 @@ mini-trellis doctor
 ## Factory Droid
 
 ```bash
-mini-trellis init -u 你的名字 --droid -y
+mini-trellis init --droid -y
 droid
 ```
 
@@ -283,7 +285,7 @@ droid
 ## MiniMax Code
 
 ```bash
-mini-trellis init -u your-name --mcode
+mini-trellis init --mcode
 mini-trellis doctor
 mcode
 ```
@@ -312,7 +314,7 @@ mcode 0.8.x 对每个项目说明文件有 [32 KiB 的读取上限](https://gith
 ## DeepSeek Harness
 
 ```bash
-mini-trellis init -u your-name --dsh
+mini-trellis init --dsh
 ```
 
 安装内容包括 `.dsh/skills/` 和项目说明。通过 `mini-trellis-remember` 技能记录，需要项目知识时调用 `mem recall`。该平台没有项目级 SessionStart 集成，DSH 压缩转录格式暂未解析。

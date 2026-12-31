@@ -51,15 +51,15 @@ mini-trellis keeps decisions, their rationale and the evidence behind them in th
 
 You’ll need Git, Node.js 18.17+ and Python 3.9+. If the project already uses Trellis, read the [migration guide](https://mini-trellis.github.io/migration/) first.
 
-For Codex, run these commands at the root of your Git repository. Replace `your-name` with your name.
+For Codex, run these commands at the root of your Git repository.
 
 ```bash
 npm install -g mini-trellis
-mini-trellis init -u your-name --codex
+mini-trellis init --codex
 mini-trellis doctor
 ```
 
-On the first run, `doctor` may show no recorded hook runs. Open the project in Codex, confirm project trust, review and approve the [project hook](https://mini-trellis.github.io/agents/#codex) in `/hooks`, then start a new session.
+On the first run, `doctor` may show no recorded hook runs. Open the project in Codex, confirm project trust, review and approve the [project hook](https://mini-trellis.github.io/agents/#codex) in `/hooks`, then start a new session. Try asking “How do I run the tests here? Cite the files. Leave them unchanged.”
 
 **[0.5.3 release notes](https://github.com/Tiger-zzZ/mini-trellis/releases/tag/v0.5.3)** · Already on an RC? Run `mini-trellis upgrade --tag latest` in your project to switch to the stable channel.
 

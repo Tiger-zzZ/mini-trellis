@@ -17,8 +17,8 @@ pnpm --filter mini-trellis typecheck
 pnpm --filter mini-trellis test
 ```
 
-`.trellis/` 不进仓库，它是每个贡献者自己的记忆层。`pnpm build` 之后跑一次
-`node packages/cli/bin/mini-trellis.js init -u <你> --claude`，`.claude/` 里的 SessionStart hook 才有东西可读。
+`.trellis/` 不进仓库，它是每个贡献者自己的记忆层。要试用 Claude Code，`pnpm build` 之后在项目根目录运行
+`node packages/cli/bin/mini-trellis.js init --claude`。先检查生成的文件和项目 Hook，再开新会话。需要个人日志时才用 `init -u` 选名。
 
 从当前开发分支创建功能分支，完成修改后提交 PR。
 

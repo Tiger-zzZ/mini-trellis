@@ -8,11 +8,11 @@ Close the session that made the plan. Open a new one in the same repository. You
 
 ## Give the new session the original path
 
-Use the path your planning session returned. The dated path here belongs to the recording. Ask Claude Code to use the `mini-trellis-task` skill, or invoke `$mini-trellis-task` in Codex.
+Use the path your planning session returned. The dated path below belongs to the recording. You can also name the `mini-trellis-task` skill in Claude Code or use `$mini-trellis-task` in Codex.
 
-> Continue .trellis/work/12-09-release-guides/task_plan.md with mini-trellis-task. Deliver the first worked example in English and Chinese. Check it from the project root, update the original plan with the result and show me both files.
+> Continue .trellis/work/12-09-release-guides/task_plan.md. Deliver the first worked example in English and Chinese. Check it from the project root, update the original plan with the result and show me both files.
 
-The path lets the new session read the current goal and acceptance, including any change made after the first plan. It uses the publishing rule and the files already in the checkout. When a teammate takes over on another machine, share the plan, the rule and the working files through your team’s normal Git or file-sharing workflow. Local chats stay on the machine that recorded them. [Project sharing](configuration.md)
+The original plan gives the new session the latest goal and acceptance checks. Before handing off to a teammate, verify that the plan, referenced evidence and working files are available in their checkout. A plan ignored by Git can work locally and still be missing on another machine. Flag any gap and agree on a sharing method before publishing files. Local chats stay on the machine that recorded them. [Project sharing](configuration.md)
 
 ## Check what came back
 

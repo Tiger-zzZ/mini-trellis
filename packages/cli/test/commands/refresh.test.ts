@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildRefreshPlan, runRefresh } from "../../src/commands/refresh.js";
 import { collectTrellisScriptTemplates } from "../../src/templates/extract.js";
 import {
@@ -24,6 +24,30 @@ afterEach(() => {
 });
 
 describe("refresh", () => {
+  it("summarizes unchanged assets without rewriting the manifest or concealing conflicts", () => {
+    const cwd = project();
+    const output = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      expect(runRefresh({ cwd, codex: true }).ok).toBe(true);
+      const manifest = path.join(cwd, ".trellis/.mini-trellis-manifest.json");
+      fs.utimesSync(manifest, 1000, 1000);
+      output.mockClear();
+      const next = runRefresh({ cwd });
+      expect(next.items.every(item => item.action === "unchanged")).toBe(true);
+      expect(fs.statSync(manifest).mtimeMs).toBe(1000000);
+      expect(output.mock.calls.flat().join("\n")).toContain(`${next.items.length} unchanged`);
+      expect(output.mock.calls.flat().join("\n")).not.toContain(".py");
+      const relative = ".codex/hooks/session-start.py";
+      fs.appendFileSync(path.join(cwd, relative), "# user\n");
+      output.mockClear();
+      expect(runRefresh({ cwd, dryRun: true }).ok).toBe(false);
+      expect(output.mock.calls.flat().join("\n")).toContain(relative);
+      expect(fs.readFileSync(path.join(cwd, relative), "utf8")).toContain("# user");
+    } finally {
+      output.mockRestore();
+    }
+  });
+
   it("keeps a user Claude hook in the same group without appending another startup", () => {
     const cwd = project();
     expect(runRefresh({ cwd, claude: true }).ok).toBe(true);

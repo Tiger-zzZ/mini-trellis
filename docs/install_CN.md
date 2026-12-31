@@ -21,26 +21,34 @@ mini-trellis --version
 
 ## 初始化项目
 
-选择实际使用的 Agent，将 `your-name` 换成开发者名称。该名称用作日志目录名，不能包含路径分隔符。含空格时请加引号，例如 `-u "Alex Lee"`。省略 `-u` 时会优先读取 Git 用户名。
+在项目根目录指定你实际使用的 Agent。以 Claude Code 为例。
 
 ```bash
-mini-trellis init -u your-name --claude
+mini-trellis init --claude
 mini-trellis doctor
 ```
 
-同一个项目可以使用多个工具：
+按宿主提示审查项目和 Hook，再开新会话。先问「这个项目怎么运行测试？请引用实际文件，只查不改。」对照项目脚本检查答案。也可以[直接从项目文档检索](first-run_CN.md)。
+
+同一项目还可以同时接入多个工具。
 
 ```bash
-mini-trellis init -u your-name --claude --codex
+mini-trellis init --claude --codex
 ```
 
 平台参数包括 `--claude`、`--codex`、`--cursor`、`--trae`、`--opencode`、`--pi`、`--omp`、`--kiro`、`--dsh`、`--mcode`、`--codebuddy`、`--zcode`、`--antigravity` 和 `--droid`。信任设置及平台差异见 [Agent 配置](agents_CN.md)。
 
-初始化创建 `.trellis/`、受管说明块和所选 Agent 的集成文件，保留已有项目知识。若 `.trellis/` 下已有计划或资料，增量安装会补齐缺失的脚本和基础文件；已有内容原位保留。可用 `refresh --dry-run` 查看已安装资源的更新。开发日志位于 `.trellis/workspace/<name>/`。初始化完成后，按项目惯例检查并提交文件变更。
+初始化创建 `.trellis/`、`AGENTS.md` 中的受管说明块和所选 Agent 的集成文件。项目已有计划或知识时，增量安装补齐缺失的脚本和配置，保留已有材料。共享前先检查 Git 变更。已有项目用 `mini-trellis refresh --dry-run` 预览更新。
+
+新项目的 `.trellis/spec/` 和 `.trellis/research/` 初始为空。先用项目 README、文档和代码回答问题，有了第一条规则或调研结论再记录。旧项目已有的指南原样保留。
+
+检索、维护规则和做计划都不需要个人日志。默认安装不会用 Git 用户名创建日志。需要时在项目根目录运行 `mini-trellis init -u "Alex Lee"`，把示例换成愿意共享的名字或别名。目录名不能包含路径分隔符，`index.md` 留给共享索引。共享前检查 `.trellis/workspace/<name>/` 和 `.gitattributes` 中的日志合并规则。已有日志沿用原名。
+
+已接入的项目也可以运行 `mini-trellis init`，选择 **Set up a personal journal**。名称留空即可取消。增装平台时一个都不选也会直接退出，项目文件保持不变。
 
 ## 保存第一条知识
 
-上面选了 Claude Code。打开新的 Claude Code 会话，把这条已确认的业务约定交给它。
+上面选了 Claude Code。在项目根目录打开新的 Claude Code 会话，把这条已确认的业务约定交给它。
 
 ```text
 /mini-trellis:remember 每个回调都携带幂等键，重复回调返回第一次的结果。

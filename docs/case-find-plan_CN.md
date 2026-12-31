@@ -10,7 +10,7 @@
 
 ```bash
 mkdir meter-q7-lab && cd meter-q7-lab && git init -q &&
-mini-trellis init -u meter-demo --codex -y &&
+mini-trellis init --codex -y &&
 mini-trellis doctor
 ```
 
@@ -51,7 +51,7 @@ PY
 
 > 找出之前的 METER-Q7 计量交接计划。只查进度，告诉我原路径、已经验过什么、还缺什么。
 
-应当看到 A 已通过、B 待做。检查此时还没有 `total.txt`。Task 可以[分批查找](commands_CN.md#用已安装的脚本查找计划)并核对正文。既然有了计划，就直接让 Task 继续。
+应当看到 A 已通过、B 待做。此时还没有 `total.txt`。编号有时只出现在计划末尾，也可能被其他计划引用。Task 可以[按编号分批查找](commands_CN.md#用已安装的脚本查找计划)并核对原件。只同意做本地合计时，可以这样说。
 
 > 继续这份计划，保留已验的明细，只完成本地合计和验收，把数字和核验结果写回原计划。
 

@@ -52,7 +52,7 @@ describe("host CLI surface", () => {
       expect(hooks.hooks.SessionStart[0].hooks[0].command).toBe(
         launcher + " -X utf8 .codex/hooks/session-start.py",
       );
-      expect(files.get(".agents/skills/mini-trellis-task/references/file-operations.md"))
+      expect(files.get(".agents/skills/mini-trellis-task/SKILL.md"))
         .toContain("`" + launcher + " .trellis/scripts/task_record.py list`");
     } finally {
       resetResolvedPythonCommand();
@@ -131,8 +131,8 @@ describe("platform template maps", () => {
     for (const host of PLATFORM_IDS) {
       const files = [...(collectPlatformTemplates(host) ?? [])];
       for (const suffix of [
-        "mini-trellis-plan/SKILL.md",
-        "mini-trellis-task/references/file-operations.md",
+        "mini-trellis-plan/references/materials.md",
+        "mini-trellis-task/SKILL.md",
       ]) {
         const file = files.find(([name]) => name.endsWith(suffix));
         expect(file?.[1], host + " " + suffix).toContain(discovery);

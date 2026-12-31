@@ -9,15 +9,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-vi.mock("figlet", () => ({
-  default: { textSync: vi.fn(() => "mini-trellis") },
-}));
 vi.mock("inquirer", () => ({
   default: { prompt: vi.fn() },
 }));
 
 import inquirer from "inquirer";
 
+import { miniMemoryGuideContent } from "../../src/templates/markdown/index.js";
 import { init } from "../../src/commands/init.js";
 import { setWriteMode } from "../../src/utils/file-writer.js";
 import { resetResolvedPythonCommand } from "../../src/configurators/shared.js";
@@ -102,6 +100,116 @@ describe.skipIf(!canRun)("init memory-layer skeleton", () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
+  it("starts without a journal name and can add it later without changing hosts", async () => {
+    const project = fs.mkdtempSync(path.join(tmpDir, "first-use-"));
+    vi.spyOn(process, "cwd").mockReturnValue(project);
+    vi.mocked(inquirer.prompt).mockClear();
+    const log = vi.mocked(console.log);
+    log.mockClear();
+    await init({ codex: true });
+    expect(inquirer.prompt).not.toHaveBeenCalled();
+    expect(exists(project, ".trellis/.developer")).toBe(false);
+    expect(exists(project, ".trellis/scripts/task_record.py")).toBe(true);
+    expect(exists(project, ".gitattributes")).toBe(false);
+    expect(exists(project, ".trellis/workspace")).toBe(false);
+    expect(exists(project, ".codex/hooks.json")).toBe(true);
+    expect(exists(project, ".claude")).toBe(false);
+    const output = log.mock.calls.flat().join("\n");
+    expect(output).toMatch(/Codex:.*\/hooks/);
+    expect(output).toContain("Leave them unchanged.");
+    expect(output).not.toContain("init -u");
+    expect(output).toContain("mini-trellis mem recall");
+    expect(output).not.toContain('recall "tests"');
+    expect(output).toMatch(/AGENTS\.md.*\.trellis/);
+    expect(fs.readdirSync(path.join(project, ".trellis/research"))).toEqual([]);
+    expect(fs.readdirSync(path.join(project, ".trellis/spec"))).toEqual([]);
+    expect(output.split("Ask \"")[0].trim().split("\n").length).toBeLessThanOrEqual(3);
+    expect(output).not.toContain("Claude Code:");
+
+    log.mockClear();
+    fs.unlinkSync(path.join(project, ".trellis/scripts/task_record.py"));
+    await init({ user: "Alex Lee" });
+    expect(exists(project, ".trellis/scripts/task_record.py")).toBe(false);
+    expect(exists(project, ".trellis/workspace/Alex Lee/journal-1.md")).toBe(true);
+    expect(exists(project, ".trellis/workspace/index.md")).toBe(true);
+    expect(fs.readFileSync(path.join(project, ".gitattributes"), "utf8")).toContain("merge=union");
+    expect(exists(project, ".claude")).toBe(false);
+    expect(log.mock.calls.flat().join("\n")).not.toContain("/hooks");
+  });
+
+  it("leaves the project alone when no platform or journal alias is chosen", async () => {
+    const helper = path.join(tmpDir, ".trellis/scripts/task_record.py");
+    const instructions = path.join(tmpDir, "AGENTS.md");
+    fs.unlinkSync(helper);
+    fs.writeFileSync(instructions, "# Team instructions\n");
+    const before = walkFiles(tmpDir);
+    vi.mocked(inquirer.prompt)
+      .mockResolvedValueOnce({ action: "add-platform" })
+      .mockResolvedValueOnce({ tools: [] })
+      .mockResolvedValueOnce({ action: "add-developer" })
+      .mockResolvedValueOnce({ alias: "  " });
+    for (let i = 0; i < 2; i++) {
+      await init({});
+      expect(walkFiles(tmpDir)).toEqual(before);
+      expect(fs.readFileSync(instructions, "utf8")).toBe("# Team instructions\n");
+    }
+  });
+
+  it("points a returning user at refresh when -y keeps an older task helper", async () => {
+    const project = fs.mkdtempSync(path.join(tmpDir, "returning-"));
+    vi.spyOn(process, "cwd").mockReturnValue(project);
+    await init({ codex: true, yes: true });
+    const helper = path.join(project, ".trellis/scripts/task_record.py");
+    const older = "# Older task helper with list only\n";
+    fs.writeFileSync(helper, older);
+    const log = vi.mocked(console.log);
+    log.mockClear();
+    await init({ codex: true, yes: true });
+    expect(fs.readFileSync(helper, "utf8")).toBe(older);
+    expect(log.mock.calls.flat().join("\n")).toContain("mini-trellis refresh --dry-run");
+  });
+
+  it("shows the selected host's next step for initial and incremental setup", async () => {
+    const project = fs.mkdtempSync(path.join(tmpDir, "new-host-"));
+    vi.spyOn(process, "cwd").mockReturnValue(project);
+    const log = vi.mocked(console.log);
+    log.mockClear();
+    await init({ yes: true });
+    expect(exists(project, ".claude/settings.json")).toBe(true);
+    expect(exists(project, ".codex")).toBe(false);
+    expect(log.mock.calls.flat().join("\n")).toMatch(/Claude Code:.*project root.*hook/i);
+    log.mockClear();
+    await init({ codex: true, antigravity: true, yes: true });
+    const added = log.mock.calls.flat().join("\n");
+    expect(added).toMatch(/Codex:.*\/hooks/);
+    expect(added).toContain("Antigravity:");
+    expect(added).not.toContain("Claude Code:");
+    expect(added).toContain("mini-trellis mem recall");
+    expect(added).toContain("mini-trellis doctor");
+    expect(exists(project, ".trellis/.developer")).toBe(false);
+  });
+
+  it("installs the package context helper on demand and keeps previously installed helpers repairable", async () => {
+    const project = fs.mkdtempSync(path.join(tmpDir, "context-"));
+    vi.spyOn(process, "cwd").mockReturnValue(project);
+    await init({ codex: true, yes: true });
+    const entry = ".trellis/scripts/get_context.py";
+    const dependency = ".trellis/scripts/common/session_context.py";
+    for (const operation of ["first", "refresh"]) {
+      if (operation === "refresh") expect(runRefresh({ cwd: project }).ok).toBe(true);
+      expect(exists(project, entry)).toBe(false);
+      expect(exists(project, dependency)).toBe(false);
+    }
+    await init({ opencode: true, opencodeVersion: "2", yes: true });
+    expect(exists(project, entry)).toBe(true);
+    expect(exists(project, dependency)).toBe(true);
+    fs.unlinkSync(path.join(project, dependency));
+    expect(runRefresh({ cwd: project, codex: true }).ok).toBe(true);
+    expect(exists(project, dependency)).toBe(true);
+    const result = execFileSync("python3", ["-B", entry, "--mode", "packages", "--json"], {cwd: project, encoding: "utf8"});
+    expect(JSON.parse(result)).toHaveProperty("mode");
+  });
+
   it("updates the managed task and catalog scripts when adding a host", async () => {
     const project = fs.mkdtempSync(path.join(tmpDir, "legacy-"));
     vi.spyOn(process, "cwd").mockReturnValue(project);
@@ -175,7 +283,7 @@ describe.skipIf(!canRun)("init memory-layer skeleton", () => {
       fs.writeFileSync(target, `existing ${rel}\n`);
     }
     await init(options);
-    for (const rel of [".trellis/scripts/add_session.py", ".trellis/scripts/task_record.py", ".trellis/scripts/common/paths.py", ".trellis/research/README.md", "AGENTS.md"]) {
+    for (const rel of [".trellis/scripts/add_session.py", ".trellis/scripts/task_record.py", ".trellis/scripts/common/paths.py", "AGENTS.md"]) {
       expect(exists(project, rel), rel).toBe(true);
     }
     if (host) expect(exists(project, host)).toBe(true);
@@ -204,13 +312,52 @@ describe.skipIf(!canRun)("init memory-layer skeleton", () => {
     vi.spyOn(process, "cwd").mockReturnValue(project);
     const invalid = { yes: true, user: "Team/Service", codex: true };
     await expect(init(invalid)).rejects.toThrow(/workspace directory name/);
+    await expect(init({ ...invalid, user: "Index.md" })).rejects.toThrow(/index\.md/i);
     expect(fs.readdirSync(project)).toEqual([]);
     await init({ yes: true, user: "Valid Name", claude: true });
     const before = walkFiles(project);
     await expect(init(invalid)).rejects.toThrow(/workspace directory name/);
+    await expect(init({ ...invalid, user: "" })).rejects.toThrow(/workspace directory name/);
     expect(walkFiles(project)).toEqual(before);
     await init({ ...invalid, user: "Valid Name" });
     expect(exists(project, ".codex/hooks.json")).toBe(true);
+  });
+
+  it.each(["Alex Lee", "Team/Service"])("keeps personal journals opt-in even with a Git display name (%s)", async name => {
+    const project = fs.mkdtempSync(path.join(tmpDir, "git-name-"));
+    git(project, "init", "-q");
+    git(project, "config", "user.name", name);
+    vi.spyOn(process, "cwd").mockReturnValue(project);
+    await init({ yes: true, codex: true });
+    expect(exists(project, ".codex/hooks.json")).toBe(true);
+    expect(exists(project, ".trellis/.developer")).toBe(false);
+    expect(exists(project, ".trellis/workspace/Alex Lee")).toBe(false);
+    expect(exists(project, ".trellis/workspace/Team")).toBe(false);
+  });
+
+  it("leaves sharing files alone when a customized helper exits without creating a journal", async () => {
+    const project = fs.mkdtempSync(path.join(tmpDir, "journal-exit-"));
+    vi.spyOn(process, "cwd").mockReturnValue(project);
+    await init({ yes: true, codex: true });
+    const helper = path.join(project, ".trellis/scripts/init_developer.py");
+    fs.writeFileSync(helper, 'print("ok")\n');
+    const log = vi.mocked(console.log);
+    log.mockClear();
+    await expect(init({ yes: true, user: "Reader" })).rejects.toThrow(/journal.*init_developer\.py/i);
+    expect(log.mock.calls.flat().join("\n")).not.toContain("Journal ready");
+    expect(exists(project, ".trellis/workspace/index.md")).toBe(false);
+    expect(exists(project, ".gitattributes")).toBe(false);
+    expect(fs.readFileSync(helper, "utf8")).toBe('print("ok")\n');
+  });
+
+  it("leaves an existing journal and project untouched when given a different name", async () => {
+    const project = fs.mkdtempSync(path.join(tmpDir, "journal-name-"));
+    vi.spyOn(process, "cwd").mockReturnValue(project);
+    await init({ yes: true, user: "First", claude: true });
+    const before = walkFiles(project);
+    await expect(init({ codex: true, user: "Second" })).rejects.toThrow(/already.*journal/i);
+    expect(walkFiles(project)).toEqual(before);
+    expect(fs.readFileSync(path.join(project, ".trellis/.developer"), "utf8")).toContain("name=First");
   });
 
   it("keeps an invalid identity file and reports a failed developer setup", async () => {
@@ -332,12 +479,10 @@ describe.skipIf(!canRun)("init memory-layer skeleton", () => {
     }
   });
 
-  it("writes research/, short spec, remember, and four-host SessionStart", () => {
+  it("keeps product instructions out of new project knowledge across four hosts", () => {
     expect(fs.readFileSync(path.join(tmpDir, ".trellis/config.yaml"), "utf8")).toContain("session_auto_commit: false");
-    expect(exists(tmpDir, ".trellis/research/README.md")).toBe(true);
-    expect(exists(tmpDir, ".trellis/research/archive")).toBe(true);
-    expect(exists(tmpDir, ".trellis/spec/guides/mini-memory.md")).toBe(true);
-    expect(exists(tmpDir, ".trellis/spec/guides/index.md")).toBe(true);
+    expect(fs.readdirSync(path.join(tmpDir, ".trellis/research"))).toEqual([]);
+    expect(fs.readdirSync(path.join(tmpDir, ".trellis/spec"))).toEqual([]);
     expect(exists(tmpDir, ".trellis/scripts/add_session.py")).toBe(true);
     expect(exists(tmpDir, ".trellis/config.yaml")).toBe(true);
     expect(exists(tmpDir, "AGENTS.md")).toBe(true);
@@ -385,17 +530,12 @@ describe.skipIf(!canRun)("init memory-layer skeleton", () => {
     expect(agents).toMatch(/mini-trellis/);
     expect(agents).not.toMatch(/finish-work|continue-work|\/trellis:start/);
 
-    // AGENTS.md and the spec seed are shared across hosts and written without
-    // placeholder resolution, so they must not carry {{...}} literals.
-    const memoryGuide = fs.readFileSync(
-      path.join(tmpDir, ".trellis/spec/guides/mini-memory.md"),
-      "utf-8",
-    );
+    // Older projects and Trellis migrations can still use the shared guide.
     expect(agents).not.toMatch(/\{\{/);
-    expect(memoryGuide).not.toMatch(/\{\{/);
+    expect(miniMemoryGuideContent).not.toMatch(/\{\{/);
     expect(agents).toMatch(/\/mini-trellis:remember/);
     expect(agents).toContain("A journal entry is optional");
-    expect(memoryGuide).toContain("Write a journal only on explicit request");
+    expect(miniMemoryGuideContent).toContain("Write a journal only on explicit request");
     for (const relativePath of [
       ".claude/commands/mini-trellis/remember.md",
       ".agents/skills/mini-trellis-remember/SKILL.md",
@@ -629,8 +769,10 @@ describe.skipIf(!canRun)("init memory-layer skeleton", () => {
     );
     for (const rel of refreshed)
       fs.writeFileSync(path.join(tmpDir, rel), "old template\n");
+    fs.mkdirSync(path.join(tmpDir, ".trellis/spec/guides"), { recursive: true });
     const preserved = [
       ".trellis/config.yaml",
+      ".trellis/research/README.md",
       ".trellis/workspace/index.md",
       ".trellis/spec/guides/index.md",
       ".trellis/spec/guides/mini-memory.md",

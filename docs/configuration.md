@@ -36,7 +36,7 @@ Package settings help the startup entry select spec indexes. Unified recall disc
 <a id="sharing"></a>
 ## Share project knowledge
 
-Review conventions and research through normal Git changes. Use a distinct developer name for each contributor's journal directory. Team members can initialize the integrations for the agents they use.
+Review conventions and research through normal Git changes. Each contributor can set up the agents they use. If you keep a journal, choose a unique name or alias for its directory. The name can appear in Git.
 
 The generated `.trellis/.gitignore` excludes local identity and runtime state. Existing ignore rules are preserved. Choose which knowledge and journals to track according to the repository's sharing policy; ignored files that were already tracked remain tracked until you change that explicitly.
 

@@ -16,12 +16,14 @@ For a request to update the project description, cover the project's purpose, im
 
 A verified topic completes a normal remember request, including on installations whose older stock guide required a journal. Record a journal only on explicit request or for an event or handoff worth finding by date. For the same occurrence and outcome, link to the original entry as written. Record a distinct occurrence, a changed outcome worth dating or an explicitly requested separate entry, even under the same title. Edit an old entry only when asked to correct it.
 
+Use the existing journal identity. If the recorder reports no developer, set up the user's chosen journal name with `mini-trellis init -u "<name>"` from the project root. If the name is unknown, ask once. The directory can appear in Git. Never infer it from an account or invent an author.
+
 Use the installed recorder with a verified `--topic` path. It accepts project-root README*.md, spec or research .md, and .md or .mdx under root docs/ or doc/. For a standalone handoff omit `--topic`. Package READMEs and task plans are outside this set. If a text reference is enough, put its actual path in `--summary` instead. Report a required structured link as pending when unsupported.
 
 ```bash
 python3 ./.trellis/scripts/add_session.py \
   --title "Short title" \
-  --commit - \
+  --no-commit \
   --summary "What happened, what was decided, what to reuse" \
   --topic .trellis/research/example.md
 ```

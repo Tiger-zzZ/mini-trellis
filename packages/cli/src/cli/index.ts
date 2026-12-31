@@ -10,6 +10,7 @@ import { refresh } from "../commands/refresh.js";
 import { PACKAGE_NAME, VERSION } from "../constants/version.js";
 import { getConfiguredPlatforms } from "../configurators/index.js";
 import { AI_TOOLS } from "../types/ai-tools.js";
+import { getPythonCommandForPlatform } from "../configurators/shared.js";
 
 export { VERSION, PACKAGE_NAME };
 
@@ -20,7 +21,13 @@ program
   .description(
     "mini-trellis — spec, research, journal, and cross-session memory",
   )
-  .version(VERSION, "-v, --version", "output the version number");
+  .version(VERSION, "-v, --version", "output the version number")
+  .addHelpText(
+    "after",
+    () =>
+      "\nTo find a plan, ask your agent by goal or ID. To search .trellis/work/ from this project root, run\n" +
+      `  ${getPythonCommandForPlatform()} .trellis/scripts/task_record.py list --match "<name or ID>"`,
+  );
 
 program
   .command("init")
@@ -61,7 +68,7 @@ program
   .option("-y, --yes", "Skip prompts and use defaults")
   .option(
     "-u, --user <name>",
-    "Initialize developer identity with specified name",
+    "Start a journal under .trellis/workspace/<name>/ (the name can appear in Git)",
   )
   .option("-f, --force", "Overwrite existing files without asking")
   .option("-s, --skip-existing", "Skip existing files without asking")

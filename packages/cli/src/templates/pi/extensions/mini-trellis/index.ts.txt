@@ -1,7 +1,6 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { dirname, join } from "node:path";
-import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 
 type JsonObject = Record<string, unknown>;
 
@@ -20,15 +19,28 @@ function exists(p: string): boolean {
   }
 }
 
-function findRoot(start: string): string {
-  let dir = start;
-  for (let i = 0; i < 12; i++) {
-    if (exists(join(dir, ".trellis"))) return dir;
+function findRoot(start: string): string | undefined {
+  let dir = resolve(start);
+  while (true) {
+    try {
+      const marker = lstatSync(join(dir, ".trellis"), { throwIfNoEntry: false });
+      if (marker) return marker.isDirectory() ? dir : undefined;
+    } catch {
+      return undefined;
+    }
     const parent = dirname(dir);
-    if (parent === dir) break;
+    if (parent === dir || exists(join(dir, ".git"))) return undefined;
     dir = parent;
   }
-  return start;
+}
+
+function catalogRevision(root: string): string | undefined {
+  try {
+    const info = statSync(join(root, ".trellis", "index.md"), { bigint: true, throwIfNoEntry: false });
+    return info ? `${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}` : "missing";
+  } catch {
+    return undefined;
+  }
 }
 
 function specIndexes(root: string): string[] {
@@ -105,9 +117,8 @@ function buildStartupBody(root: string, catalog: string | undefined): string {
   const journal = activeJournal(root);
   const entry = catalog ?? "Open .trellis/index.md if present, or the relevant .trellis/spec/ index.";
   return `mini-trellis memory is available on demand. Do not announce this hook.
-Before a design, behavior change or project-specific answer, open the relevant entry if you need project knowledge.
-For remaining gaps use \`mini-trellis mem recall <query>\`. Expand missing context with \`mini-trellis mem read <ref>\`.
-If needed, try one rewrite using a term from the project. Stop when the evidence suffices. For confirmed project knowledge, use \`/mini-trellis-remember\` or update-spec for a contract, unless asked not to save.
+Reuse current evidence. For gaps, open the relevant source or use \`mini-trellis mem recall <query>\` and \`mini-trellis mem read <ref>\`. Check for later corrections and exceptions.
+Checks are read-only. Use \`/mini-trellis-remember\` for confirmed findings or update-spec for contracts unless asked not to save. Journal entries are optional.
 ${[journal && `Journal: ${journal}`, entry].filter(Boolean).join("\n")}`;
 }
 
@@ -118,17 +129,19 @@ export default function trellisExtension(pi: {
   ) => void;
 }): void {
   if (process.env.TRELLIS_SUBAGENT_CHILD === "1") return;
-  let cache: { root: string; body: string } | undefined;
+  let cache: { root: string; revision: string; body: string } | undefined;
 
   const resetCache = (): void => {
     cache = undefined;
   };
-  const getStartupBody = (startDir?: string): string => {
-    const root = findRoot(startDir || process.cwd() || homedir());
-    if (cache?.root === root) return cache.body;
+  const getStartupBody = (startDir?: string): string | undefined => {
+    const root = findRoot(startDir || process.cwd());
+    if (!root) return undefined;
+    const revision = catalogRevision(root);
+    if (cache?.root === root && cache.revision === revision) return cache.body;
     const catalog = readCatalog(root);
     const body = buildStartupBody(root, catalog);
-    cache = catalog === undefined ? undefined : { root, body };
+    cache = catalog === undefined || revision === undefined ? undefined : { root, revision, body };
     return body;
   };
 
@@ -151,17 +164,25 @@ export default function trellisExtension(pi: {
       !Array.isArray(options.sections) &&
       options.forceSystemPrompt === undefined
     ) {
-      options.sections[SECTION_NAME] = body;
+      if (body) options.sections[SECTION_NAME] = body;
+      else delete options.sections[SECTION_NAME];
       return;
     }
 
     const cur = before.systemPrompt ?? "";
-    const startup = `<session-context>\n${body}\n</session-context>`;
+    const startup = body ? `<session-context>\n${body}\n</session-context>` : "";
     if (Array.isArray(cur)) {
       // OMP keeps the tool catalog and routing instructions in separate blocks.
-      const blocks = cur.slice();
-      const index = blocks.findIndex((block) => block.match(PREVIOUS_CONTEXT)?.[0] === block);
-      blocks[index < 0 ? blocks.length : index] = startup;
+      const blocks: string[] = [];
+      let replaced = false;
+      for (const block of cur) {
+        if (block.match(PREVIOUS_CONTEXT)?.[0] !== block) blocks.push(block);
+        else if (!replaced && startup) {
+          blocks.push(startup);
+          replaced = true;
+        }
+      }
+      if (!replaced && startup) blocks.push(startup);
       return { systemPrompt: blocks };
     }
     return {

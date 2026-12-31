@@ -32,13 +32,16 @@ function run(operation: string, source?: string, cwd = root, session = "session-
     excerpt?: string;
     excerpt_omitted?: boolean;
     current_lines?: [number, number];
+    line_count?: number;
     publication?: string;
   };
 }
 
-function list(offset?: number, limit?: number) {
-  const args = offset === undefined ? [] : ["--offset", String(offset)];
+function list(from?: number | string, limit?: number, match?: string) {
+  const args: string[] = [];
+  if (from !== undefined) args.push(typeof from === "string" ? "--cursor" : "--offset", String(from));
   if (limit !== undefined) args.push("--limit", String(limit));
+  if (match !== undefined) args.push("--match", match);
   const result = spawnSync("python3", [helper, "list", ...args], {
     cwd: root, encoding: "utf8",
     env: { ...process.env, CODEX_THREAD_ID: "", CLAUDE_CODE_SESSION_ID: "" },
@@ -49,6 +52,7 @@ function list(offset?: number, limit?: number) {
     entry_limit: number;
     scanned_entries: number;
     next_offset?: number;
+    next_cursor?: string;
     truncated: boolean;
     candidates: { source: string; first_line: string; first_line_truncated?: boolean }[];
     issues: { source: string; status: string }[];
@@ -65,6 +69,49 @@ describe.skipIf(spawnSync("python3", ["--version"]).status !== 0)(
       fs.mkdirSync(path.join(root, ".trellis"));
     });
     afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+    it("finds literal IDs in paths and late text across pages without binding, ranking or hiding read failures", () => {
+      const byBody = ".trellis/work/receipt/task_plan.md";
+      const byPath = ".trellis/work/INV.9-backup.md";
+      const bad = ".trellis/work/damaged.md";
+      put(byBody, "# Review\n" + "older evidence\n".repeat(800) + "Pending inv.9 approval.\n");
+      put(byPath, "# Cancelled\n");
+      put(".trellis/work/other.md", "# INVX9\n");
+      put(bad, Buffer.from([0xff]));
+      put(".gitignore", ".trellis/work/\n");
+      const paths: string[] = [];
+      const failures: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const batch = list(cursor, 2, "Inv.9");
+        expect(batch.status).toBe("listed");
+        paths.push(...batch.candidates.map(row => row.source));
+        failures.push(...batch.issues.map(row => row.source));
+        cursor = batch.next_cursor;
+      } while (cursor);
+      expect(paths.sort()).toEqual([byBody, byPath].sort());
+      expect(failures).toEqual([bad]);
+      expect(list(undefined, undefined, "  ").status).toBe("invalid_match");
+      expect(fs.existsSync(path.join(root, ".trellis/.runtime"))).toBe(false);
+    });
+
+    it("carries the filter on later pages and rejects switched or corrupt filters", () => {
+      for (let i = 0; i < 6; i++)
+        put(`.trellis/work/item-${i}.md`, "# Handoff\n## Status\n订单 A-12\n## 授权\n等复核\n");
+      const filtered = list(undefined, 2, "订单 A-12");
+      expect(filtered.candidates[0]).toMatchObject({
+        match_line: 3, line_count: 5, section_lines: [1, 2, 4],
+      });
+      const next = filtered.next_cursor;
+      if (!next) throw new Error("Expected a filtered continuation");
+      expect(list(next, 2)).toEqual(list(next, 2, "订单 a-12"));
+      expect(list(next, 2, "order")).toMatchObject({ status: "invalid_cursor" });
+      expect(list(list(undefined, 1).next_cursor, 1, "订单 A-12").status).toBe("invalid_cursor");
+      expect(list(next + "f", 1).status).toBe("invalid_cursor");
+      const empty = list(undefined, 2, "no match");
+      expect(empty).toMatchObject({ candidates: [], truncated: true });
+      expect(list(empty.next_cursor, 2).candidates).toEqual([]);
+    });
 
     it("lists grouped and legacy originals without a session or a write", () => {
       const old = ".trellis/work/import.md";
@@ -153,14 +200,50 @@ describe.skipIf(spawnSync("python3", ["--version"]).status !== 0)(
       expect(list(-1)).toMatchObject({ status: "invalid_offset" });
 
       // Reread the same batch in smaller pieces when host output is clipped.
-      const small = list(first.next_offset, 3);
+      const small = list(first.next_cursor, 3);
       expect(small).toMatchObject({ entry_limit: 3, scanned_entries: 3, next_offset: 103 });
-      const last = list(small.next_offset, 3);
+      const last = list(small.next_cursor, 3);
       expect(last).toMatchObject({ scanned_entries: 3, truncated: false });
       const recovered = [...small.candidates, ...last.candidates].map((item) => item.source);
       expect(recovered.sort()).toEqual(second.candidates.map((item) => item.source));
       expect(run("selected").source).toBe(selected);
       for (const limit of [0, 101]) expect(list(0, limit).status).toBe("invalid_limit");
+    });
+
+    it("rejects an outdated continuation even if a rename leaves the count unchanged", () => {
+      const work = path.join(root, ".trellis/work");
+      for (const name of ["a", "b", "c", "d"]) put(".trellis/work/" + name + ".md", "# Same\n");
+      // Avoid depending on filesystem timestamp resolution or enumeration order.
+      fs.utimesSync(work, 1000, 1000);
+      const first = list(0, 2);
+      expect(first.next_cursor).toEqual(expect.any(String));
+      const moved = path.join(root, first.candidates[0].source);
+      fs.renameSync(moved, path.join(work, "renamed.md"));
+      const stale = list(first.next_cursor, 2);
+      expect(stale.status).toBe("directory_changed");
+      expect(stale.candidates).toBeUndefined();
+      expect(stale.next_cursor).toBeUndefined();
+      expect(list("invalid").status).toBe("invalid_cursor");
+
+      const restart = list(0, 2);
+      const second = list(restart.next_cursor, 1);
+      const last = list(second.next_cursor, 1);
+      expect(last).toMatchObject({ status: "listed", truncated: false });
+      expect(last.next_cursor).toBeUndefined();
+      const paths = [restart, second, last].flatMap(page => page.candidates.map(c => c.source));
+      expect(paths.sort()).toEqual(fs.readdirSync(work).map(f => ".trellis/work/" + f).sort());
+      expect(fs.existsSync(path.join(root, ".trellis/.runtime"))).toBe(false);
+    });
+
+    it("distinguishes a missing work directory on the first lookup from one moved during listing", () => {
+      for (const name of ["one", "two"]) put(".trellis/work/" + name + ".md", "# Review\n");
+      const first = list(0, 1);
+      const work = path.join(root, ".trellis/work");
+      fs.renameSync(work, path.join(root, "archive"));
+      expect(list(first.next_cursor).status).toBe("directory_changed");
+      expect(list().status).toBe("not_found");
+      put(".trellis/work/new.md", "# New\n");
+      expect(list(first.next_cursor).status).toBe("directory_changed");
     });
 
     it("restores the saved final outcome in another session and clears only a matching path", () => {
@@ -265,12 +348,43 @@ describe.skipIf(spawnSync("python3", ["--version"]).status !== 0)(
       put(source, plan);
       expect(run("select", source).status).toBe("selected");
       expect(run("selected")).toMatchObject({
-        status: "selected", source, current_lines: [45_002, 45_005],
+        status: "selected", source, current_lines: [45_002, 45_005], line_count: 45_005,
         excerpt: "", excerpt_omitted: true,
       });
       put(source, Buffer.concat([Buffer.from(plan), Buffer.from([0xff])]));
       expect(run("selected")).toMatchObject({ status: "invalid_source", source });
       expect(run("select", source).status).toBe("invalid_source");
+    });
+
+    it("locates visible closing sections after comments and folded history without leaking partial actions", () => {
+      const source = "docs/long.md";
+      const plan = [
+        "# Settlement", "<!--", "## Current status", "-->", "<details>", "## Current status", "</details>",
+        "## Current status", "Inspect", "## Evidence", "evidence ".repeat(600), "## 授权", "Hold",
+        "## Checks", "Receipt missing",
+      ];
+      put(source, plan.join("\r\n"));
+      expect(run("select", source).status).toBe("selected");
+      expect(run("selected")).toMatchObject({
+        current_lines: [8, 9], line_count: 15, section_lines: [1, 8, 10, 12, 14], excerpt: "",
+      });
+      put(source, Array.from({ length: 120 }, (_, i) => "## " + i + "\n" + "details ".repeat(40)).join("\n"));
+      const long = run("selected") as { section_lines?: number[] };
+      expect(long.section_lines?.length).toBeLessThanOrEqual(8);
+      expect(long.section_lines?.at(-1)).toBe(239);
+    });
+
+    it("counts through folded material and unfinished fences without treating them as headings", () => {
+      const source = "docs/review.md";
+      put(source, "# Review\r\n<details>\r\n## Current status\r\n</details>\r\n\r\nWait.");
+      expect(run("select", source).status).toBe("selected");
+      const folded = run("selected");
+      expect(folded.line_count).toBe(6);
+      expect(folded.current_lines).toBeUndefined();
+      put(source, "~~~\n## Current status\nWait.\n");
+      const fenced = run("selected");
+      expect(fenced.line_count).toBe(3);
+      expect(fenced.current_lines).toBeUndefined();
     });
 
     it("quotes a small plan in full regardless of language or where the hold appears", () => {
@@ -351,7 +465,8 @@ describe.skipIf(spawnSync("python3", ["--version"]).status !== 0)(
         if (!page.truncated) break;
         expect(page.next_offset).toEqual(rows.length);
         expect(page.scanned_entries).toBeGreaterThan(0);
-        page = list(page.next_offset);
+        expect(page.next_cursor).toEqual(expect.any(String));
+        page = list(page.next_cursor);
       }
       expect(rows.sort()).toEqual(sources.sort());
     });
