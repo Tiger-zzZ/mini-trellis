@@ -51,6 +51,8 @@ mini-trellis init -u your-name --claude
 
 Review the project and hook prompts in Claude Code, then open a new session. Record with `/mini-trellis:remember`. Local history is read from Claude's project store, and `mem context --platform claude` can use the compact handoff's full session ID.
 
+In a [Claude Desktop worktree](https://code.claude.com/docs/en/worktrees#worktree-sessions-from-the-desktop-app), Claude may run the hook from the main checkout. Version 0.5.2 can then show the main checkout's context. After installing a build with the fix, run `mini-trellis refresh --claude` where the hook is installed. The refreshed hook reads the active worktree's branch, knowledge and selected plan. A worktree without its own `.trellis/` gets no startup context from mini-trellis.
+
 ## Codex
 
 ```bash

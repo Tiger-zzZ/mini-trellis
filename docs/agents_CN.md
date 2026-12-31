@@ -50,6 +50,8 @@ mini-trellis init -u your-name --claude
 
 在 Claude Code 中审查项目与 Hook 提示，再开启新会话。记录使用 `/mini-trellis:remember`。历史读取来自 Claude 的本地项目存储；compact 交接提供完整会话 ID 后，可使用 `mem context --platform claude` 查找。
 
+[Claude Desktop 工作树会话](https://code.claude.com/docs/en/worktrees#worktree-sessions-from-the-desktop-app)可能从主工作树运行 Hook。此时 0.5.2 可能显示主工作树的上下文。安装包含修复的版本后，在安装 Hook 的目录运行 `mini-trellis refresh --claude`。刷新后，Hook 从当前工作树读取分支、项目知识和已选计划。当前工作树没有自己的 `.trellis/` 时，mini-trellis 跳过启动上下文注入。
+
 ## Codex
 
 ```bash
