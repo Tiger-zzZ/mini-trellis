@@ -1,11 +1,13 @@
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import readline from "node:readline";
 import chalk from "chalk";
-import figlet from "figlet";
 import inquirer from "inquirer";
-import { createWorkflowStructure } from "../configurators/workflow.js";
+import {
+  AGENT_CONTEXT_FILES,
+  createWorkflowStructure,
+  ensureJournalFiles,
+} from "../configurators/workflow.js";
 import { needsTrellisMigration } from "./migrate.js";
 import { miniMaxInstructionIssue } from "../configurators/minimax.js";
 import { MINIMAX_HOOK_HINT } from "../utils/minimax-hooks.js";
@@ -15,7 +17,6 @@ import {
   configurePlatform,
   collectPlatformTemplates,
   getConfiguredPlatforms,
-  getPlatformsWithPythonHooks,
   resolvePlatformOptions,
 } from "../configurators/index.js";
 import {
@@ -27,7 +28,6 @@ import {
 import { AI_TOOLS, type AITool, type CliFlag } from "../types/ai-tools.js";
 import { DIR_NAMES, FILE_NAMES, PATHS } from "../constants/paths.js";
 import { agentsMdContent } from "../templates/markdown/index.js";
-import { collectTrellisScriptTemplates } from "../templates/extract.js";
 import { setWriteMode, type WriteMode } from "../utils/file-writer.js";
 import { mergeManagedBlockFile } from "../utils/managed-merge.js";
 import {
@@ -192,30 +192,6 @@ export function resolveSupportedPython(): {
   );
 }
 
-function getOsDisplayName(
-  platform: NodeJS.Platform = process.platform,
-): string {
-  switch (platform) {
-    case "win32":
-      return "Windows";
-    case "darwin":
-      return "macOS";
-    case "linux":
-      return "Linux";
-    default:
-      return platform;
-  }
-}
-
-function logPythonAdaptationNotice(command: string): void {
-  const osName = getOsDisplayName();
-  console.log(
-    chalk.blue(
-      `📌 ${osName} detected: mini-trellis rendered Python commands as "${command}" in generated hooks, settings, and help text`,
-    ),
-  );
-}
-
 export function slugifyDeveloperName(name: string): string {
   const slug = name
     .toLowerCase()
@@ -253,34 +229,35 @@ type _AssertCliFlagsInOptions = [CliFlag] extends [keyof InitOptions]
 const _cliFlagCheck: _AssertCliFlagsInOptions = true;
 void _cliFlagCheck;
 
-function askInput(prompt: string): Promise<string> {
-  const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout,
-  });
-
-  return new Promise((resolve) => {
-    rl.question(prompt, (answer) => {
-      rl.close();
-      resolve(answer.trim());
-    });
-  });
-}
-
-async function createRootFiles(cwd: string): Promise<void> {
+function createRootFiles(cwd: string): void {
   const agentsPath = path.join(cwd, FILE_NAMES.AGENTS);
-  const changed = mergeManagedBlockFile(
+  mergeManagedBlockFile(
     agentsPath,
     agentsMdContent,
     TRELLIS_BLOCK_START,
     TRELLIS_BLOCK_END,
   );
-  if (changed)
-    console.log(chalk.blue("📄 Updated mini-trellis block in AGENTS.md"));
 }
 
-function prepareDeveloper(cwd: string, name: string): string {
-  name = name.trim();
+function localJournalName(cwd: string): string | undefined {
+  const identity = path.join(cwd, PATHS.DEVELOPER_FILE);
+  if (!fs.existsSync(identity)) return;
+  const name = fs
+    .readFileSync(identity, "utf8")
+    .match(/^name=(.*)$/m)?.[1]
+    .trim();
+  if (!name)
+    throw new Error(".trellis/.developer has no readable developer name.");
+  return name;
+}
+
+function prepareDeveloper(cwd: string, user?: string): string | undefined {
+  if (user === undefined) return;
+  const name = user.trim();
+  if (name.toLowerCase() === "index.md")
+    throw new Error(
+      "The shared journal index uses index.md. Choose another name.",
+    );
   if (
     !name ||
     name === "." ||
@@ -291,16 +268,24 @@ function prepareDeveloper(cwd: string, name: string): string {
     (process.platform === "win32" && /[<>:"|?*]/.test(name))
   ) {
     throw new Error(
-      "Developer name must be one workspace directory name. Use -u <name> to specify it.",
+      "Choose a single workspace directory name for the journal. Use -u <name> to specify it.",
     );
   }
   const root = fs.realpathSync(cwd);
   for (const relative of [
     PATHS.DEVELOPER_FILE,
+    ".gitattributes",
+    `${PATHS.WORKSPACE}/index.md`,
     `${PATHS.WORKSPACE}/${name}/index.md`,
     `${PATHS.WORKSPACE}/${name}/journal-1.md`,
   ]) {
     assertSafeManagedPath(root, relative, { followLeaf: true });
+  }
+  const existing = localJournalName(root);
+  if (existing && existing !== name) {
+    throw new Error(
+      "This checkout already has a different journal name. Check .trellis/.developer before continuing.",
+    );
   }
   return name;
 }
@@ -320,15 +305,41 @@ function initDeveloper(cwd: string, pythonCmd: string, name: string): void {
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
-  console.log(output.trimEnd());
+  if (output.startsWith("Developer already initialized:")) {
+    console.log(
+      chalk.yellow(
+        "A journal identity is inherited from the main checkout or TRELLIS_DEVELOPER. The local identity was left unchanged.",
+      ),
+    );
+    return;
+  }
+  const workspace = path.join(cwd, PATHS.WORKSPACE, name);
+  if (
+    localJournalName(cwd) !== name ||
+    !["index.md", "journal-1.md"].every((file) =>
+      fs
+        .statSync(path.join(workspace, file), { throwIfNoEntry: false })
+        ?.isFile(),
+    )
+  ) {
+    throw new Error(
+      "Journal setup is incomplete. Check .trellis/scripts/init_developer.py and the journal files before retrying.",
+    );
+  }
+  ensureJournalFiles(cwd);
+  console.log(
+    chalk.green(
+      "✓ Journal ready. Review .trellis/workspace/ and the .gitattributes journal merge rule before sharing.",
+    ),
+  );
 }
 
 function updateManagedManifest(
   cwd: string,
+  managedTemplates: Map<string, string>,
   tools: string[],
   context: PlatformConfigureOptions = {},
 ): void {
-  const managedTemplates = collectTrellisScriptTemplates();
   for (const tool of tools) {
     const platformId = resolveCliFlag(tool);
     if (!platformId) continue;
@@ -355,8 +366,7 @@ function preparePlatforms(
   const requiredScripts = new Set<string>();
   if (configured && platforms.some((id) => !configured.has(id))) {
     // New skills and session hooks must run against their matching helpers.
-    requiredScripts.add(`${PATHS.SCRIPTS}/task_record.py`);
-    requiredScripts.add(`${PATHS.SCRIPTS}/common/knowledge_catalog.py`);
+    for (const file of AGENT_CONTEXT_FILES) requiredScripts.add(file);
   }
   const root = fs.realpathSync(cwd);
   for (const id of platforms) {
@@ -373,7 +383,6 @@ function preparePlatforms(
 async function handleReinit(
   cwd: string,
   options: InitOptions,
-  developerName: string | undefined,
   pythonCmd: string,
 ): Promise<boolean> {
   const TOOLS = getInitToolChoices();
@@ -386,13 +395,12 @@ async function handleReinit(
     (t) => options[t.key as keyof InitOptions],
   ).map((t) => t.key);
 
-  let doAddPlatforms = explicitTools.length > 0;
-  let doAddDeveloper = !!options.user;
+  let user = options.user;
   let platformsToAdd: string[] = explicitTools;
+  const noSelection = !explicitTools.length && user === undefined;
 
   if (
-    !doAddPlatforms &&
-    !doAddDeveloper &&
+    noSelection &&
     options.yes &&
     configuredPlatforms.size === 0 &&
     !fs.existsSync(path.join(cwd, MANIFEST_PATH))
@@ -400,7 +408,7 @@ async function handleReinit(
     // A project may already have knowledge files before installing any mini host.
     return false;
   }
-  if (!doAddPlatforms && !doAddDeveloper && !options.yes) {
+  if (noSelection && !options.yes) {
     console.log(
       chalk.gray(`\n   Already initialized with: ${configuredNames}\n`),
     );
@@ -414,7 +422,7 @@ async function handleReinit(
         choices: [
           { name: "Add AI platform(s)", value: "add-platform" },
           {
-            name: "Set up developer identity on this device",
+            name: "Set up a personal journal",
             value: "add-developer",
           },
           { name: "Full re-initialize", value: "full" },
@@ -425,26 +433,32 @@ async function handleReinit(
     if (action === "full") {
       return false;
     }
-    if (action === "add-platform") doAddPlatforms = true;
-    if (action === "add-developer") doAddDeveloper = true;
-  }
-
-  if (doAddPlatforms && platformsToAdd.length === 0) {
-    const unconfigured = TOOLS.filter((t) => {
-      const pid = resolveCliFlag(t.key);
-      return pid && !configuredPlatforms.has(pid);
-    });
-
-    if (unconfigured.length === 0) {
-      console.log(
-        chalk.green("✓ All available platforms are already configured."),
-      );
-    } else {
+    if (action === "add-developer") {
+      const { alias } = await inquirer.prompt<{ alias: string }>([
+        {
+          type: "input",
+          name: "alias",
+          message:
+            "Journal folder name or alias (can appear in Git, leave blank to cancel)",
+        },
+      ]);
+      user = alias.trim();
+    } else if (action === "add-platform") {
+      const unconfigured = TOOLS.filter((t) => {
+        const pid = resolveCliFlag(t.key);
+        return pid && !configuredPlatforms.has(pid);
+      });
+      if (!unconfigured.length) {
+        console.log(
+          chalk.green("✓ All available platforms are already configured."),
+        );
+        return true;
+      }
       const answers = await inquirer.prompt<{ tools: string[] }>([
         {
           type: "checkbox",
           name: "tools",
-          message: "Select platforms to add:",
+          message: "Select platforms to add (leave blank to cancel)",
           choices: unconfigured.map((t) => ({
             name: t.name,
             value: t.key,
@@ -452,6 +466,10 @@ async function handleReinit(
         },
       ]);
       platformsToAdd = answers.tools;
+    }
+    if (!user && !platformsToAdd.length) {
+      console.log(chalk.gray("No changes made."));
+      return true;
     }
   }
 
@@ -461,48 +479,44 @@ async function handleReinit(
     options,
     configuredPlatforms,
   );
-  if (doAddDeveloper) {
-    while (!developerName) {
-      developerName = await askInput("Your name: ");
-      if (!developerName) console.log(chalk.yellow("Name is required"));
-    }
-    developerName = prepareDeveloper(cwd, developerName);
+  const developerName = prepareDeveloper(cwd, user);
+  const journalOnly =
+    developerName !== undefined &&
+    !platformsToAdd.length &&
+    fs.existsSync(path.join(cwd, MANIFEST_PATH));
+
+  const scripts = await createWorkflowStructure(cwd, {
+    opencode:
+      platformsToAdd.includes("opencode") ||
+      configuredPlatforms.has("opencode"),
+    missingOnly: true,
+    journalOnly,
+    requiredScripts,
+  });
+  for (const tool of platformsToAdd) {
+    const platformId = resolveCliFlag(tool as CliFlag);
+    if (platformId) await configurePlatform(platformId, cwd, context);
   }
 
-  await createWorkflowStructure(cwd, { missingOnly: true, requiredScripts });
-  if (doAddPlatforms) {
-    for (const tool of platformsToAdd) {
-      const platformId = resolveCliFlag(tool as CliFlag);
-      if (!platformId) continue;
-      // An explicit platform flag means "refresh this host". The
-      // configurator merges managed JSON and leaves user files intact, so it
-      // is safe to repair an existing installation without a full re-init.
-      if (
-        configuredPlatforms.has(platformId) &&
-        !explicitTools.includes(tool as CliFlag)
-      ) {
-        console.log(
-          chalk.gray(
-            `  ○ ${AI_TOOLS[platformId].name} already configured, skipping`,
-          ),
-        );
-        continue;
-      }
-      console.log(chalk.blue(`📝 Configuring ${AI_TOOLS[platformId].name}...`));
-      await configurePlatform(platformId, cwd, context);
-    }
-  }
-
-  if (doAddDeveloper && developerName)
+  if (developerName) {
     initDeveloper(cwd, pythonCmd, developerName);
+    // A journal-only request must not update an existing host's instructions.
+    if (journalOnly) return true;
+  }
 
   // Keep the shared instruction block in sync on an incremental init too.
   // mergeManagedBlockFile preserves everything outside the markers.
-  updateManagedManifest(cwd, platformsToAdd, context);
-  await createRootFiles(cwd);
-  if (platformsToAdd.includes("antigravity")) printAntigravityHint();
-  if (platformsToAdd.includes("trae")) printTraeHint();
-  if (platformsToAdd.includes(AI_TOOLS.minimax.cliFlag)) printMiniMaxHint(cwd);
+  updateManagedManifest(cwd, scripts, platformsToAdd, context);
+  createRootFiles(cwd);
+  if (platformsToAdd.length) {
+    printHostHints(cwd, platformsToAdd, configuredPlatforms.size > 0);
+  } else if (!developerName) {
+    console.log(
+      chalk.green(
+        "✓ Project files checked. Check setup with mini-trellis doctor. Preview updates with mini-trellis refresh --dry-run.",
+      ),
+    );
+  }
   return true;
 }
 
@@ -532,16 +546,6 @@ function printAntigravityHint(): void {
   );
 }
 
-function printRecallHint(): void {
-  console.log(
-    chalk.gray(
-      "  Run mini-trellis doctor, then open a new session and ask for a saved rule and its source.\n" +
-        "  Organize selected history or text exports with the mini-trellis-session-insight skill.\n" +
-        '  Search project documents with mini-trellis mem recall "<query>"\n',
-    ),
-  );
-}
-
 export async function init(options: InitOptions): Promise<void> {
   const explicitVersion = parseOpenCodeVersion(options.opencodeVersion);
   if (explicitVersion && !options.opencode)
@@ -566,10 +570,6 @@ export async function init(options: InitOptions): Promise<void> {
   }
   const isFirstInit = !fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW));
 
-  const banner = figlet.textSync("mini-trellis", { font: "Standard" });
-  console.log(chalk.cyan(`\n${banner.trimEnd()}`));
-  console.log(chalk.gray("\n   Memory layer: spec, research, journal, mem\n"));
-
   let writeMode: WriteMode = "ask";
   if (options.force) {
     writeMode = "force";
@@ -579,58 +579,13 @@ export async function init(options: InitOptions): Promise<void> {
     console.log(chalk.gray("Mode: Skip existing files\n"));
   } else if (options.yes) {
     writeMode = "skip";
-    console.log(chalk.gray("Mode: Non-interactive (skip existing files)\n"));
   }
   setWriteMode(writeMode);
-
-  let developerName = options.user;
-  if (!developerName) {
-    const isGitRepo = fs.existsSync(path.join(cwd, ".git"));
-    if (isGitRepo) {
-      try {
-        developerName = execSync("git config user.name", {
-          cwd,
-          encoding: "utf-8",
-        }).trim();
-      } catch {
-        // Git not available or no user.name configured
-      }
-    }
-  }
-
-  if (developerName) {
-    console.log(chalk.blue("👤 Developer:"), chalk.gray(developerName));
-  }
 
   const { command: pythonCmd } = resolveSupportedPython();
 
   if (!isFirstInit && !options.force && !options.skipExisting) {
-    const reinitDone = await handleReinit(
-      cwd,
-      options,
-      developerName,
-      pythonCmd,
-    );
-    if (reinitDone) {
-      printRecallHint();
-      return;
-    }
-  }
-
-  if (!developerName && !options.yes) {
-    console.log(
-      chalk.gray(
-        "\nmini-trellis keeps a per-developer journal under " +
-          `${PATHS.WORKSPACE}/{name}/.\n` +
-          "Tip: Usually this is your git username (git config user.name).\n",
-      ),
-    );
-    developerName = await askInput("Your name: ");
-    while (!developerName) {
-      console.log(chalk.yellow("Name is required"));
-      developerName = await askInput("Your name: ");
-    }
-    console.log(chalk.blue("👤 Developer:"), chalk.gray(developerName));
+    if (await handleReinit(cwd, options, pythonCmd)) return;
   }
 
   const TOOLS = getInitToolChoices();
@@ -672,10 +627,10 @@ export async function init(options: InitOptions): Promise<void> {
     options,
     !isFirstInit && !options.force ? getConfiguredPlatforms(cwd) : undefined,
   );
-  if (developerName) developerName = prepareDeveloper(cwd, developerName);
+  const developerName = prepareDeveloper(cwd, options.user);
 
-  console.log(chalk.blue("📁 Creating memory skeleton..."));
-  await createWorkflowStructure(cwd, {
+  const scripts = await createWorkflowStructure(cwd, {
+    opencode: tools.includes("opencode"),
     requiredScripts,
     skipExisting: options.skipExisting,
   });
@@ -683,28 +638,41 @@ export async function init(options: InitOptions): Promise<void> {
   for (const tool of tools) {
     const platformId = resolveCliFlag(tool);
     if (platformId) {
-      console.log(chalk.blue(`📝 Configuring ${AI_TOOLS[platformId].name}...`));
       await configurePlatform(platformId, cwd, context);
     }
   }
 
-  updateManagedManifest(cwd, tools, context);
+  updateManagedManifest(cwd, scripts, tools, context);
 
-  const pythonPlatforms = getPlatformsWithPythonHooks();
-  const hasSelectedPythonPlatform = pythonPlatforms.some((id) =>
-    tools.includes(AI_TOOLS[id].cliFlag),
-  );
-  if (hasSelectedPythonPlatform) {
-    logPythonAdaptationNotice(pythonCmd);
-  }
-
-  await createRootFiles(cwd);
+  createRootFiles(cwd);
 
   if (developerName) {
     initDeveloper(cwd, pythonCmd, developerName);
   }
 
-  console.log(chalk.green("\n✓ mini-trellis initialized."));
+  printHostHints(cwd, tools, !isFirstInit && !!options.skipExisting);
+}
+
+function printHostHints(cwd: string, tools: string[], existing = false): void {
+  console.log(
+    chalk.green(
+      existing
+        ? "✓ Agent setup checked. Existing files may be older. Preview updates with mini-trellis refresh --dry-run."
+        : "✓ mini-trellis initialized. Review AGENTS.md, .trellis/ and the selected agent files before sharing.",
+    ),
+  );
+  if (tools.includes("claude"))
+    console.log(
+      chalk.gray(
+        "  Claude Code: open the project root, review the project and hook prompts, then start a new session.",
+      ),
+    );
+  if (tools.includes("codex"))
+    console.log(
+      chalk.gray(
+        "  Codex: open the project root, review project trust and the project hook in /hooks, then start a new session.",
+      ),
+    );
   if (tools.includes("antigravity")) printAntigravityHint();
   if (tools.includes("trae")) printTraeHint();
   if (tools.includes(AI_TOOLS.minimax.cliFlag)) printMiniMaxHint(cwd);
@@ -731,18 +699,25 @@ export async function init(options: InitOptions): Promise<void> {
         "  Kiro: open this workspace with CLI V3 (`kiro-cli chat --v3`) or IDE 1.x, accept workspace trust, then start a new session.",
       ),
     );
-  if (tools.includes("codex")) recordCommands.push("$mini-trellis-remember");
+  if (tools.includes("codex") || tools.includes("zcode"))
+    recordCommands.push("$mini-trellis-remember");
   if (tools.includes("zcode")) {
-    if (!tools.includes("codex")) recordCommands.push("$mini-trellis-remember");
     console.log(
       chalk.gray(
         "  ZCode: in Desktop Settings > Hooks, select this project and review/trust its hook; with a standalone CLI, use `zcode hooks trust review --workspace . --json` and grant the reviewed digest yourself. Use the workspace path shown by the host, then start a new session. Older builds may ignore project hooks; skills remain available. No user-level config or trust was changed.",
       ),
     );
   }
+  console.log(
+    chalk.gray(
+      '  Ask "How do I run the tests here? Cite the files. Leave them unchanged."',
+    ),
+  );
   if (recordCommands.length > 0) {
     console.log(
-      chalk.gray(`  Save project decisions with ${recordCommands.join(", ")}.`),
+      chalk.gray(
+        `  To save a decision, ask in your own words or use ${recordCommands.join(", ")}.`,
+      ),
     );
   }
   if (tools.includes("codebuddy"))
@@ -762,5 +737,9 @@ export async function init(options: InitOptions): Promise<void> {
       ),
     );
   }
-  printRecallHint();
+  console.log(
+    chalk.gray(
+      '  Check setup with mini-trellis doctor. Search project docs with mini-trellis mem recall "<project term>".',
+    ),
+  );
 }

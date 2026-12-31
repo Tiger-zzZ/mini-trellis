@@ -28,7 +28,7 @@ import {
   homedirGuardMessage,
   isCwdHomedir,
 } from "../utils/cwd-guard.js";
-import { collectTrellisScriptTemplates } from "../templates/extract.js";
+import { projectScriptTemplates } from "../configurators/workflow.js";
 import { PATHS } from "../constants/paths.js";
 import { agentsMdContent } from "../templates/markdown/index.js";
 import {
@@ -210,7 +210,7 @@ export function buildRefreshPlan(
       ],
     };
   }
-  const templates = collectTrellisScriptTemplates();
+  const templates = projectScriptTemplates(cwd, platforms.includes("opencode"));
   addPlatformTemplates(templates, platforms, context);
   const root = fs.realpathSync(cwd);
   for (const relative of [
@@ -363,7 +363,10 @@ export function buildRefreshPlan(
 }
 
 function applyRefresh(cwd: string, report: RefreshReport): void {
-  const templates = collectTrellisScriptTemplates();
+  const templates = projectScriptTemplates(
+    cwd,
+    report.platforms.includes("opencode"),
+  );
   addPlatformTemplates(templates, report.platforms, {
     opencodeVersion: report.opencodeVersion,
     droidHooksPath: report.items
@@ -431,25 +434,24 @@ function finishRefresh(
     console.log(chalk.bold("mini-trellis refresh\n"));
     if (report.platforms.length === 0)
       console.log(chalk.yellow("No configured platforms found."));
+    let unchanged = 0;
     for (const item of report.items) {
+      if (item.action === "unchanged") {
+        unchanged++;
+        continue;
+      }
       const symbol =
-        item.action === "unchanged"
-          ? "="
-          : item.action === "conflict"
-            ? "!"
-            : item.action === "add"
-              ? "+"
-              : item.action === "remove"
-                ? "-"
-                : "~";
-      const color =
         item.action === "conflict"
-          ? chalk.yellow
-          : item.action === "unchanged"
-            ? chalk.gray
-            : chalk.green;
-      console.log(`${color(symbol)} ${item.path} — ${item.detail}`);
+          ? chalk.yellow("!")
+          : item.action === "remove"
+            ? chalk.yellow("-")
+            : chalk.green(item.action === "add" ? "+" : "~");
+      console.log(`${symbol} ${item.path} — ${item.detail}`);
     }
+    if (unchanged)
+      console.log(
+        chalk.gray(`${unchanged} unchanged. Use --json for all paths.`),
+      );
     console.log();
     if (options.dryRun) console.log(chalk.gray("Dry run: no files changed."));
     else if (report.ok) console.log(chalk.green("Refresh complete."));

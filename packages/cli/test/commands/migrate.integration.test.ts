@@ -1026,6 +1026,8 @@ Questions to answer:
     // files are gone, the task directories are not. Nothing but the tasks tree
     // triggers the run, which is what the gate has to accept.
     removeAll(tmpDir);
+    const inbox = ".trellis/research/README.md";
+    plant(tmpDir, inbox, "# Existing project research\n");
     expect(collectTrellisResidue(tmpDir)).toEqual([]);
 
     await migrate({ yes: true });
@@ -1034,8 +1036,8 @@ Questions to answer:
     expect(exists(tmpDir, ".trellis/research/01-old/legacy/task.json")).toBe(
       true,
     );
-    // The rest of the pass still ran: seeds and the refreshed scripts are here.
-    expect(exists(tmpDir, ".trellis/research/README.md")).toBe(true);
+    // Converging leftover tasks must preserve the earlier project's own inbox.
+    expect(fs.readFileSync(path.join(tmpDir, inbox), "utf8")).toBe("# Existing project research\n");
     expect(exists(tmpDir, ".trellis/scripts/common/active_task.py")).toBe(true);
   });
 

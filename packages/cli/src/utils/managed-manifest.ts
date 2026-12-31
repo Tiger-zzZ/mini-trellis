@@ -63,15 +63,24 @@ export function updateManifestForTemplates(
   removedPaths: readonly string[] = [],
 ): MiniTrellisManifest {
   const manifest = readManifest(cwd);
+  let changed = false;
   for (const relative of removedPaths) {
+    if (!(relative in manifest.files)) continue;
+    changed = true;
     // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
     delete manifest.files[relative];
   }
   for (const [relative, content] of templates) {
     const actual = hashFile(path.join(cwd, ...relative.split("/")));
-    if (actual === hashContent(content)) manifest.files[relative] = actual;
+    if (
+      actual !== manifest.files[relative] &&
+      actual === hashContent(content)
+    ) {
+      manifest.files[relative] = actual;
+      changed = true;
+    }
   }
-  writeManifest(cwd, manifest);
+  if (changed) writeManifest(cwd, manifest);
   return manifest;
 }
 
