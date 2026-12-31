@@ -93,6 +93,7 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
     sessionId?: string,
     source = "startup",
     projectEnv?: NodeJS.ProcessEnv,
+    sessionCwd = tmpDir,
   ) {
     const file = path.join(tmpDir, `.${host}/hooks/session-start.py`);
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -137,18 +138,18 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
       encoding: "utf8",
       env: { ...env, ...projectEnv },
       input: JSON.stringify({
-        cwd: tmpDir,
+        cwd: sessionCwd,
         source,
         session_id: sessionId,
         ...(host === "cursor" ? { cursor_version: "3.28.7" } : {}),
       }),
     });
     expect(result.status, result.stderr).toBe(0);
-    const data = JSON.parse(result.stdout);
+    const data = result.stdout.trim() ? JSON.parse(result.stdout) : undefined;
     return {
       ...result,
       data,
-      text: data.hookSpecificOutput?.additionalContext ?? "",
+      text: data?.hookSpecificOutput?.additionalContext ?? "",
     };
   }
 
@@ -352,6 +353,58 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
       "";
     expect(text.length).toBeGreaterThan(0);
     assertMemoryPayload(text);
+  });
+
+  it("runs Claude's installed hook with the linked worktree's knowledge and plan", () => {
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: tmpDir });
+    git("init", "-q", "-b", "main");
+    git("-c", "user.name=Test", "-c", "user.email=test@example.com",
+      "commit", "-qm", "base", "--allow-empty", "--no-gpg-sign");
+    const feature = path.join(tmpDir, ".claude/worktrees/feature one");
+    git("worktree", "add", "-q", "-b", "feature", feature);
+    const env = { CLAUDE_PROJECT_DIR: tmpDir };
+    const catalog = (root: string, label: string) =>
+      fs.writeFileSync(path.join(root, ".trellis/index.md"),
+        `- .trellis/spec/guides/index.md — ${label}\n`);
+    catalog(tmpDir, "Main guidance");
+    expect(hook("claude", "linked", "startup", env, feature).text).toBe("");
+    expect(fs.existsSync(path.join(feature, ".trellis"))).toBe(false);
+    stampMemorySkeleton(feature);
+    catalog(feature, "Feature guidance");
+    fs.writeFileSync(path.join(feature, "plan.md"), "# Feature plan\n");
+    execFileSync("python3", [
+      ".trellis/scripts/task_record.py", "select", "--host", "claude", "--source", "plan.md",
+    ], { cwd: feature, env: { ...process.env, CLAUDE_CODE_SESSION_ID: "linked" } });
+    // Desktop loads trusted hook code from the main checkout.
+    fs.writeFileSync(path.join(feature, ".trellis/scripts/common/__init__.py"),
+      "raise RuntimeError('unexpected import from worktree')\n");
+    const subdir = path.join(feature, "src");
+    fs.mkdirSync(subdir);
+    for (const event of ["startup", "resume", "compact", "clear"]) {
+      const cwd = event === "startup" ? feature : subdir;
+      const { text } = hook("claude", "linked", event, env, cwd);
+      expect(text).toContain("Git: branch feature;");
+      expect(text).toContain("Feature guidance");
+      expect(text).not.toContain("Main guidance");
+      expect(text.includes("Selected plan: plan.md")).toBe(event !== "clear");
+    }
+    const status = ".trellis/.runtime/hooks/claude-code.json";
+    expect(fs.existsSync(path.join(feature, status))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, ".trellis/.runtime"))).toBe(false);
+    expect(hook("claude", "linked", "startup", env).text).toContain("Main guidance");
+  });
+
+  it("does not borrow Claude context across an independent project boundary", () => {
+    const other = path.join(tmpDir, "other");
+    fs.mkdirSync(other);
+    execFileSync("git", ["init", "-q"], { cwd: other });
+    const env = { CLAUDE_PROJECT_DIR: tmpDir };
+    expect(hook("claude", "outside", "startup", env, other).text).toBe("");
+    stampMemorySkeleton(other);
+    expect(hook("claude", "outside", "resume", env, other).text).toBe("");
+    for (const root of [tmpDir, other]) {
+      expect(fs.existsSync(path.join(root, ".trellis/.runtime"))).toBe(false);
+    }
   });
 
   it.each(["ZCODE_PROJECT_DIR", "CODEX_PROJECT_DIR", "CLAUDE_PROJECT_DIR"])(

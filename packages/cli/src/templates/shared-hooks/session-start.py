@@ -230,6 +230,25 @@ def _format_git_state(repo_root: Path) -> str:
     return f"Git: branch {branch}; {dirty_text}."
 
 
+def _claude_project_dir(owner: Path, cwd: object) -> Path | None:
+    """Desktop may run the main checkout's hook for a linked worktree."""
+    if cwd is None or cwd == "":
+        return owner
+    current = _workspace_dir(cwd)
+    if current is None:
+        return None
+    project = _resolve_project_dir(current)
+    if project == owner:
+        return owner
+    # A session can also cd into an unrelated project. Only switch to a
+    # checkout registered by the repository that supplied the hook.
+    listing = _run_git(owner, ["worktree", "list", "--porcelain", "-z"])
+    for field in listing.split("\0"):
+        if field.startswith("worktree ") and Path(field[len("worktree "):]) == project:
+            return project
+    return None
+
+
 # Several hosts export CLAUDE_PROJECT_DIR as a compatibility alias. Prefer
 # their own keys for both platform identification and project state.
 PROJECT_DIR_ENV = {
@@ -286,10 +305,7 @@ def _detect_platform(input_data: dict) -> str | None:
     return None
 
 
-def _resolve_context_key(trellis_dir: Path, input_data: dict, platform: str | None) -> str | None:
-    scripts_dir = trellis_dir / "scripts"
-    if str(scripts_dir) not in sys.path:
-        sys.path.insert(0, str(scripts_dir))
+def _resolve_context_key(input_data: dict, platform: str | None) -> str | None:
     from common.active_task import resolve_context_key  # type: ignore[import-not-found]
 
     return resolve_context_key(input_data, platform=platform, allow_environment_context=platform not in {"antigravity", "minimax", "trae"})
@@ -382,10 +398,6 @@ def _load_trellis_config(trellis_dir: Path, input_data: dict) -> tuple:
     Returns:
         (is_mono, packages_dict, spec_scope, task_pkg, default_pkg)
     """
-    scripts_dir = trellis_dir / "scripts"
-    if str(scripts_dir) not in sys.path:
-        sys.path.insert(0, str(scripts_dir))
-
     try:
         from common.config import get_default_package, get_packages, get_spec_scope, is_monorepo  # type: ignore[import-not-found]
         from common.active_task import resolve_active_task  # type: ignore[import-not-found]
@@ -720,6 +732,13 @@ def _main_impl():
             project_dir = Path(_normalize_windows_shell_path(hook_input.get("cwd", "."))).resolve()
         project_dir = _resolve_project_dir(project_dir)
 
+    # Keep Python helpers with the installed hook. Only the project data,
+    # selected plan and runtime state follow Claude into the worktree.
+    scripts_dir = project_dir / ".trellis" / "scripts"
+    if platform == "claude" and os.environ.get("CLAUDE_PROJECT_DIR"):
+        project_dir = _claude_project_dir(project_dir, hook_input.get("cwd"))
+        if project_dir is None:
+            return
     trellis_dir = project_dir / ".trellis"
     if not trellis_dir.is_dir() or trellis_dir.is_symlink():
         # An independent, uninitialized project must not borrow parent state
@@ -736,7 +755,9 @@ def _main_impl():
             "transcriptPath": hook_input.get("transcriptPath"),
             "hookEventName": hook_input.get("hookEventName", "SessionStart"),
         }
-    context_key = _resolve_context_key(trellis_dir, hook_input, platform)
+    if str(scripts_dir) not in sys.path:
+        sys.path.insert(0, str(scripts_dir))
+    context_key = _resolve_context_key(hook_input, platform)
     # Missing identity fails open. Compact and clear always deliver again.
     context_dir = trellis_dir / ".runtime" / "context" / (platform or "unknown")
     status_path = None
@@ -1019,7 +1040,7 @@ if __name__ == "__main__":
     except Exception as exc:
         platform = _detect_platform({})
         project_path = _LAST_PROJECT_DIR
-        if platform not in {"antigravity", "minimax"}:
+        if platform not in {"antigravity", "minimax", "claude"}:
             project = os.environ.get("CLAUDE_PROJECT_DIR") or os.environ.get("CODEX_PROJECT_DIR")
             if project:
                 project_path = Path(_normalize_windows_shell_path(project)).resolve()
