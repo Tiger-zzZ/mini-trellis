@@ -108,13 +108,48 @@ def open_plan(path: Path) -> Iterator[TextIO]:
         raise RecordError("invalid_source", "Source must be UTF-8.") from exc
 
 
-def list_plans(root: Path, offset: int = 0, limit: int = DISCOVERY_ENTRIES) -> dict[str, Any]:
+def _directory_stamp(work: Path, expected: str | None) -> str:
+    # A cheap change signal for the directory we page through, not a snapshot of plan text.
+    try:
+        info = work.stat()
+    except FileNotFoundError:
+        if expected is None:
+            raise  # A new project may have no work directory yet.
+    else:
+        stamp = f"{info.st_dev}:{info.st_ino}:{info.st_mtime_ns}"
+        if expected is None or stamp == expected:
+            return stamp
+    raise RecordError("directory_changed", "The work directory changed. Discard partial results and restart list.")
+
+
+def list_plans(root: Path, offset: int = 0, limit: int = DISCOVERY_ENTRIES,
+               *, cursor: str | None = None, query: str | None = None) -> dict[str, Any]:
     """Report original paths and first lines. Task status belongs to the plan."""
     if offset < 0:
         raise RecordError("invalid_offset", "Use a non-negative directory entry offset.")
     if not 1 <= limit <= DISCOVERY_ENTRIES:
         raise RecordError("invalid_limit", f"Use a batch size from 1 to {DISCOVERY_ENTRIES}.")
     work = checked_location(root, root / WORK, directory=True)
+    expected = None
+    if cursor is not None:
+        match = re.fullmatch(r"([0-9]{1,20}):([0-9]+:[0-9]+:-?[0-9]+)(?::([0-9a-f]+))?", cursor)
+        if not match:
+            raise RecordError("invalid_cursor", "Use next_cursor from a previous list.")
+        offset = int(match[1])
+        expected = match[2]
+        # Carry the literal filter as shell-safe UTF-8 bytes. A changed query
+        # cannot start midway through the results without hiding earlier plans.
+        try:
+            saved = bytes.fromhex(match[3]).decode("utf-8") if match[3] else None
+        except ValueError as exc:
+            raise RecordError("invalid_cursor", "Invalid query in next_cursor. Restart list.") from exc
+        if query is not None and query.strip().casefold() != saved:
+            raise RecordError("invalid_cursor", "The filter changed. Restart list without --cursor.")
+        query = saved
+    needle = query.strip().casefold() if query is not None else None
+    if needle == "" or (needle and len(needle.splitlines()) != 1):
+        raise RecordError("invalid_match", "Use a nonempty single-line name or identifier.")
+    stamp = _directory_stamp(work, expected)
     candidates: list[dict[str, Any]] = []
     issues: list[dict[str, str]] = []
     scanned = 0
@@ -138,10 +173,21 @@ def list_plans(root: Path, offset: int = 0, limit: int = DISCOVERY_ENTRIES) -> d
                 elif path.suffix.lower() != ".md":
                     continue
                 with open_plan(checked_path(root, path.as_posix())) as text:
-                    first_line = next((line.strip() for line in text if line.strip()), "")
-                row: dict[str, Any] = {"source": path.as_posix(), "first_line": first_line[:DISCOVERY_TITLE_CHARS]}
-                if len(first_line) > DISCOVERY_TITLE_CHARS:
-                    row["first_line_truncated"] = True
+                    lines = enumerate(text, 1)
+                    line_no, first_line = next(((n, line.strip()) for n, line in lines if line.strip()), (0, ""))
+                    row: dict[str, Any] = {"source": path.as_posix(), "first_line": first_line[:DISCOVERY_TITLE_CHARS]}
+                    if len(first_line) > DISCOVERY_TITLE_CHARS:
+                        row["first_line_truncated"] = True
+                    if needle:
+                        if needle in first_line.casefold():
+                            row["match_line"] = line_no
+                        elif needle not in path.as_posix().casefold():
+                            found = next((n for n, line in lines if needle in line.casefold()), None)
+                            if found is None:
+                                continue
+                            row["match_line"] = found
+                        text.seek(0)
+                        row.update(_plan_locations(text))
             except FileNotFoundError:
                 row = {"source": path.as_posix(), "status": "missing"}
             except (RecordError, OSError) as exc:
@@ -158,8 +204,10 @@ def list_plans(root: Path, offset: int = 0, limit: int = DISCOVERY_ENTRIES) -> d
                 issues.append(row)
             else:
                 candidates.append(row)
-    return {"status": "listed", "offset": offset, "scanned_entries": scanned, "truncated": truncated,
-            **({"next_offset": offset + scanned} if truncated else {}),
+    _directory_stamp(work, stamp)
+    suffix = ":" + needle.encode("utf-8").hex() if needle else ""
+    return {"status": "listed", **({"match": needle} if needle else {}), "offset": offset, "scanned_entries": scanned, "truncated": truncated,
+            **({"next_offset": offset + scanned, "next_cursor": f"{offset + scanned}:{stamp}{suffix}"} if truncated else {}),
             "candidates": sorted(candidates, key=lambda c: c["source"]),
             "issues": sorted(issues, key=lambda i: i["source"])}
 
@@ -202,44 +250,57 @@ def plan_excerpt(text: str) -> tuple[str, bool]:
     return text, False
 
 
-def _plan_locations(lines: Iterable[str]) -> dict[str, list[int]]:
+def _plan_locations(lines: Iterable[str]) -> dict[str, list[int] | int]:
     """Optional line hints, never an inference about scope or permission."""
     # Store the last nonblank line before each heading so even a late
     # section can be located without retaining the intervening body.
     headings: list[tuple[int, int, str, int]] = []
     fence = ""
     last = 0
-    hidden = False
-    for number, line in enumerate(lines, 1):
-        if hidden:
-            continue  # Finish decoding the original even after the last safe hint.
+    comment = False
+    folded = 0
+    line_count = 0
+    for line_count, line in enumerate(lines, 1):
         line = line.rstrip("\r\n")
-        marker = re.match(r"^ *(`{3,}|~{3,})(.*)", line)
-        if marker:
-            token, rest = marker.groups()
-            if not fence:
-                fence = token
-            elif token.startswith(fence) and not rest.strip():
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)", line)
+        if fence:
+            if marker and marker[1].startswith(fence) and not marker[2].strip():
                 fence = ""
-        if not fence:
-            # Do not interpret hidden headings. Already delimited sections
-            # before a folded history or comment remain useful locations.
-            if re.search(r"<!--|</?details\b", line, re.I):
-                hidden = True
+        elif marker and not comment:
+            fence = marker[1]
+        elif "<" in line or comment or folded:
+            # A comment or folded log may precede the latest visible decision.
+            for tag in re.finditer(r"<!--|-->|</?details\b[^>]*>", line, re.I):
+                if comment:
+                    if tag[0] == "-->":
+                        comment = False
+                elif tag[0] == "<!--":
+                    comment = True
+                elif tag[0].startswith("</"):
+                    folded = max(0, folded - 1)
+                elif tag[0].startswith("<"):
+                    folded += 1
+            if comment or folded:
                 continue
+        if not (fence or comment or folded):
             heading = re.match(r"^ {0,3}(#{1,2})[ \t]+(.+)", line)
             if heading:
-                headings.append((number, len(heading[1]), heading[2].strip(), last))
+                headings.append((line_count, len(heading[1]), heading[2].strip(), last))
         if line.strip():
-            last = number
+            last = line_count
+    result: dict[str, list[int] | int] = {"line_count": line_count}
     if not headings or fence:
-        return {}
+        return result
+
+    # Keep the closing sections discoverable even when the opening says "done".
+    # Only positions enter the hook. Heading text may itself contain a stale action.
+    result["section_lines"] = [row[0] for row in headings[-8:]]
 
     def span(key: str, start: int, after: int, level: int) -> dict[str, list[int]]:
         for _, depth, _, previous in headings[after:]:
             if depth <= level:
                 return {key: [start, previous]}
-        return {} if hidden else {key: [start, last]}
+        return {} if comment or folded else {key: [start, last]}
 
     # Keep the existing current_lines hint for conventional plans. For every
     # other heading style give the opening range without calling it current.
@@ -255,9 +316,11 @@ def _plan_locations(lines: Iterable[str]) -> dict[str, list[int]]:
         after = i + 1
         if after < len(headings) and next_step.fullmatch(headings[after][2]):
             after += 1
-        return span("current_lines", start, after, level)
-    first = 1 if headings[0][1] == 1 and len(headings) > 1 else 0
-    return span("opening_lines", 1, first + 1, 2)
+        result.update(span("current_lines", start, after, level))
+    else:
+        first = 1 if headings[0][1] == 1 and len(headings) > 1 else 0
+        result.update(span("opening_lines", 1, first + 1, 2))
+    return result
 
 
 def restore_plan(root: Path, host: str, session_id: str | None) -> dict[str, Any]:
@@ -324,7 +387,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="operation", required=True)
     listing = commands.add_parser("list", help="List candidate plans under .trellis/work without a session identity.")
-    listing.add_argument("--offset", type=int, default=0, help="Continue at next_offset from a previous list.")
+    page = listing.add_mutually_exclusive_group()
+    page.add_argument("--cursor", help="Continue with next_cursor and check for work directory changes.")
+    page.add_argument("--offset", type=int, default=0, help="Continue at a raw offset without a change check between pages.")
+    listing.add_argument("--match", help="Filter paths and text by a literal name or ID (case insensitive). Cursors retain this filter.")
     listing.add_argument("--limit", type=int, default=DISCOVERY_ENTRIES,
                          help=f"Read a smaller batch of directory entries (1-{DISCOVERY_ENTRIES}).")
     for name in ("select", "selected", "unselect"):
@@ -347,7 +413,7 @@ def main() -> int:
         if writing:
             change_selection(root, args.host, args.source, args.operation, receipt)
         elif args.operation == "list":
-            receipt.update(list_plans(root, args.offset, args.limit))
+            receipt.update(list_plans(root, args.offset, args.limit, cursor=args.cursor, query=args.match))
         else:
             receipt.update(restore_plan(root, args.host, os.environ.get(HOST_IDS[args.host])))
         ok = True

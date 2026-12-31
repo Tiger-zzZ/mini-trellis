@@ -390,7 +390,17 @@ function cmdRecall(argv: Argv): void {
         continuation,
       }),
     (value) => {
-      if (argv.flags.json) return JSON.stringify(value);
+      const planHint =
+        value.source === "docs" && !value.totalHits
+          ? "Document search skips .trellis/work/. Ask your agent to find a plan by name or ID."
+          : "";
+      if (argv.flags.json) {
+        if (planHint) {
+          const scoped = JSON.stringify({ ...value, scopeHint: planHint });
+          if (scoped.length + 1 <= maxChars) return scoped;
+        }
+        return JSON.stringify(value);
+      }
       const lines: string[] = [];
       if (value.incomplete)
         lines.push(`(${value.source} scan incomplete — see warnings)`);
@@ -424,7 +434,7 @@ function cmdRecall(argv: Argv): void {
               : "";
         const fault = hit.lineageFault ? `  lineage ${hit.lineageFault}` : "";
         lines.push(
-          `\n[${hit.sourceKind}] ${where}${hit.section ? `  § ${hit.section}` : ""}  ${hit.strength}${lineage}${fault}`,
+          `\n[${hit.sourceKind}] ${where}${hit.section ? `  § ${hit.section}` : ""}  ${hit.strength} text match${lineage}${fault}`,
         );
         if (hit.relatedTo) lines.push(`  links to ${hit.relatedTo}`);
         if (hit.omittedTerms)
@@ -443,11 +453,16 @@ function cmdRecall(argv: Argv): void {
         `\n${value.hits.length} hit(s)${value.totalHits > value.hits.length ? ` of ${value.totalHits}` : ""}`,
       );
       const output = lines.join("\n");
-      const hint =
-        "\nTry a project term, identifier, or wording used in the source.";
-      return !value.totalHits && output.length + hint.length + 1 <= maxChars
-        ? output + hint
-        : output;
+      if (value.totalHits) return output;
+      let result = output;
+      for (const hint of [
+        "Try a project term, identifier, or wording used in the source.",
+        planHint,
+      ]) {
+        if (hint && result.length + hint.length + 2 <= maxChars)
+          result += "\n" + hint;
+      }
+      return result;
     },
   );
 }
@@ -702,6 +717,8 @@ function cmdHelp(): void {
 
 commands:
   recall <query>                find project documents (default 3 hits)
+                                Match strength measures relevance. Check current rules in the original.
+                                For .trellis/work/ plans, ask your agent to find the task by name or ID.
   read <ref...>                 expand refs copied from recall (one batch budget)
   list                          list sessions (default if no command)
   search <keyword>              find sessions whose contents match keyword

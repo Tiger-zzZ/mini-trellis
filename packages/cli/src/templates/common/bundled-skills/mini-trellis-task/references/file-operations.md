@@ -1,12 +1,8 @@
-# Finding and selecting a plan
+# Lookup and session tracking
 
-{{FIND_PLANS}}
+`list` scans at most 100 directory entries per page, including skipped files. A missing work directory (`not_found`) is normal for a new goal. It excludes plans elsewhere, such as `docs/`. Open those by path. A filtered match can include `match_line`, `section_lines` (up to eight closing top-level headings) and `line_count`. Line numbers start at 1. Read the actual source before deciding scope. If output is clipped, rerun that page with `--limit 10`. A cursor keeps its filter. On `directory_changed` discard partial results and restart once. Older helpers use `--offset <next_offset>`. Report unresolved gaps.
 
-Listing works without a session identity. Check `issues` even on the last page. A missing work directory returns `not_found`. The default scope excludes arbitrary docs and archives.
-
-## Session selection
-
-Select a project-relative Markdown plan when the user chooses to track it. Run the installed helper from the project root. The host supplies the session identity. The association belongs to this checkout and contains only the original path.
+When the user selects a plan for tracking, use the host's own session identity in this checkout. From the root, choose the relevant operation. In Claude Code use `--host claude`.
 
 ```sh
 python3 .trellis/scripts/task_record.py select --host codex --source docs/plans/payment.md
@@ -14,8 +10,6 @@ python3 .trellis/scripts/task_record.py selected --host codex
 python3 .trellis/scripts/task_record.py unselect --host codex --source docs/plans/payment.md
 ```
 
-Use `--host claude` in Claude Code. Read the complete JSON from `selected`. It checks the original and returns its path. Use `current_lines` for a conventional heading or `opening_lines` for the start of another layout. Both are optional navigation hints with inclusive, one-based line numbers. Recheck locations after edits.
+Only a complete short plan can be previewed. For `excerpt_omitted`, follow the optional `current_lines` or `opening_lines` range and check other sections. Locations can change after edits.
 
-Only a complete short plan can appear as a preview. On `excerpt_omitted`, use native tools to open the original. Follow requests, decisions, conditions and evidence beyond any suggested lines. Very large files get a location check without full content or encoding validation.
-
-On `unbound` use the current request to identify the target. On `unavailable` use an explicit path. On `missing`, `invalid_source` or `read_failed`, report the selected path if available and resolve the original before continuing. Keep the binding. Match the selected path when clearing a binding. Read-only checks do not create a selection.
+On `unbound` or `unavailable`, use the original path. For `missing`, `invalid_source` or `read_failed`, report the selected path if available, resolve the source and keep the binding. A status check never binds or clears a plan.

@@ -9,7 +9,7 @@ Use `mini-trellis mem` to find the project documents or original discussion need
 
 ## What it is
 
-Open the relevant entry in `.trellis/index.md` when the current context needs project knowledge. By default `mem recall` searches project Markdown locally. Use `--source history` for original wording, rejected alternatives or an undocumented discussion, and `--source all` when both documents and dialogue matter. It reads native conversation logs from Claude Code, Codex, OpenCode V1, Pi, Factory Droid, and Antigravity. For OpenCode V2, CodeBuddy, Cursor, DeepSeek Harness, MiniMax Code, ZCode, Kiro, and OMP, use `mini-trellis mem recall` to find saved project knowledge. To review a specific conversation from one of these hosts, read a Markdown or plain-text export supplied by the user.
+Reuse current evidence. When needed, open the relevant README, docs, spec or optional `.trellis/index.md` entry. A strong match can be an obsolete proposal. Verify scope, corrections and current implementation. For tasks under `.trellis/work/`, use mini-trellis-task. By default `mem recall` searches project Markdown locally. Use `--source history` for original wording, rejected alternatives or an undocumented discussion, and `--source all` when both documents and dialogue matter. It reads native conversation logs from Claude Code, Codex, OpenCode V1, Pi, Factory Droid, and Antigravity. For OpenCode V2, CodeBuddy, Cursor, DeepSeek Harness, MiniMax Code, ZCode, Kiro, and OMP, use `mini-trellis mem recall` to find saved project knowledge. To review a specific conversation from one of these hosts, read a Markdown or plain-text export supplied by the user.
 
 ```bash
 mini-trellis mem recall "<topic or path>"
@@ -33,7 +33,7 @@ Full flags: `mini-trellis mem help`.
 
 ## Choose the next step
 
-Match the business object, version and conditions. Follow a module index to the owning rule. A strong match can be a proposal. `relatedTo` identifies a citation to check. Look for `supersededBy` to find a declared replacement.
+Match the business object, version and conditions. Follow a module index to the owning rule. `relatedTo` identifies a citation to check. Look for `supersededBy` to find a declared replacement.
 
 - If results are absent or share only generic words, try one rewrite using a project term, identifier or path from the material.
 - If the results are on topic but you need another source, repeat the same query with `--continue "<next>"` from recall.
