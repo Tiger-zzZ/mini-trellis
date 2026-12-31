@@ -10,7 +10,7 @@ Use the [mini-trellis 0.5 CLI](install.md), Git and Python 3.9 or newer in a mac
 
 ```bash
 mkdir meter-q7-lab && cd meter-q7-lab && git init -q &&
-mini-trellis init -u meter-demo --codex -y &&
+mini-trellis init --codex -y &&
 mini-trellis doctor
 ```
 
@@ -51,7 +51,7 @@ Open a new session in this project and review your host’s integration prompts.
 
 > Find the METER-Q7 metering handoff. Report progress only. Give me the original path, what passed and what is left.
 
-Look for A passed and B open. Check that `total.txt` does not exist yet. Task can [continue across batches](commands.md#finding-plans-with-the-installed-helper) and check the actual text. With an existing plan, go straight to Task.
+Look for A passed and B open. Check that `total.txt` does not exist yet. A match can appear late in a plan or only as a reference in an unrelated one. Task can [search by ID across batches](commands.md#finding-plans-with-the-installed-helper) and check the original. To approve just the local total, say the following.
 
 > Continue that plan. Keep the verified readings, finish only the local total, verify it and record the numeric result and evidence in the original plan.
 

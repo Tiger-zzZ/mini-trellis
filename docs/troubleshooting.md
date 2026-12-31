@@ -14,18 +14,23 @@ mini-trellis platforms --json
 | --- | --- |
 | `legacy-trellis` | Review `mini-trellis migrate --dry-run` and the [migration guide](migration.md). |
 | `legacy-task-links` | Some links still point to the old task files. Preview with `mini-trellis migrate --dry-run`, then [repair the links](migration.md#repair). |
-| `memory-layer` | Check `.trellis/` and its scripts; initialize the intended project. |
+| `project-root` | Start the agent in the directory shown. A relative hook command can fail from a subdirectory before it produces a new record. Avoid initializing again there. |
+| `memory-layer` | Check the project root and its local `.trellis/`. If it is a symbolic link, verify the worktree first. The startup hook skips linked directories. Initialize only if setup is missing. |
 | `instructions` | If `AGENTS.md` has no managed block, run `init` to add it. If a marker is missing, duplicated or out of order, back up the file and [repair the boundaries](upgrade.md) first. |
 | No configured platform | Run init with the agent flag you use. |
-| `<host>-runtime: unknown` | Start a new agent session after reviewing required trust prompts. The status means no runtime result has been observed yet. |
+| `<host>-runtime: unknown` | A record may be missing, unreadable, for a different host or older than a startup file. Check the reported file and time. Review host trust, start a new session at the project root and check again. |
 | `<host>-runtime: warn` | Read the reported error and inspect the indicated script or configuration. |
+| `task-search` | The installed helper may predate `list --match`. Use `list` and check the original plans. Run `mini-trellis refresh --dry-run` to preview an update. |
+| `knowledge-catalog` | Open the project index or relevant files directly. Preview the missing script with `mini-trellis refresh --dry-run`. |
 | `task-compatibility` | The project still uses an older `task_record.py`. On Python 3.15 you may see a `PureWindowsPath.is_reserved` error. After updating the CLI, run `mini-trellis refresh --dry-run` in each checkout, review the paths, run `mini-trellis refresh` and repeat `mini-trellis doctor`. |
 | `codex-config` / `claude-code-config` / `pi-config` | Fix invalid JSON or the reported setting first. If a registration is missing, preview a refresh. Review host trust again after changes. |
 | `cursor-config` | Correct invalid JSON/hook structure, or restore the missing sessionStart registration with init. |
 | `kiro-config` | Check `.kiro/hooks/mini-trellis.json` and its SessionStart registration; preview updates with `mini-trellis refresh --kiro --dry-run`. |
 | `zcode-config` / `zcode-trust` | Check project hook registration and review trust in ZCode's hook panel or CLI. |
 
-`doctor --json` exposes the same checks for scripts. After setup passes, ask the agent to recall a distinctive saved rule in a new session. Configuration success and retrieving the expected note are separate checks.
+In `doctor --json`, `okScope: "setup"` means `ok` covers blocking setup issues. `hookExecution` reports the last available evidence for each detected hook. `modelUse: "unverified"` means you still need to check the answer. Even with an `ok` result, check that its timestamp matches the session you just started. The check does not read host trust settings. Editing unrelated settings in the same file can also prompt a recheck. A `deduped` run can emit zero characters because the context was unchanged. If the startup message says `Git: unavailable` or `changes unknown`, check `git status` in that worktree before relying on the result.
+
+Ask the agent to find a distinctive project rule, cite its source and state when it applies. You can also ask it to read the files directly when the hook did not run.
 
 ## A saved note is missing from recall
 

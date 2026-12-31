@@ -30,7 +30,7 @@ mkdir docs
 接入日常使用的工具。想在第三篇体验 Codex 与 Claude Code 之间的交接，可以一起初始化。随后新开 Agent 会话，按宿主提示信任项目集成。
 
 ```bash
-mini-trellis init -u guide-author --codex --claude
+mini-trellis init --codex --claude
 mini-trellis doctor
 ```
 
@@ -38,7 +38,7 @@ mini-trellis doctor
 
 把下面这段发给 Agent。在 Codex 里也可以直接点名 `$mini-trellis-remember`。
 
-> 使用 mini-trellis-remember 更新 docs/maintenance-workflow.md 里的发布约定。我们定了，指南在主仓 docs/ 改，英文原稿和 _CN.md 中文稿一起交。官网生成页用 source_path 指向原稿。写清原因，方便后来的人知道直接改网页会被下一次同步覆盖。
+> 更新 docs/maintenance-workflow.md 里的发布约定。我们定了，指南在主仓 docs/ 改，英文原稿和 _CN.md 中文稿一起交。官网生成页用 source_path 指向原稿。写清原因，方便后来的人知道直接改网页会被下一次同步覆盖。
 
 打开它改的那一段。你应该能只凭这段话回答三个问题：改哪个文件，要一起交哪一个，怎么核对网页来自哪份原稿。以后如果改了约定，继续在这一处修订。
 

@@ -21,26 +21,34 @@ To try retrieval before setting up an agent, [change a decision and repeat the s
 
 ## Set up the project
 
-Choose your agent and replace `your-name` with one directory name for your journal. Quote names with spaces, for example `-u "Alex Lee"`. Leave out `-u` to use your Git name when available.
+Choose the agent you use at the project root. This example uses Claude Code.
 
 ```bash
-mini-trellis init -u your-name --claude
+mini-trellis init --claude
 mini-trellis doctor
 ```
 
-You can combine flags:
+Review the project and hook prompts, then open a new session. Ask “How do I run the tests here? Cite the files. Leave them unchanged.” Check the answer against the project scripts. You can also [search the project documents directly](first-run.md).
+
+You can combine flags.
 
 ```bash
-mini-trellis init -u your-name --claude --codex
+mini-trellis init --claude --codex
 ```
 
 Agent flags include `--claude`, `--codex`, `--cursor`, `--trae`, `--opencode`, `--pi`, `--omp`, `--kiro`, `--dsh`, `--mcode`, `--codebuddy`, `--zcode`, `--antigravity`, and `--droid`. See [Agent setup](agents.md) for trust prompts and platform differences.
 
-Initialization creates `.trellis/`, the managed instruction block, and the selected agent's integration files. If the project already contains plans or knowledge under `.trellis/`, incremental setup fills in the missing scripts and starter files and keeps the existing material. Use `refresh --dry-run` to inspect changes to installed assets. A developer journal lives under `.trellis/workspace/<name>/`. Initialization writes files; review and commit the changes with your usual Git workflow.
+Initialization adds `.trellis/`, a managed block in `AGENTS.md` and files for the selected agent. Incremental setup fills in missing scripts and settings while keeping existing plans and project knowledge. Review the Git changes before sharing. Use `mini-trellis refresh --dry-run` to preview updates in an existing project.
+
+A fresh setup leaves `.trellis/spec/` and `.trellis/research/` empty. Add the first rule or finding when you have one. Use the project README, docs and source code in the meantime. Existing guides remain in place.
+
+You can search, maintain rules and make plans without a personal journal. Setup does not create a journal from your Git name. To start a journal, run `mini-trellis init -u "Alex Lee"` with a name or alias you can share. Pick one directory name without path separators. The shared index reserves `index.md`. Review `.trellis/workspace/<name>/` and the journal merge rule in `.gitattributes` before sharing. An existing journal keeps its name.
+
+In an initialized project you can also run `mini-trellis init` and choose **Set up a personal journal**. Leave the name blank to cancel. Leaving the list of additional platforms empty also exits without changing the project.
 
 ## Save one useful decision
 
-The example above selected Claude Code. Open a new Claude Code session and give it a decision your team has confirmed.
+The example above selected Claude Code. Start a new Claude Code session at the project root and give it a decision your team has confirmed.
 
 ```text
 /mini-trellis:remember Every callback carries an idempotency key.

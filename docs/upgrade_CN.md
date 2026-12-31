@@ -40,6 +40,8 @@ mini-trellis doctor
 
 `refresh --dry-run` 预览更新。需要确认覆盖时，`--json` 或非交互运行会列出相关文件并返回退出码 1；在终端运行 `mini-trellis refresh` 即可确认并完成这些更新。没有内容冲突的更新直接完成。
 
+重复执行 `init -y` 可能保留旧技能和脚本。用 `refresh` 更新。文本结果只显示未变化文件的数量，用 `refresh --dry-run --json` 查看完整清单。新安装会在接入 OpenCode 时添加包上下文脚本，已安装过这些脚本的项目仍可修复。已有日志和项目指南保留。
+
 迁移也沿用初始化时的 Python 启动命令。遇到旧 Hook 中重复的路径或参数，刷新时提供原来的 `TRELLIS_PYTHON_CMD` 可修复。未指定时，CLI 自动查找可用的 Python 3.9 或更新版本。用 `mini-trellis platforms --json` 查看默认刷新会更新哪些集成。卸载后，共享配置中的其他设置仍可保留。
 
 `refresh` 只会移除内容仍与项目托管清单一致的废弃任务模块。如果这类文件出现冲突，请检查文件，将需要保留的内容移到 `.trellis/scripts/` 之外再重试。确认覆盖模板也不会删除这些冲突文件。

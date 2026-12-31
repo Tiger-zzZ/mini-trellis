@@ -14,18 +14,23 @@ mini-trellis platforms --json
 | --- | --- |
 | `legacy-trellis` | 检查 `mini-trellis migrate --dry-run`，按[迁移指南](migration_CN.md)处理。 |
 | `legacy-task-links` | 已归档的任务仍有链接指向旧位置。用 `mini-trellis migrate --dry-run` 预览，再按[已迁项目检查](migration_CN.md#repair)修复。 |
-| `memory-layer` | 检查 `.trellis/` 及其中脚本，在目标项目执行初始化。 |
+| `project-root` | 在提示的根目录启动 Agent。从子目录调用相对路径的 Hook 时，可能在写入记录前就失败。请勿在子目录重复初始化。 |
+| `memory-layer` | 检查项目根目录和本地 `.trellis/`。若它是软链接，先确认目标工作树，启动 Hook 会跳过这类链接。缺少安装时再初始化。 |
 | `instructions` | 若 `AGENTS.md` 没有管理块，用 `init` 添加。若标记缺失、重复或顺序错误，先备份文件，再按[升级指南](upgrade_CN.md)手动修复边界。 |
 | 未配置平台 | 用实际使用的 Agent 参数运行 init。 |
-| `<host>-runtime: unknown` | 完成必要的信任设置后开启新会话。该状态表示尚未观察到运行结果。 |
+| `<host>-runtime: unknown` | 记录缺失、不可读、宿主不符，或启动文件比记录更新。查看提示中的文件和时间，检查宿主的信任提示，从根目录开启新会话后再查。 |
 | `<host>-runtime: warn` | 阅读具体错误，检查提示中的脚本或配置。 |
+| `task-search` | 项目脚本可能还不支持 `list --match`。先用 `list` 查找并核对原件。用 `mini-trellis refresh --dry-run` 预览更新。 |
+| `knowledge-catalog` | 直接读项目索引或相关文件。用 `mini-trellis refresh --dry-run` 预览缺失脚本的修复。 |
 | `task-compatibility` | 项目仍在用旧的 `task_record.py`。Python 3.15 下可能出现 `PureWindowsPath.is_reserved` 报错。升级 CLI 后，在每个项目运行 `mini-trellis refresh --dry-run`，检查后执行 `mini-trellis refresh`，再运行 `mini-trellis doctor`。 |
 | `codex-config` / `claude-code-config` / `pi-config` | 先修正提示的 JSON 格式或配置项。若缺少注册，用 `refresh --dry-run` 预览修复。更新后复查宿主信任。 |
 | `cursor-config` | 修正 JSON/Hook 结构，或通过 init 补回缺失的 sessionStart 注册。 |
 | `kiro-config` | 检查 `.kiro/hooks/mini-trellis.json` 与 SessionStart 注册，用 `mini-trellis refresh --kiro --dry-run` 预览更新。 |
 | `zcode-config` / `zcode-trust` | 检查项目 Hook 注册，在 ZCode 钩子面板或 CLI 中审查信任。 |
 
-`doctor --json` 提供相同检查的机器可读结果。配置通过后，新开会话让 Agent 找回一条有辨识度的规则，继续核对实际返回的笔记。
+`doctor --json` 中的 `okScope: "setup"` 表示 `ok` 只检查安装是否有阻塞。`hookExecution` 列出各已识别 Hook 的执行证据，`modelUse: "unverified"` 表示仍需从回答中验证模型是否采用了规则。即使显示 `ok`，也要核对时间是否对应刚开启的会话。该检查不读取宿主的信任设置。配置文件仅修改了其他字段也可能触发重新核对。`deduped` 表示相同上下文已跳过，输出可为零。启动信息中的 `Git: unavailable` 或 `changes unknown` 表示无法确认状态，有需要时在该工作树核对 `git status`。
+
+验证时，让 Agent 找到一条项目特有的规则，给出原文件和适用条件。即使 Hook 没有运行，仍可直接查项目文档。
 
 ## 已保存的笔记没有出现在结果里
 

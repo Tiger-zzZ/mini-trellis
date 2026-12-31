@@ -58,7 +58,7 @@ Review the Git changes and agent settings, then run the installation check.
 mini-trellis doctor
 ```
 
-Check the `instructions` line. If it says `AGENTS.md is missing the managed mini-trellis block`, the project still needs instructions for your agent. **After migration**, run the setup command for that agent. For Codex, run `mini-trellis init -u Alex --codex` with your name, then repeat `mini-trellis doctor`. Skip this step if the instructions check passed.
+Check the `instructions` line. If it says `AGENTS.md is missing the managed mini-trellis block`, the project still needs instructions for your agent. **After migration**, run the setup command for that agent. For Codex, run `mini-trellis init --codex`, then repeat `mini-trellis doctor`. Skip this step if the instructions check passed.
 
 Review the new hooks for [your agent](agents.md) and open a fresh session in the same project. For example, in Codex review and approve the project hook in `/hooks`.
 

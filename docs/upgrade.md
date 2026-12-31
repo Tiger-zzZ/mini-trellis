@@ -40,6 +40,8 @@ If a marker error interrupts `upgrade`, check `mini-trellis --version` after the
 
 `refresh --dry-run` previews the changes. For replacements requiring confirmation, `--json` and non-interactive runs report the affected files and return exit code 1; run `mini-trellis refresh` in a terminal to confirm and complete those replacements. Updates without content conflicts complete directly.
 
+Repeating `init -y` can keep older skills and scripts. Use `refresh` to update them. The text report groups unchanged paths by count. Use `refresh --dry-run --json` for the full list. New installs add the package context scripts with OpenCode. Previously installed copies remain eligible for repair. Refresh preserves existing journals and project guides.
+
 Use the same Python launcher for migration. If older hooks repeat a path or argument, refresh with the original `TRELLIS_PYTHON_CMD` to repair them. Without an override, the CLI looks for an available Python 3.9+ launcher. Run `mini-trellis platforms --json` to check which integrations a plain refresh will update. A settings file shared with other tools can remain after uninstall.
 
 `refresh` removes a retired task module only if its contents match the project manifest. If it reports a conflict for a retired module, review the file, move it outside `.trellis/scripts/` and retry. The template overwrite prompt cannot authorize removal.

@@ -51,15 +51,15 @@ mini-trellis 把决定、理由和验收依据写进仓库。下次改动触及�
 
 准备好 Git、Node.js 18.17+ 和 Python 3.9+。已在用 Trellis 的项目请先看[迁移指南](https://mini-trellis.github.io/zh/migration/)。
 
-以 Codex 为例，在 Git 仓库根目录运行以下命令，把 `your-name` 换成你的名字。
+以 Codex 为例，在 Git 仓库根目录运行以下命令。
 
 ```bash
 npm install -g mini-trellis
-mini-trellis init -u your-name --codex
+mini-trellis init --codex
 mini-trellis doctor
 ```
 
-首次运行 `doctor` 时，可能还没有 Hook 执行记录。请在 Codex 中确认项目信任，在 `/hooks` 中审查并批准[项目 Hook](https://mini-trellis.github.io/zh/agents/#codex)，再开一个新会话。
+首次运行 `doctor` 时，可能还没有 Hook 执行记录。请在 Codex 中确认项目信任，在 `/hooks` 中审查并批准[项目 Hook](https://mini-trellis.github.io/zh/agents/#codex)，再开一个新会话。可以先问「这个项目怎样跑测试？请引用文件，只查不改。」
 
 **[0.5.3 发布说明](https://github.com/Tiger-zzZ/mini-trellis/releases/tag/v0.5.3)**　已经在用 RC？在项目根目录运行 `mini-trellis upgrade --tag latest` 切回正式版。
 
