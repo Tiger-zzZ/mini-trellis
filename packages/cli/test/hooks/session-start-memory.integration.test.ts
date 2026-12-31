@@ -145,6 +145,7 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
       }),
     });
     expect(result.status, result.stderr).toBe(0);
+    if (host === "kiro") return { ...result, data: undefined, text: result.stdout };
     const data = result.stdout.trim() ? JSON.parse(result.stdout) : undefined;
     return {
       ...result,
@@ -162,6 +163,40 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
 
   afterEach(() => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it("reports only successful Git checks as clean or detached across hosts", () => {
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: tmpDir });
+    const check = (expected: string) => {
+      for (const text of [
+        hook("codex", "git-check", "resume").text,
+        buildSessionContext({ directory: tmpDir }),
+      ]) {
+        expect(text).toContain(expected);
+      }
+    };
+    check("Git: unavailable.");
+    git("init", "-q", "-b", "main");
+    check("Git: branch main; dirty");
+    fs.writeFileSync(path.join(tmpDir, ".gitignore"), ".trellis/\n.codex/\n");
+    git("add", "-A");
+    git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "clean");
+    check("Git: branch main; clean.");
+    git("checkout", "--detach", "-q");
+    check("Git: branch (detached); clean.");
+    git("checkout", "main", "-q");
+    fs.writeFileSync(path.join(tmpDir, ".git/index"), "invalid index");
+    check("Git: branch main; changes unknown.");
+  });
+
+  it("omits journal hints when no developer is configured", () => {
+    for (const text of [
+      hook("codex", "no-journal").text,
+      buildSessionContext({ directory: tmpDir }),
+    ]) {
+      expect(text).toContain("Git:");
+      expect(text).not.toMatch(/^(Developer|Journal):/m);
+    }
   });
 
   it.each(["claude", "codex", "codebuddy", "zcode"])(
@@ -446,6 +481,67 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
     expect(fs.existsSync(path.join(other, ".trellis/.runtime"))).toBe(false);
   });
 
+  it.each(["claude", "codex"])("keeps %s inside its checkout when launched from another host", (host) => {
+    const outer = path.join(tmpDir, "outer");
+    stampMemorySkeleton(outer);
+    fs.writeFileSync(path.join(outer, ".trellis/.developer"), "name=outer\n");
+    fs.writeFileSync(path.join(tmpDir, ".trellis/.developer"), "name=active\n");
+    const shell = path.join(outer, "session.env");
+    const inherited = {
+      ZCODE_PROJECT_DIR: outer,
+      CODEX_PROJECT_DIR: outer,
+      CLAUDE_PROJECT_DIR: host === "claude" ? tmpDir : outer,
+      TRELLIS_CONTEXT_ID: "parent",
+      TRAE_PROJECT_DIR: outer,
+      TRAE_ENV_FILE: shell,
+      ...(host === "codex" ? { CLAUDE_ENV_FILE: shell } : {}),
+    };
+    for (const id of ["first", "second"]) {
+      const answer = hook(host, id, "startup", inherited);
+      expect(answer.text).toContain("Developer: active");
+      expect(answer.text).not.toContain("Developer: outer");
+    }
+    expect(hook(host, "second", "startup", inherited).data).toEqual({});
+    expect(fs.existsSync(shell)).toBe(false);
+    expect(fs.existsSync(path.join(outer, ".trellis/.runtime"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpDir, ".trellis/.runtime/hooks",
+      host === "claude" ? "claude-code.json" : "codex.json"))).toBe(true);
+  });
+
+  it.each(["cursor", "trae", "factory", "codebuddy", "kiro", "zcode"])(
+    "keeps %s hook data and writes local even with a stale native project directory",
+    (host) => {
+      const other = path.join(tmpDir, "other");
+      stampMemorySkeleton(other);
+      fs.writeFileSync(path.join(tmpDir, ".trellis/.developer"), "name=inner\n");
+      const shell = path.join(other, "shell.env");
+      const env = { [host.toUpperCase() + "_PROJECT_DIR"]: other, TRAE_ENV_FILE: shell };
+      expect(hook(host, "nested", "startup", env).text).toContain("Developer: inner");
+      expect(hook(host, "foreign", "startup", env, other).text).toBe("");
+      expect(fs.existsSync(shell)).toBe(false);
+      expect(fs.existsSync(path.join(other, ".trellis/.runtime"))).toBe(false);
+    },
+  );
+
+  it("honors global and native opt-outs without leaking a parent's non-interactive flag", () => {
+    const parent = { CLAUDE_NON_INTERACTIVE: "1" };
+    expect(hook("claude", "off", "startup", parent).text).toBe("");
+    expect(hook("codex", "off", "startup", { TRELLIS_HOOKS: "0" }).text).toBe("");
+    expect(hook("codex", "off", "startup", { TRELLIS_DISABLE_HOOKS: "1" }).text).toBe("");
+    expect(fs.existsSync(path.join(tmpDir, ".trellis/.runtime"))).toBe(false);
+    expect(hook("codex", "local", "startup", parent).text).toContain("Git:");
+  });
+
+  it("rejects a foreign Codex cwd and accepts a subdirectory within this checkout", () => {
+    const other = path.join(tmpDir, "other");
+    stampMemorySkeleton(other);
+    const src = path.join(tmpDir, "src");
+    fs.mkdirSync(src);
+    expect(hook("codex", "foreign", "startup", {}, other).text).toBe("");
+    expect(fs.existsSync(path.join(other, ".trellis/.runtime"))).toBe(false);
+    expect(hook("codex", "child", "startup", {}, src).text).toContain("Git:");
+  });
+
   it("uses Codex's nested output contract without a duplicate compatibility field", () => {
     // Use a neutral script path so the CODEX_PROJECT_DIR environment variable,
     // rather than the install directory name, proves platform detection.
@@ -533,22 +629,75 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
   it("renders complete catalog lines within budget, counts missing targets and excludes navigation from the body", () => {
     const index = path.join(tmpDir, ".trellis/index.md");
     const first = "- .trellis/research/hot-topic.md — when changing the hot path";
-    const next = "- .trellis/spec/guides/index.md — " + "目录".repeat(70);
+    const entries = Array.from({ length: 15 }, (_, i) =>
+      "- .trellis/spec/guides/index.md — " + "目录".repeat(70) + i);
     const missing = "- docs/vanished.md — old location";
-    fs.writeFileSync(index, [first, ...Array<string>(15).fill(next), missing].join("\n"));
+    fs.writeFileSync(index, [first, ...entries, missing].join("\n"));
     const text = hook("codex", "catalog").text;
     const start = text.indexOf(first);
     const catalog = text.slice(start, text.indexOf("\n</current-state>", start));
     expect(start).toBeGreaterThan(0);
     expect([...catalog].length).toBeLessThanOrEqual(1200);
     expect(catalog).not.toContain("vanished.md");
-    expect(catalog.split("\n").slice(1, -2).every((line: string) => line === next)).toBe(true);
+    const shown = catalog.split("\n").slice(1, -2);
+    expect(shown).toEqual(entries.slice(0, shown.length));
     expect(catalog).toContain("Skipped 1 invalid catalog entry.");
     expect(catalog).toContain(".trellis/index.md (lines 17)");
     expect(catalog).toContain("More entries: open .trellis/index.md");
     expect(hook("codex", "catalog").data).toEqual({});
     fs.writeFileSync(index, first);
     expect(hook("codex", "catalog").text).toContain(first);
+  });
+
+  it("keeps examples, comments and repeated rows out of the live catalog", () => {
+    const example = "- .trellis/research/hot-topic.md — outdated guidance";
+    const active = "- .trellis/spec/guides/index.md — receipt rules";
+    fs.writeFileSync(path.join(tmpDir, ".trellis/index.md"), [
+      "~~~~md", example, "~~~", example, "~~~~", "<!--", example, "-->",
+      "    " + example, active, active, "* docs/gone.md — missing",
+      "- .trellis/spec/guides/index.md — another relevant topic",
+    ].join("\r\n"));
+    const text = hook("codex", "sample").text;
+    expect(text).not.toContain("outdated guidance");
+    expect(text.split(active)).toHaveLength(2);
+    expect(text).toContain("another relevant topic");
+    expect(text).toContain("Skipped 1 invalid catalog entry. See .trellis/index.md (lines 12)");
+  });
+
+  it("supplements a partial catalog with missing module indexes and uses a project README on first use", () => {
+    const module = ".trellis/spec/payments/index.md";
+    fs.mkdirSync(path.join(tmpDir, ".trellis/spec/payments"), { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, module), "# Rules\n");
+    fs.writeFileSync(path.join(tmpDir, "README.md"), "# Project\nBody stays in the project");
+    const initial = hook("codex", "first-use").text;
+    expect(initial).toContain("- README.md");
+    expect(initial).not.toContain("Body stays");
+    const index = path.join(tmpDir, ".trellis/index.md");
+    fs.writeFileSync(index, "- .trellis/research/hot-topic.md — investigation <!-- stale -->\n");
+    for (const text of [hook("codex", "partial").text, buildSessionContext({ directory: tmpDir })]) {
+      expect(text).toContain("— investigation\n- " + module);
+      expect(text).not.toContain("stale");
+      expect(text).not.toContain("README.md");
+    }
+    fs.appendFileSync(index, "- " + module + " — receipts\n");
+    expect(hook("codex", "partial").text.split(module)).toHaveLength(2);
+  });
+
+  it("keeps a short project entry visible after an oversized catalog row on both renderers", () => {
+    const entry = "- .trellis/research/hot-topic.md — check the retry policy";
+    const oversized = "- .trellis/spec/guides/index.md — " + "x".repeat(1300);
+    const module = path.join(tmpDir, ".trellis/spec/billing");
+    fs.mkdirSync(module, { recursive: true });
+    fs.writeFileSync(path.join(module, "index.md"), "# Billing\n");
+    fs.writeFileSync(path.join(tmpDir, ".trellis/index.md"), [oversized, entry].join("\n"));
+    for (const text of [
+      hook("codex", "oversized-first").text,
+      buildSessionContext({ directory: tmpDir }),
+    ]) {
+      expect(text).toContain(entry);
+      expect(text).toContain("More entries: open .trellis/index.md or .trellis/spec/");
+      expect(text).not.toContain("x".repeat(100));
+    }
   });
 
   it("renders hand-written bullets and links to project or child project documentation", () => {
@@ -622,7 +771,7 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
       expect(text).toContain("</migration-warning>");
       expect(text).toContain("mini-trellis mem recall");
       expect(text).toContain("</guidelines>");
-      expect(text.trimEnd().endsWith("</ready>")).toBe(true);
+      expect(text.trimEnd().endsWith("</guidelines>")).toBe(true);
     }
   });
 
@@ -650,7 +799,7 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
     });
   }
 
-  it("Pi reuses present context and refreshes after session lifecycle boundaries", () => {
+  it("Pi refreshes a corrected catalog on the next turn and reuses unchanged context", () => {
     const result = runPiExtension(`
         const fire = systemPrompt => handlers.before_agent_start({ systemPrompt }).systemPrompt;
         const first = fire('existing');
@@ -664,7 +813,7 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
     `);
     const value = JSON.parse(result);
     expect(value.repeated).toBe(value.first);
-    expect(value.midSession).toBe(value.first);
+    expect(value.midSession).toContain("mini-memory.md — new entry");
     expect(value.midSession.match(/mini-trellis memory is available/g)).toHaveLength(1);
     expect(value.compacted.match(/mini-trellis memory is available/g)).toHaveLength(1);
     expect(value.compacted).toContain("mini-memory.md — new entry");
@@ -702,7 +851,7 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
     assertMemoryPayload(first[3]);
     expect(repeated).toEqual([...first, "later extension"]);
     for (const { name, before, after } of changes) {
-      expect(before[3]).not.toContain(name);
+      expect(before[3]).toContain(name);
       expect(after).toEqual([...base, expect.stringContaining(name), "later extension"]);
     }
   });
@@ -722,13 +871,42 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
       const failed = fire();
       fs.writeFileSync(script, original);
       const recovered = fire();
+      fs.writeFileSync(script, 'raise SystemExit(1)');
+      const repeated = fire();
+      fs.writeFileSync(script, original);
       fs.writeFileSync('.trellis/index.md', '');
-      process.stdout.write(JSON.stringify({ failed, recovered, repeated: fire() }));
+      process.stdout.write(JSON.stringify({ failed, recovered, repeated, removed: fire() }));
     `);
-    const { failed, recovered, repeated } = JSON.parse(result);
+    const { failed, recovered, repeated, removed } = JSON.parse(result);
     expect(failed).toContain("Open .trellis/index.md if present");
     expect(recovered).toContain("mini-memory.md — recovered");
     expect(repeated).toBe(recovered);
+    expect(removed).not.toContain("recovered");
+  });
+
+  it("clears inherited Pi and OMP blocks at an independent checkout and handles deep project directories", () => {
+    const result = runPiExtension(`
+      const fs = await import('node:fs');
+      const path = await import('node:path');
+      const fire = (cwd, prompt) => handlers.before_agent_start({ systemPrompt: prompt }, { cwd }).systemPrompt;
+      const first = fire(process.cwd(), 'user rules');
+      const deep = path.resolve('src/' + 'layer/'.repeat(16));
+      fs.mkdirSync(deep, { recursive: true });
+      const nested = path.resolve('another');
+      fs.mkdirSync(nested + '/.git', { recursive: true });
+      const stale = fire(process.cwd(), ['tool catalog'])[1];
+      const sections = { mini_trellis: 'old', other: 'keep' };
+      handlers.before_agent_start({ systemPromptOptions: { sections } }, { cwd: nested });
+      process.stdout.write(JSON.stringify({
+        deep: fire(deep, 'user rules'), first, nested: fire(nested, first), sections,
+        blocks: fire(nested, [stale, 'tool catalog', stale])
+      }));
+    `);
+    const data = JSON.parse(result);
+    expect(data.deep).toBe(data.first);
+    expect(data.nested).toBe("user rules");
+    expect(data.blocks).toEqual(["tool catalog"]);
+    expect(data.sections).toEqual({ other: "keep" });
   });
 
   it("Pi writes structured systemPromptOptions.sections without forcing prompt replacement", () => {
@@ -778,7 +956,7 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
     expect(value.first.sections.mini_trellis).not.toContain("<session-context>");
     expect(value.midSession.ret).toBeUndefined();
     expect(value.midSession.sections.mini_trellis).toBe(
-      value.first.sections.mini_trellis,
+      value.afterCompact.sections.mini_trellis,
     );
     expect(value.afterCompact.sections.mini_trellis).toContain(
       "mini-memory.md — after compact",
@@ -943,6 +1121,15 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
       expect(text).not.toContain("提交报告。");
       expect(text).toContain("Plan preview omitted");
     }
+    fs.writeFileSync(file, "# 订单\n## 旧进度\n已通过。\n## 采样\n" +
+      "仅为旧协议的历史采样，不能作为新协议的验收依据。\n".repeat(200) +
+      "## 最新条件\n签名规则已变。联调冻结。");
+    const handoff = resume();
+    expect(handoff).toContain("lines 1-3");
+    expect(handoff).toContain("line 206");
+    expect(handoff).toMatch(/unverified/i);
+    expect(handoff).not.toContain("已通过。");
+    expect(handoff.length).toBeLessThanOrEqual(4000);
     fs.writeFileSync(file, Buffer.from([0xff]));
     expect(resume()).toContain("selected plan is unreadable: order.md");
     expect(hook("codex", "orders", "clear").text).not.toContain("order.md");
@@ -996,6 +1183,37 @@ describe.skipIf(!hasPython())("session-start memory contract", () => {
     expect(text).toContain("A plan is selected for this session.");
     expect(text).toContain("task_record.py selected --host codex");
     expect(text.length).toBeLessThanOrEqual(4000);
+  });
+
+  it.each([
+    ["claude", 3], ["codex", 3],
+    ["claude", 5], ["codex", 5],
+  ] as const)("keeps %s plan errors and Git state when %i escaped path segments crowd the catalog", (host, depth) => {
+    const source = ("&".repeat(140) + "/").repeat(depth) + "selected.md";
+    const file = path.join(tmpDir, source);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, "# Plan\n");
+    fs.writeFileSync(path.join(tmpDir, "README.md"), "# Read me");
+    fs.writeFileSync(path.join(tmpDir, ".trellis/index.md"), "- README.md — " + "a".repeat(1100));
+    const session = "plan-errors";
+    const key = host === "codex" ? "CODEX_THREAD_ID" : "CLAUDE_CODE_SESSION_ID";
+    execFileSync("python3", [
+      path.join(tmpDir, ".trellis/scripts/task_record.py"),
+      "select", "--host", host, "--source", source,
+    ], { cwd: tmpDir, env: { ...process.env, [key]: session } });
+    for (const [data, expected] of [
+      [Buffer.from([0xff]), "unreadable"],
+      [null, "missing"],
+    ] as const) {
+      if (data) fs.writeFileSync(file, data);
+      else fs.unlinkSync(file);
+      const text = hook(host, session, "compact").text;
+      expect(text).toContain(`Previously selected plan is ${expected}`);
+      expect(text).toContain("Git: unavailable.");
+      if (depth === 3) expect(text).toContain("selected.md");
+      else expect(text).toContain(`task_record.py selected --host ${host}`);
+      expect(text.length).toBeLessThanOrEqual(4000);
+    }
   });
 
   it("keeps the last condition when the selected block ends exactly at the hook budget", () => {

@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import re
 import sys
-from urllib.parse import unquote
+from collections.abc import Iterator
 from pathlib import Path
+from urllib.parse import unquote
 
 INDEX = ".trellis/index.md"
 MAX_CHARS = 1200
@@ -59,11 +60,43 @@ def _parse_entry(text: str) -> tuple[str, str]:
     return (pair[1], pair[2]) if pair else ("", "")
 
 
+def _catalog_bullets(content: str) -> Iterator[tuple[int, str]]:
+    """Read visible top-level Markdown bullets, preserving source line numbers."""
+    fence = ""
+    comment = False
+    for number, line in enumerate(content.splitlines(), 1):
+        marker = re.match(r"^ {0,3}(~{3,}|`{3,})(.*)", line)
+        if fence:
+            if marker and marker[1].startswith(fence) and not marker[2].strip():
+                fence = ""
+            continue
+        if not comment and marker:
+            fence = marker[1]
+            continue
+        if comment or "<!--" in line:
+            visible = []
+            start = 0
+            for tag in re.finditer(r"<!--|-->", line):
+                if tag[0] == "<!--" and not comment:
+                    visible.append(line[start:tag.start()])
+                    comment = True
+                elif tag[0] == "-->" and comment:
+                    start = tag.end()
+                    comment = False
+            if not comment:
+                visible.append(line[start:])
+            line = "".join(visible)
+        bullet = re.fullmatch(r" {0,3}[-*+](?:\s+(.*))?", line.rstrip())
+        if bullet:
+            yield number, bullet[1] or ""
+
+
 def knowledge_catalog(root: Path, spec_indexes: list[str]) -> str:
     root = root.resolve()
     index = root / INDEX
     rows: list[str] = []
-    more = "More spec indexes: .trellis/spec/"
+    listed: set[str] = set()
+    seen: set[str] = set()
     notices: list[str] = []
     partial = False
     if index.exists() or index.is_symlink():
@@ -77,38 +110,47 @@ def knowledge_catalog(root: Path, spec_indexes: list[str]) -> str:
             if partial:
                 content = content[:65536].rpartition("\n")[0]
             invalid: list[int] = []
-            for line_no, line in enumerate(content.splitlines(), 1):
-                bullet = re.fullmatch(r"[-*+](?:\s+(.*))?", line.strip())
-                if not bullet:
-                    continue
-                target, reason = _parse_entry(bullet[1] or "")
+            for line_no, entry in _catalog_bullets(content):
+                target, reason = _parse_entry(entry)
                 if not reason or not _valid_target(root, target):
                     invalid.append(line_no)
                     continue
-                rows.append(f"- {target} — {reason}")
+                row = f"- {target} — {reason}"
+                if row not in seen:
+                    seen.add(row)
+                    rows.append(row)
+                    listed.add(target)
             if invalid:
                 noun = "entry" if len(invalid) == 1 else "entries"
                 lines = ", ".join(str(n) for n in invalid[:3])
                 if len(invalid) > 3:
                     lines += ", …"
                 notices.append(f"Skipped {len(invalid)} invalid catalog {noun}. See {INDEX} (lines {lines}).")
-            if rows or partial:
-                more = f"More entries: open {INDEX}"
         except (OSError, RuntimeError, UnicodeError, ValueError):
             notices.append(f"Could not read {INDEX}.")
-    if not rows:
-        rows = [f"- {path}" for path in spec_indexes if _valid_target(root, path)]
+    # A short curated catalog must not hide unrelated, in-scope module rules.
+    # Give existing project documentation priority over the bundled usage guide.
+    if not rows and _valid_target(root, "README.md"):
+        rows.append("- README.md")
+    before_specs = len(rows)
+    for path in spec_indexes:
+        if path == ".trellis/spec/guides/index.md" and listed:
+            continue
+        if path not in listed and _valid_target(root, path):
+            rows.append(f"- {path}")
     full = "\n".join(rows + notices)
     if not partial and len(full) <= MAX_CHARS:
         return full
-    notices.append(more)
+    if listed or partial:
+        notices.append(f"More entries: open {INDEX}" + (" or .trellis/spec/" if len(rows) > before_specs else ""))
+    else:
+        notices.append("More spec indexes: .trellis/spec/")
     used = len("\n".join(notices))
     visible: list[str] = []
     for row in rows:
-        used += len(row) + 1
-        if used > MAX_CHARS:
-            break
-        visible.append(row)
+        if used + len(row) + 1 <= MAX_CHARS:
+            visible.append(row)
+            used += len(row) + 1
     return "\n".join(visible + notices)
 
 

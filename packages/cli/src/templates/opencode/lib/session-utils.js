@@ -175,7 +175,7 @@ function readDeveloper(directory) {
   } catch {
     // Ignore missing developer file
   }
-  return "(not initialized)"
+  return null
 }
 
 function runGit(directory, args) {
@@ -187,26 +187,29 @@ function runGit(directory, args) {
       stdio: ["pipe", "pipe", "pipe"],
     }).trim()
   } catch {
-    return ""
+    return null
   }
 }
 
 function buildCompactCurrentState(ctx, specIndexPaths) {
   const directory = ctx.directory
   const lines = []
-  lines.push(`Developer: ${readDeveloper(directory)}`)
-
-  const branch = runGit(directory, ["branch", "--show-current"]) || "(detached)"
-  const dirtyCount = runGit(directory, ["status", "--porcelain"])
-    .split(/\r?\n/)
-    .filter(line => line.trim()).length
-  lines.push(`Git: branch ${branch}; ${dirtyCount === 0 ? "clean" : `dirty ${dirtyCount} paths`}.`)
-
   const developer = readDeveloper(directory)
-  const workspaceDir = join(directory, ".trellis", "workspace", developer)
-  if (developer !== "(not initialized)" && existsSync(workspaceDir)) {
+  if (developer) lines.push(`Developer: ${developer}`)
+
+  const branch = runGit(directory, ["branch", "--show-current"])
+  const status = runGit(directory, ["status", "--porcelain"])
+  if (branch === null && status === null) {
+    lines.push("Git: unavailable.")
+  } else {
+    const name = branch === null ? "(unknown)" : branch || "(detached)"
+    const changes = status === null ? "changes unknown" : status ? `dirty ${status.split(/\r?\n/).length} paths` : "clean"
+    lines.push(`Git: branch ${name}; ${changes}.`)
+  }
+
+  if (developer) {
     try {
-      const journals = readdirSync(workspaceDir)
+      const journals = readdirSync(join(directory, ".trellis", "workspace", developer))
         .filter(name => /^journal-\d+\.md$/.test(name))
         .sort((a, b) => Number(a.match(/\d+/)?.[0] || 0) - Number(b.match(/\d+/)?.[0] || 0))
       const journal = journals[journals.length - 1]
@@ -241,7 +244,7 @@ export function buildSessionContext(ctx, platformInput = null) {
   const parts = []
 
   parts.push(`<session-context>
-mini-trellis SessionStart context. Orient from journal, spec, and research.
+mini-trellis SessionStart context.
 </session-context>`)
 
   const legacyWarning = checkLegacySpec(directory, config)
@@ -255,18 +258,9 @@ mini-trellis SessionStart context. Orient from journal, spec, and research.
   parts.push(buildCompactCurrentState(ctx, paths))
   parts.push("</current-state>")
 
-  parts.push("<guidelines>")
-  parts.push(
-    "Before a design, behavior change or project-specific answer, open the relevant entry if you need project knowledge. " +
-    "For remaining gaps use `mini-trellis mem recall <query>`. Expand missing context with `mini-trellis mem read <ref>`. " +
-    "If needed, try one rewrite using a term from the project. Stop when the evidence suffices. For confirmed project knowledge, use `/mini-trellis:remember` or update-spec for a contract, unless asked not to save."
-  )
-
-  parts.push("</guidelines>")
-
-  parts.push(`<ready>
-Context loaded. Use journal, spec, research, and \`mini-trellis mem\` on demand. Save confirmed reusable knowledge in its topic. Journal entries are optional.
-</ready>`)
+  parts.push("<guidelines>\n" +
+    "Reuse current evidence. For gaps, open the relevant source or use `mini-trellis mem recall <query>` and `mini-trellis mem read <ref>`. Check for later corrections and exceptions.\nChecks are read-only. Use `/mini-trellis:remember` for confirmed findings or update-spec for contracts unless asked not to save. Journal entries are optional." +
+    "\n</guidelines>")
 
   let context = parts.join("\n\n")
   const marker = "[mini-trellis context truncated; open .trellis/index.md or .trellis/spec/]"

@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { buildDoctorReport } from "../../src/commands/doctor.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildDoctorReport, runDoctor } from "../../src/commands/doctor.js";
 import { runRefresh } from "../../src/commands/refresh.js";
 import { agentsMdContent } from "../../src/templates/markdown/index.js";
 
@@ -43,6 +43,20 @@ describe("doctor", () => {
       name: "instructions",
       level: "error",
       detail: expect.stringMatching(/AGENTS\.md.*marker/i),
+    });
+  });
+
+  it("distinguishes a preserved older task helper from a missing installation", () => {
+    const cwd = makeProject(false);
+    expect(runRefresh({ cwd, codex: true }).ok).toBe(true);
+    const helper = path.join(cwd, ".trellis/scripts/task_record.py");
+    const check = () => buildDoctorReport(cwd).checks.find(c => c.name === "task-search");
+    expect(check()).toBeUndefined();
+    fs.writeFileSync(helper, "# --match is missing\nraise RuntimeError()\n");
+    expect(buildDoctorReport(cwd).ok).toBe(true);
+    expect(check()).toMatchObject({
+      level: "warn",
+      detail: expect.stringMatching(/--match.*refresh --dry-run/),
     });
   });
 
@@ -173,6 +187,155 @@ describe("doctor", () => {
     },
   );
 
+  it("does not credit Codex for another host's hook receipt", () => {
+    const cwd = makeProject(false);
+    expect(runRefresh({ cwd, codex: true }).ok).toBe(true);
+    const location = path.join(cwd, ".trellis/.runtime/hooks/codex.json");
+    fs.mkdirSync(path.dirname(location), { recursive: true });
+    fs.writeFileSync(location, JSON.stringify({
+      schema: 1,
+      platform: "claude-code",
+      last_hook_at: "2026-10-10T00:00:00Z",
+      last_status: "ok",
+      last_output_chars: 100,
+    }));
+    const report = buildDoctorReport(cwd);
+    expect(report.ok).toBe(true);
+    expect(report.checks).toContainEqual({
+      name: "codex-runtime",
+      level: "unknown",
+      detail: expect.stringMatching(/platform.*mismatch/i),
+    });
+  });
+
+  it.each([
+    ["codex", ".codex/hooks/session-start.py", ".codex/hooks.json"],
+    ["claude-code", ".claude/hooks/session-start.py", ".claude/settings.json"],
+    ["antigravity", ".agents/hooks/mini-trellis/session-start.py", ".agents/hooks.json"],
+  ])("checks the %s startup files against the observation, not the age of the project", (host, script, settings) => {
+    const cwd = makeProject(false);
+    expect(runRefresh({ cwd, codex: true, claude: true, antigravity: true }).ok).toBe(true);
+    const receipt = path.join(cwd, ".trellis/.runtime/hooks", host + ".json");
+    fs.mkdirSync(path.dirname(receipt), { recursive: true });
+    const record = (last_status: string, time: string) => fs.writeFileSync(receipt, JSON.stringify({
+      schema: 1, platform: host, last_status, last_hook_at: time,
+      last_output_chars: last_status === "ok" ? 100 : 0,
+    }));
+    const inspect = () => buildDoctorReport(cwd).checks.find(c => c.name === host + "-runtime");
+    const touch = (relative: string, day: number) => {
+      const date = new Date(Date.UTC(2024, 0, day));
+      fs.utimesSync(path.join(cwd, relative), date, date);
+    };
+    for (const file of [script, settings]) touch(file, 1);
+    const first = "2024-01-02T00:00:00Z";
+    record("ok", first);
+    expect(inspect()?.level).toBe("ok");
+    for (const file of [script, settings]) {
+      touch(file, 3);
+      const check = inspect();
+      expect(check?.level).toBe("unknown");
+      expect(check?.detail).toContain(file);
+      expect(check?.detail).toContain(first);
+      expect(buildDoctorReport(cwd).ok).toBe(true);
+      touch(file, 1);
+    }
+    touch(script, 3);
+    record("error", first);
+    expect(inspect()?.level).toBe("warn");
+    record("deduped", first);
+    expect(inspect()?.level).toBe("unknown");
+    record("deduped", "2024-01-04T00:00:00Z");
+    expect(inspect()?.level).toBe("ok");
+  });
+
+  it("finds the project from a subdirectory without suggesting a duplicate install or crossing a Git boundary", () => {
+    const cwd = fs.realpathSync(makeProject(false));
+    expect(runRefresh({ cwd, claude: true }).ok).toBe(true);
+    const child = path.join(cwd, "nested package");
+    const src = path.join(child, "src");
+    fs.mkdirSync(src, { recursive: true });
+    const report = buildDoctorReport(src);
+    expect(report.ok).toBe(true);
+    expect(report.platforms).toEqual(["claude-code"]);
+    expect(report.checks.find(c => c.name === "project-root")?.detail).toContain(cwd);
+    expect(report.checks.find(c => c.name === "project-root")?.detail).toContain("relative hook");
+    expect(report.checks.find(c => c.name === "claude-code-runtime")?.detail).toMatch(/Claude Code.*project root/);
+    expect(JSON.stringify(report)).not.toContain("run mini-trellis init");
+    expect(fs.readdirSync(src)).toEqual([]);
+
+    fs.writeFileSync(path.join(child, ".git"), "gitdir: ../worktrees/test\n");
+    const independent = buildDoctorReport(src);
+    expect(independent.ok).toBe(false);
+    expect(independent.platforms).toEqual([]);
+    expect(independent.checks.find(c => c.name === "project-root")?.detail).toContain(child);
+    expect(fs.existsSync(path.join(child, ".trellis"))).toBe(false);
+  });
+
+  it("does not count a linked .trellis as a working local hook installation", () => {
+    const owner = makeProject(false);
+    expect(runRefresh({ cwd: owner, claude: true }).ok).toBe(true);
+    const child = path.join(owner, "child");
+    fs.mkdirSync(child);
+    fs.symlinkSync(path.join(owner, ".trellis"), path.join(child, ".trellis"), "junction");
+    const report = buildDoctorReport(child);
+    expect(report.ok).toBe(false);
+    expect(report.checks).toContainEqual(expect.objectContaining({
+      name: "memory-layer", level: "error", detail: expect.stringMatching(/symbolic link/i),
+    }));
+    expect(report.platforms).toEqual([]);
+  });
+
+  it("keeps an unobserved host visible in the setup summary and identifies a deduplicated run", () => {
+    const cwd = makeProject(false);
+    expect(runRefresh({ cwd, codex: true }).ok).toBe(true);
+    const output = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      expect(runDoctor({ cwd })).toMatchObject({
+        ok: true, okScope: "setup", hookExecution: { codex: "unknown" }, modelUse: "unverified",
+      });
+      expect(output.mock.calls.at(-1)?.[0]).toContain("codex-runtime");
+      expect(output.mock.calls.flat().join("\n")).toMatch(/recording-runtime.*optional/i);
+      const file = path.join(cwd, ".trellis/.runtime/hooks/codex.json");
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      for (const asset of [".codex/hooks/session-start.py", ".codex/hooks.json"])
+        fs.utimesSync(path.join(cwd, asset), 1000, 1000);
+      fs.writeFileSync(file, JSON.stringify({
+        schema: 1, platform: "codex", last_status: "deduped",
+        last_hook_at: "2023-01-01T00:00:00Z", last_output_chars: 0,
+      }));
+      const report = runDoctor({ cwd });
+      expect(report.checks.find(c => c.name === "codex-runtime")).toMatchObject({
+        level: "ok", detail: expect.stringMatching(/deduped.*2023.*0 chars/),
+      });
+      expect(report.hookExecution).toEqual({ codex: "ok" });
+      expect(report.modelUse).toBe("unverified");
+      expect(output.mock.calls.at(-1)?.[0]).not.toContain("codex-runtime");
+      expect(output.mock.calls.at(-1)?.[0]).toContain("a saved rule");
+      output.mockClear();
+      runDoctor({ cwd, json: true });
+      expect(output).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(output.mock.calls[0][0] as string)).toEqual(report);
+      const metadata = JSON.parse(fs.readFileSync(file, "utf8"));
+      for (const [last_status, last_output_chars] of [["ok", 0], ["deduped", 99]]) {
+        fs.writeFileSync(file, JSON.stringify({ ...metadata, last_status, last_output_chars }));
+        expect(buildDoctorReport(cwd).checks.find(c => c.name === "codex-runtime")?.level).toBe("unknown");
+      }
+    } finally {
+      output.mockRestore();
+    }
+  });
+
+  it("points to the missing catalog helper without blocking manual reading", () => {
+    const cwd = makeProject(false);
+    expect(runRefresh({ cwd, codex: true }).ok).toBe(true);
+    fs.unlinkSync(path.join(cwd, ".trellis/scripts/common/knowledge_catalog.py"));
+    const report = buildDoctorReport(cwd);
+    expect(report.ok).toBe(true);
+    expect(report.checks).toContainEqual(expect.objectContaining({
+      name: "knowledge-catalog", level: "warn", detail: expect.stringContaining("refresh --dry-run"),
+    }));
+  });
+
   it("keeps recording unknown until observed, and rejects invalid metadata", () => {
     const cwd = makeProject();
     expect(
@@ -242,6 +405,8 @@ describe("doctor", () => {
       "additional_context\n",
     );
     fs.writeFileSync(path.join(cwd, ".claude/settings.json"), "{}\n");
+    for (const asset of [".claude/hooks/session-start.py", ".claude/settings.json"])
+      fs.utimesSync(path.join(cwd, asset), 1000, 1000);
     expect(
       buildDoctorReport(cwd).checks.find(
         (check) => check.name === "claude-code-runtime",

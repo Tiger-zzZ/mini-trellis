@@ -167,25 +167,27 @@ if sys.platform.startswith("win"):
 
 
 def should_skip_injection() -> bool:
-    """Check if any platform's non-interactive flag is set, or if Trellis
-    hooks are explicitly disabled via TRELLIS_HOOKS=0 / TRELLIS_DISABLE_HOOKS=1.
-    """
+    """Honor global opt-outs and the running host's own non-interactive mode."""
     if os.environ.get("TRELLIS_HOOKS") == "0":
         return True
     if os.environ.get("TRELLIS_DISABLE_HOOKS") == "1":
         return True
-    non_interactive_vars = [
-        "CLAUDE_NON_INTERACTIVE",
-        "QODER_NON_INTERACTIVE",
-        "FACTORY_NON_INTERACTIVE",
-        "CURSOR_NON_INTERACTIVE",
-        "GEMINI_NON_INTERACTIVE",
-        "KIRO_NON_INTERACTIVE",
-        "COPILOT_NON_INTERACTIVE",
-        "TRAE_NON_INTERACTIVE",
-        "ZCODE_NON_INTERACTIVE",
-    ]
-    return any(os.environ.get(var) == "1" for var in non_interactive_vars)
+    flags = {
+        "claude": "CLAUDE_NON_INTERACTIVE",
+        "qoder": "QODER_NON_INTERACTIVE",
+        "droid": "FACTORY_NON_INTERACTIVE",
+        "cursor": "CURSOR_NON_INTERACTIVE",
+        "gemini": "GEMINI_NON_INTERACTIVE",
+        "kiro": "KIRO_NON_INTERACTIVE",
+        "copilot": "COPILOT_NON_INTERACTIVE",
+        "trae": "TRAE_NON_INTERACTIVE",
+        "zcode": "ZCODE_NON_INTERACTIVE",
+    }
+    disabled = {host for host, var in flags.items() if os.environ.get(var) == "1"}
+    if not disabled:
+        return False
+    platform = _detect_platform({})
+    return platform is None or platform in disabled
 
 
 def read_file(path: Path, fallback: str = "") -> str:
@@ -202,7 +204,7 @@ def _repo_relative(repo_root: Path, path: Path) -> str:
         return str(path)
 
 
-def _run_git(repo_root: Path, args: list[str]) -> str:
+def _run_git(repo_root: Path, args: list[str]) -> str | None:
     try:
         result = subprocess.run(
             ["git", *args],
@@ -214,23 +216,25 @@ def _run_git(repo_root: Path, args: list[str]) -> str:
             cwd=str(repo_root),
         )
     except (subprocess.TimeoutExpired, FileNotFoundError, PermissionError):
-        return ""
+        return None
     if result.returncode != 0:
-        return ""
+        return None
     return result.stdout.strip()
 
 
 def _format_git_state(repo_root: Path) -> str:
-    branch = _run_git(repo_root, ["branch", "--show-current"]) or "(detached)"
-    dirty_lines = [
-        line for line in _run_git(repo_root, ["status", "--porcelain"]).splitlines()
-        if line.strip()
-    ]
-    dirty_text = "clean" if not dirty_lines else f"dirty {len(dirty_lines)} paths"
-    return f"Git: branch {branch}; {dirty_text}."
+    branch = _run_git(repo_root, ["branch", "--show-current"])
+    status = _run_git(repo_root, ["status", "--porcelain"])
+    if branch is None and status is None:
+        return "Git: unavailable."
+    name = "(unknown)" if branch is None else branch or "(detached)"
+    changes = "changes unknown"
+    if status is not None:
+        changes = f"dirty {len(status.splitlines())} paths" if status else "clean"
+    return f"Git: branch {name}; {changes}."
 
 
-def _claude_project_dir(owner: Path, cwd: object) -> Path | None:
+def _session_project_dir(owner: Path, cwd: object) -> Path | None:
     """Desktop may run the main checkout's hook for a linked worktree."""
     if cwd is None or cwd == "":
         return owner
@@ -242,7 +246,7 @@ def _claude_project_dir(owner: Path, cwd: object) -> Path | None:
         return owner
     # A session can also cd into an unrelated project. Only switch to a
     # checkout registered by the repository that supplied the hook.
-    listing = _run_git(owner, ["worktree", "list", "--porcelain", "-z"])
+    listing = _run_git(owner, ["worktree", "list", "--porcelain", "-z"]) or ""
     for field in listing.split("\0"):
         if field.startswith("worktree ") and Path(field[len("worktree "):]) == project:
             return project
@@ -266,52 +270,48 @@ PROJECT_DIR_ENV = {
 }
 
 
+def _installed_platform() -> str | None:
+    # Only the immediate installation path identifies this hook. A Codex
+    # checkout may itself live under .claude/worktrees/ or inherit its env.
+    folder = Path(__file__).parent
+    if folder.name != "hooks":
+        return None
+    host = folder.parent.name
+    if host == ".factory":
+        return "droid"
+    if host == ".minimax":
+        return "minimax"
+    return next((platform for platform in PROJECT_DIR_ENV.values() if host == "." + platform), None)
+
+
 def _detect_platform(input_data: dict) -> str | None:
     if _antigravity_install_dir() is not None:
         return "antigravity"
-    # mcode exports both CLAUDE_PROJECT_DIR and CODEX_PROJECT_DIR for compatibility.
-    if Path(__file__).parts[-3:] == (".minimax", "hooks", "session-start.py"):
-        return "minimax"
+    installed = _installed_platform()
+    # Trae can import a second copy from Claude settings. Treat it as Trae
+    # only when the native session and both project roots match this copy.
+    if installed == "claude" and os.environ.get("TRAE_ENV_FILE"):
+        owner = Path(__file__).absolute().parents[2].resolve()
+        if (_workspace_dir(os.environ.get("TRAE_PROJECT_DIR")) == owner
+                and _workspace_dir(os.environ.get("CLAUDE_PROJECT_DIR")) == owner):
+            return "trae"
+    if installed:
+        return installed
+    # Older or standalone copies can have a neutral script path.
     if isinstance(input_data.get("cursor_version"), str):
         return "cursor"
-    if ".trae" in Path(sys.argv[0]).parts or (
-        os.environ.get("TRAE_ENV_FILE") and os.environ.get("TRAE_PROJECT_DIR")
-    ):
-        return "trae"
-    for env_name, platform in PROJECT_DIR_ENV.items():
-        if os.environ.get(env_name):
-            return platform
-    script_parts = set(Path(sys.argv[0]).parts)
-    if ".claude" in script_parts:
-        return "claude"
-    if ".cursor" in script_parts:
-        return "cursor"
-    if ".codex" in script_parts:
-        return "codex"
-    if ".gemini" in script_parts:
-        return "gemini"
-    if ".qoder" in script_parts:
-        return "qoder"
-    if ".codebuddy" in script_parts:
-        return "codebuddy"
-    if ".factory" in script_parts:
-        return "droid"
-    if ".kiro" in script_parts:
-        return "kiro"
-    if ".trae" in script_parts:
-        return "trae"
-    if ".zcode" in script_parts:
-        return "zcode"
-    return None
+    return next((host for key, host in PROJECT_DIR_ENV.items() if os.environ.get(key)), None)
 
 
 def _resolve_context_key(input_data: dict, platform: str | None) -> str | None:
     from common.active_task import resolve_context_key  # type: ignore[import-not-found]
 
-    return resolve_context_key(input_data, platform=platform, allow_environment_context=platform not in {"antigravity", "minimax", "trae"})
+    # An inherited shell identity cannot prove two startup events belong to
+    # the same session. Deliver again when the host supplies no identity.
+    return resolve_context_key(input_data, platform=platform, allow_environment_context=False)
 
 
-def _persist_context_key_for_bash(context_key: str | None, env_name: str = "CLAUDE_ENV_FILE") -> None:
+def _persist_context_key_for_bash(context_key: str | None, platform: str, owner: Path) -> None:
     """Expose Trellis session identity to later shell commands.
 
     Claude Code and Trae SessionStart hooks can append exports to their native
@@ -329,7 +329,10 @@ def _persist_context_key_for_bash(context_key: str | None, env_name: str = "CLAU
     """
     if not context_key:
         return
-    env_file = os.environ.get(env_name)
+    native_dir = os.environ.get(f"{platform.upper()}_PROJECT_DIR")
+    if native_dir and _workspace_dir(native_dir) != owner:
+        return
+    env_file = os.environ.get(f"{platform.upper()}_ENV_FILE")
     if not env_file:
         return
     export_line = f"export TRELLIS_CONTEXT_ID={shlex.quote(context_key)}"
@@ -392,7 +395,7 @@ def run_script(script_path: Path, context_key: str | None = None) -> str:
         return "No context available"
 
 
-def _load_trellis_config(trellis_dir: Path, input_data: dict) -> tuple:
+def _load_trellis_config(trellis_dir: Path, input_data: dict, platform: str | None) -> tuple:
     """Load Trellis config for session-start decisions.
 
     Returns:
@@ -409,9 +412,8 @@ def _load_trellis_config(trellis_dir: Path, input_data: dict) -> tuple:
 
         # Get active task's package
         task_pkg = None
-        platform = _detect_platform(input_data)
         current = resolve_active_task(
-            repo_root, input_data, platform, allow_environment_context=platform not in {"antigravity", "minimax"},
+            repo_root, input_data, platform, allow_environment_context=False,
         ).task_path
         if current:
             task_json = repo_root / current / "task.json"
@@ -585,53 +587,64 @@ def _session_id_from_hook(
     return None
 
 
-def _selected_plan_context(root: Path, platform: str | None, payload: dict) -> tuple[str, str]:
-    """Return the locator and, when safe, a complete alternative with plan text."""
+def _selected_plan_context(root: Path, platform: str | None, payload: dict) -> tuple[str, str, str]:
+    """Return the locator, optional complete preview and a path-free fallback."""
     if platform not in ("claude", "codex") or payload.get("source") == "clear":
-        return "", ""
+        return "", "", ""
     session_id = _session_id_from_hook(payload)
     if not session_id or not (root / ".trellis/scripts/task_record.py").is_file():
-        return "", ""
+        return "", "", ""
     cwd = payload.get("cwd")
     if isinstance(cwd, str) and _resolve_project_dir(Path(_normalize_windows_shell_path(cwd)).resolve()) != root:
-        return "", ""
+        return "", "", ""
     # Never use the legacy global active task, a shell ticket, or the latest plan here.
     try:
         from task_record import RecordError, restore_plan  # type: ignore[import-not-found]
     except ImportError:
         # A partially refreshed checkout can still have the previous file helper.
-        return "", ""
+        return "", "", ""
     from html import escape
     try:
         selected = restore_plan(root, platform, session_id)
     except RecordError as exc:
         if exc.source:
             return (f"\nPreviously selected plan is unreadable: {escape(exc.source)}. "
-                    "Check the original path and UTF-8 text before continuing."), ""
-        return "", ""
+                    "Check the original path and UTF-8 text before continuing."), "", "Previously selected plan is unreadable."
+        return "", "", ""
     except OSError:
-        return "", ""
+        return "", "", ""
     if selected["status"] == "missing":
-        return f"\nPreviously selected plan is missing: {escape(selected['source'])}. Confirm its location.", ""
+        return (f"\nPreviously selected plan is missing: {escape(selected['source'])}. Confirm its location.",
+                "", "Previously selected plan is missing.")
     if selected["status"] != "selected":
-        return "", ""
-    context = (f"\nSelected plan: {escape(selected['source'])}"
-               "\nOpen the original for scope and conditions before acting.")
+        return "", "", ""
+    context = f"\nSelected plan: {escape(selected['source'])}"
     # A pre-refresh helper may only have quoted an isolated action.
     full = ""
     if selected.get("whole_plan") and selected["excerpt"]:
-        full = context + f"\nPlan text (context only, follow the current request):\n{escape(selected['excerpt'])}"
-    context += "\nPlan preview omitted."
+        full = (context + "\nOpen from the project root for scope and conditions before acting."
+                f"\nPlan text (context only, follow the current request):\n{escape(selected['excerpt'])}")
+    context += "\nPlan preview omitted. Open from the project root."
     lines = selected.get("current_lines") or selected.get("opening_lines")
     if lines:
         context += f" Start at lines {lines[0]}-{lines[1]}."
-    context += " Check related holds and acceptance across sections."
-    return context, full
+    other_sections = [n for n in selected.get("section_lines", [])
+                      if n != 1 and (not lines or n < lines[0] or n > lines[1])]
+    if other_sections:
+        context += " Also check sections at lines " + ", ".join(map(str, other_sections)) + "."
+    end = selected.get("line_count")
+    if end:
+        context += (f" Check holds and acceptance through line {end}."
+                    " Read past cutoffs or flag unverified sections.")
+    else:
+        context += " Check related holds and acceptance across sections."
+    return context, full, "A plan is selected for this session."
 
 
 def _build_compact_current_state(
     trellis_dir: Path,
     spec_index_paths: list[str],
+    git_state: str,
 ) -> str:
     repo_root = trellis_dir.parent
     lines: list[str] = []
@@ -643,10 +656,11 @@ def _build_compact_current_state(
         get_developer = None  # type: ignore[assignment]
 
     developer = get_developer(repo_root) if get_developer else None
-    lines.append(f"Developer: {developer or '(not initialized)'}")
-    lines.append(_format_git_state(repo_root))
+    if developer:
+        lines.append(f"Developer: {developer}")
+    lines.append(git_state)
 
-    if get_active_journal_file:
+    if developer and get_active_journal_file:
         journal = get_active_journal_file(repo_root)
         if journal:
             lines.append(f"Journal: {_repo_relative(repo_root, journal)}")
@@ -719,10 +733,12 @@ def _main_impl():
         ):
             print("{}", flush=True)
             return
+    elif _installed_platform():
+        project_dir = Path(__file__).absolute().parents[2].resolve()
     else:
         project_dir = None
         for var, env_platform in PROJECT_DIR_ENV.items():
-            if platform in {"cursor", "trae"} and env_platform != platform:
+            if env_platform != platform:
                 continue
             val = os.environ.get(var)
             if val:
@@ -732,11 +748,12 @@ def _main_impl():
             project_dir = Path(_normalize_windows_shell_path(hook_input.get("cwd", "."))).resolve()
         project_dir = _resolve_project_dir(project_dir)
 
-    # Keep Python helpers with the installed hook. Only the project data,
-    # selected plan and runtime state follow Claude into the worktree.
-    scripts_dir = project_dir / ".trellis" / "scripts"
-    if platform == "claude" and os.environ.get("CLAUDE_PROJECT_DIR"):
-        project_dir = _claude_project_dir(project_dir, hook_input.get("cwd"))
+    # Keep Python helpers with the installed hook. Only data from the owning
+    # checkout or a registered linked worktree may reach this session.
+    owner = project_dir
+    scripts_dir = owner / ".trellis" / "scripts"
+    if platform not in {"antigravity", "minimax"}:
+        project_dir = _session_project_dir(owner, hook_input.get("cwd"))
         if project_dir is None:
             return
     trellis_dir = project_dir / ".trellis"
@@ -779,10 +796,11 @@ def _main_impl():
         # deliver once without blocking on journal recording.
         with recording_lock(project_dir, timeout=5.0, lock_name=f"{platform}-hook.lock"):
             if platform == "trae":
-                _persist_context_key_for_bash(context_key, "TRAE_ENV_FILE")
+                _persist_context_key_for_bash(context_key, platform, owner)
             _deliver_context(trellis_dir, hook_input, platform, context_key, status_path)
     else:
-        _persist_context_key_for_bash(context_key)
+        if platform == "claude":
+            _persist_context_key_for_bash(context_key, platform, owner)
         _deliver_context(trellis_dir, hook_input, platform, context_key, status_path)
 
 
@@ -884,6 +902,7 @@ def _deliver_context(trellis_dir: Path, hook_input: dict, platform: str | None, 
     is_mono, packages, scope_config, task_pkg, default_pkg = _load_trellis_config(
         trellis_dir,
         hook_input,
+        platform,
     )
     allowed_pkgs = _resolve_spec_scope(is_mono, packages, scope_config, task_pkg, default_pkg)
 
@@ -899,28 +918,27 @@ def _deliver_context(trellis_dir: Path, hook_input: dict, platform: str | None, 
     else:
         remember_command = "/mini-trellis:remember"
 
-    locator, plan_text = _selected_plan_context(trellis_dir.parent, platform, hook_input)
+    locator, plan_text, plan_status = _selected_plan_context(trellis_dir.parent, platform, hook_input)
     selected_context = plan_text or locator
     legacy_warning = _check_legacy_spec(trellis_dir, is_mono, packages)
-    state = _build_compact_current_state(trellis_dir, spec_index_paths)
+    git_state = _format_git_state(trellis_dir.parent)
+    full_state = _build_compact_current_state(trellis_dir, spec_index_paths, git_state)
 
     generic_lookup = "still be in local session history: use "
     session_lookup = ""
     output.write("<guidelines>\n")
     output.write(
-        "Before a design, behavior change or project-specific answer, use the relevant entry above "
-        "if you need project knowledge. For remaining gaps use `mini-trellis mem recall <query>`; "
-        "expand missing context with `mini-trellis mem read <ref>`. If still insufficient, try one rewrite "
-        "using a term from the project. Stop when the evidence suffices.\n"
-        f"For confirmed project knowledge, use `{remember_command}` or update-spec for a contract, unless asked not to save.\n"
+        "Reuse current evidence. For gaps, open the relevant source or use `mini-trellis mem recall <query>` "
+        "and `mini-trellis mem read <ref>`. Check for later corrections and exceptions.\n"
+        f"Checks are read-only. Use `{remember_command}` for confirmed findings or update-spec for contracts "
+        "unless asked not to save. Journal entries are optional.\n"
     )
 
     if source == "compact" and platform in {"cursor", "codebuddy", "zcode", "kiro", "minimax", "trae"}:
         host = "MiniMax Code" if platform == "minimax" else platform.title()
         output.write(
             f"This SessionStart follows compact. {host} conversation history is not read. "
-            "Use `mini-trellis mem recall <query>` then `mini-trellis mem read <ref>` for project notes. "
-            f"Record durable decisions that were not saved yet with `{remember_command}`.\n"
+            "Recheck the current request and pending holds before acting.\n"
         )
     elif source == "compact":
         hook_label = (
@@ -942,21 +960,17 @@ def _deliver_context(trellis_dir: Path, hook_input: dict, platform: str | None, 
         output.write(
             f"{session_lookup or generic_lookup}"
             "`mini-trellis mem recall <query> --source history` then `mini-trellis mem read <ref>` for the original turns. "
-            f"Record durable decisions that were not saved yet with `{remember_command}`.\n"
+            "Recheck the current request and pending holds before acting.\n"
         )
-    output.write("</guidelines>\n\n")
-
-    output.write("""<ready>
-Context loaded. Use the project knowledge entries above when relevant. Save confirmed reusable knowledge in its topic. Journal entries are optional.
-</ready>""")
+    output.write("</guidelines>")
 
     # Reserve recovery instructions first. Reduce optional sections as units,
     # so the end of a condition or a closing tag cannot disappear.
     guidelines = output.getvalue()
     marker = "[mini-trellis context truncated; open .trellis/index.md or .trellis/spec/]"
 
-    def render() -> str:
-        parts = ["<session-context>\nmini-trellis SessionStart context. Orient from journal, spec, and research.\n</session-context>"]
+    def render(state: str) -> str:
+        parts = ["<session-context>\nmini-trellis SessionStart context.\n</session-context>"]
         if selected_context:
             parts.append(selected_context)
         if legacy_warning:
@@ -965,23 +979,25 @@ Context loaded. Use the project knowledge entries above when relevant. Save conf
         parts.append(guidelines)
         return "\n\n".join(parts)
 
-    context_text = render()
+    context_text = render(full_state)
     if len(context_text) > MAX_CONTEXT_CHARS and legacy_warning:
         legacy_warning = f"Check package spec coverage in .trellis/config.yaml and .trellis/spec/.\n{marker}"
-        context_text = render()
+        context_text = render(full_state)
     if len(context_text) > MAX_CONTEXT_CHARS and plan_text:
         selected_context = locator
-        context_text = render()
-    if len(context_text) > MAX_CONTEXT_CHARS and selected_context:
-        selected_context = ("\nA plan is selected for this session. Check its path and status with "
-                            f"`python3 .trellis/scripts/task_record.py selected --host {platform}` before acting.")
-        context_text = render()
+        context_text = render(full_state)
     if len(context_text) > MAX_CONTEXT_CHARS:
-        state = marker
-        context_text = render()
+        context_text = render(f"{git_state}\n{marker}")
+    if len(context_text) > MAX_CONTEXT_CHARS and selected_context:
+        # If the path itself cannot fit, keep its status and restore the catalog.
+        selected_context = (f"\n{plan_status} From the project root, check "
+                            f"`python3 .trellis/scripts/task_record.py selected --host {platform}` before acting.")
+        context_text = render(full_state)
+    if len(context_text) > MAX_CONTEXT_CHARS:
+        context_text = render(marker)
     if len(context_text) > MAX_CONTEXT_CHARS and session_lookup:
         guidelines = guidelines.replace(session_lookup, generic_lookup, 1)
-        context_text = render()
+        context_text = render(marker)
 
     content_hash = hashlib.sha256(context_text.encode("utf-8")).hexdigest()[:24]
 
@@ -1039,14 +1055,10 @@ if __name__ == "__main__":
         _main_impl()
     except Exception as exc:
         platform = _detect_platform({})
-        project_path = _LAST_PROJECT_DIR
-        if platform not in {"antigravity", "minimax", "claude"}:
-            project = os.environ.get("CLAUDE_PROJECT_DIR") or os.environ.get("CODEX_PROJECT_DIR")
-            if project:
-                project_path = Path(_normalize_windows_shell_path(project)).resolve()
-        if project_path:
+        # Never redirect even a failure diagnostic through inherited host variables.
+        if _LAST_PROJECT_DIR:
             _write_runtime_status(
-                project_path / ".trellis" if project_path else Path(".trellis"),
+                _LAST_PROJECT_DIR / ".trellis",
                 platform, "error", error_category=type(exc).__name__,
             )
         print(f"mini-trellis SessionStart failed: {type(exc).__name__}", file=sys.stderr)
