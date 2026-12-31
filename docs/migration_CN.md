@@ -4,7 +4,7 @@
 
 Trellis 和 mini 共用 `.trellis/`。从 Trellis 0.5.19、0.6.17 或 0.7 beta 切换过来，直接用 `migrate`，跳过新项目的 `init`。你可以继续用自己写的规范、日志和调研，旧任务默认归档。
 
-本页适用于 mini 0.5.1 和 0.5.2。如果你已经迁过，助手还在要求执行 Trellis 命令，先[升级 CLI](upgrade_CN.md)，再[检查旧入口](#repair)。
+本页适用于 mini 0.5.1 至 0.5.3。如果你已经迁过，助手还在要求执行 Trellis 命令，先[升级 CLI](upgrade_CN.md)，再[检查旧入口](#repair)。
 
 ## 1. 备份并预览
 

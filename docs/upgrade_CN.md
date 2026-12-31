@@ -4,7 +4,7 @@
 
 ## 升级 CLI 并刷新项目
 
-**从 RC 或旧正式版升级到 0.5.2**，在已初始化的项目根目录指定 `latest`。RC 用户省略 `--tag` 会继续跟随 `rc`，正式版用户默认跟随 `latest`。如果初始化时指定了 `TRELLIS_PYTHON_CMD`，升级和刷新时也要提供同一设置。
+**从 RC 或旧正式版升级到 0.5.3**，在已初始化的项目根目录指定 `latest`。RC 用户省略 `--tag` 会继续跟随 `rc`，正式版用户默认跟随 `latest`。如果初始化时指定了 `TRELLIS_PYTHON_CMD`，升级和刷新时也要提供同一设置。
 
 ```bash
 mini-trellis upgrade --tag latest --dry-run
@@ -14,7 +14,7 @@ mini-trellis platforms
 mini-trellis doctor
 ```
 
-只安装指定版本时，可把 `latest` 换成 `0.5.2`。[查看 0.5.2 的变化](releases/v0.5.2.md#中文)
+只安装指定版本时，可把 `latest` 换成 `0.5.3`。[查看 0.5.3 的变化](releases/v0.5.3.md#中文)
 
 从 0.3.8 开始，`upgrade` 在 npm 更新成功后调用新版 CLI，刷新当前已初始化项目。在未初始化的目录运行时只更新 CLI；其他项目需要分别运行 `mini-trellis refresh`。完成后开启新的 Agent 会话。
 

@@ -4,7 +4,7 @@
 
 Trellis and mini share `.trellis/`. To switch from Trellis 0.5.19, 0.6.17 or 0.7 beta, use `migrate` and skip the new-project `init` step. Keep using your own specs, journals and research. Mini archives old tasks by default.
 
-These migration steps apply to mini 0.5.1 and 0.5.2. Already migrated but your agent still suggests Trellis commands? [Update the CLI](upgrade.md) and [check for old instructions](#repair).
+These migration steps apply to mini 0.5.1 through 0.5.3. Already migrated but your agent still suggests Trellis commands? [Update the CLI](upgrade.md) and [check for old instructions](#repair).
 
 ## 1. Back up and preview
 
